@@ -67,7 +67,7 @@
     <string name="analysis_action_open_folder">Ouvrir le dossier</string>
     <string name="analysis_files_count">%1$d fichiers · %2$s</string>
     <string name="analysis_downloads_count">%1$d fichiers dans le dossier Téléchargements</string>
-    <string name="analysis_dupes_summary">%1$d doublons dans %2$d groupes</string>
+    <string name="analysis_dupes_summary">%1$d fichiers en double dans %2$d groupes</string>
     <string name="analysis_dupes_wasted">gaspillé : %1$s</string>
     <string name="analysis_last_used_days">utilisé il y a %1$d jours</string>
     <string name="analysis_progress_own_cache">Cache propre…</string>
@@ -214,6 +214,10 @@
     <string name="preview_no_thumbnail">Aucun aperçu disponible</string>
     <string name="action_close">Fermer</string>
     <string name="analysis_dupes_keep_first">conserver celle-ci</string>
+    <string name="analysis_dupes_keep_original">Conserver (Original)</string>
+    <string name="analysis_dupes_keep_this">Conserver ce fichier</string>
+    <string name="cannot_delete_only_copy">Impossible de supprimer la seule copie restante d\'un fichier.</string>
+    <string name="delete_other_copies">Supprimer les autres copies</string>
 
     <string name="battery_exempt_title">Fiabilité en arrière-plan</string>
     <string name="battery_exempt_desc">Exemptez Oh Shoot de l\'optimisation de batterie pour que les nettoyages planifiés et les widgets s\'exécutent à l\'heure. Sans cela, Android peut les différer de plusieurs heures.</string>

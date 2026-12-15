@@ -227,6 +227,10 @@
     <string name="action_close">Закрыть</string>
 
     <string name="analysis_dupes_keep_first">этот сохраняется</string>
+    <string name="analysis_dupes_keep_original">Оставить (Оригинал)</string>
+    <string name="analysis_dupes_keep_this">Оставить этот файл</string>
+    <string name="cannot_delete_only_copy">Невозможно удалить единственную оставшуюся копию файла.</string>
+    <string name="delete_other_copies">Удалить другие копии</string>
 
     <string name="battery_exempt_title">Надёжность в фоне</string>
     <string name="battery_exempt_desc">Исключите Oh Shoot из оптимизации батареи, чтобы запланированные очистки и виджеты запускались вовремя. Без этого Android может откладывать их на часы.</string>

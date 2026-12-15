@@ -24,7 +24,8 @@ data class BigFile(
     val path: String,
     val sizeBytes: Long,
     val isMedia: Boolean,
-    val location: String = ""
+    val location: String = "",
+    val modifiedTime: Long
 )
 
 data class DownloadsInfo(
@@ -186,7 +187,19 @@ object StorageAnalyzer {
             )
         }
 
-        return out.distinctBy { it.uri }.sortedByDescending { it.sizeBytes }
+        // Filter by storage volume scope if provided
+        val filtered = if (scope != null && (scope.includeInternal || scope.includeSdCard)) {
+            out.filter { file ->
+                val loc = file.location.lowercase()
+                val isSdCard = loc.contains("/sdcard/") || loc.contains("/external/")
+                val isInternal = !isSdCard
+                (scope.includeInternal && isInternal) || (scope.includeSdCard && isSdCard)
+            }
+        } else {
+            out
+        }
+
+        return filtered.distinctBy { it.uri }.sortedByDescending { it.sizeBytes }
     }
 
     private fun queryMediaCollection(
@@ -241,7 +254,8 @@ object StorageAnalyzer {
                             path = uri.toString(),
                             sizeBytes = real,
                             isMedia = isMediaType,
-                            location = extractLocation(c)
+                            location = extractLocation(c),
+                            modifiedTime = System.currentTimeMillis()
                         )
                     }
                 }

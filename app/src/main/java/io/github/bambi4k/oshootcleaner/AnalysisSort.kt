@@ -21,7 +21,7 @@ object AnalysisSorter {
             AnalysisSort.SIZE_DESC -> files.sortedByDescending { it.sizeBytes }
             AnalysisSort.SIZE_ASC -> files.sortedBy { it.sizeBytes }
             AnalysisSort.NAME -> files.sortedBy { it.name.lowercase() }
-            AnalysisSort.DATE -> files  // MediaStore query already returns newest-first
+            AnalysisSort.DATE -> files
         }
 
     fun sortDuplicates(
@@ -31,14 +31,14 @@ object AnalysisSorter {
         AnalysisSort.SIZE_DESC -> groups.sortedByDescending { it.wastedBytes }
         AnalysisSort.SIZE_ASC -> groups.sortedBy { it.wastedBytes }
         AnalysisSort.NAME -> groups.sortedBy { it.files.firstOrNull()?.name?.lowercase() ?: "" }
-        AnalysisSort.DATE -> groups  // no date info on groups
+        AnalysisSort.DATE -> groups
     }
 
     fun sortUnusedApps(
         apps: List<UnusedApp>,
         mode: AnalysisSort
     ): List<UnusedApp> = when (mode) {
-        AnalysisSort.SIZE_DESC -> apps.sortedBy { it.lastUsedMs }      // oldest = largest
+        AnalysisSort.SIZE_DESC -> apps.sortedBy { it.lastUsedMs }
         AnalysisSort.SIZE_ASC -> apps.sortedByDescending { it.lastUsedMs }
         AnalysisSort.NAME -> apps.sortedBy { it.label.lowercase() }
         AnalysisSort.DATE -> apps.sortedBy { it.lastUsedMs }

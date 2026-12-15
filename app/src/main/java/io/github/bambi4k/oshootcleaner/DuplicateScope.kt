@@ -1,9 +1,7 @@
 package io.github.bambi4k.oshootcleaner
 
-/**
- * Which MediaStore collections the duplicate finder should scan, and the
- * minimum file size to consider. Persisted in SharedPreferences.
- */
+import android.content.Context
+
 data class DuplicateScope(
     val includeImages: Boolean,
     val includeVideos: Boolean,
@@ -18,10 +16,10 @@ data class DuplicateScope(
             includeImages = true,
             includeVideos = true,
             includeAudio = true,
-            includeDownloads = false,
+            includeDownloads = true,
             includeInternal = true,
             includeSdCard = true,
-            minSizeBytes = 4L * 1024
+            minSizeBytes = 64L
         )
 
         private const val PREFS = "oh_shoot_prefs"
@@ -32,29 +30,46 @@ data class DuplicateScope(
         private const val KEY_INTERNAL = "dupe_internal"
         private const val KEY_SDCARD = "dupe_sdcard"
         private const val KEY_SIZE = "dupe_min_size"
+        private const val KEY_CONFIG_VERSION = "dupe_scan_config_version"
+        private const val CONFIG_VERSION = 6
 
-        fun load(context: android.content.Context): DuplicateScope {
-            val p = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        fun load(context: Context): DuplicateScope {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+            if (prefs.getInt(KEY_CONFIG_VERSION, 0) < CONFIG_VERSION) {
+                prefs.edit()
+                    .putBoolean(KEY_IMG, DEFAULT.includeImages)
+                    .putBoolean(KEY_VID, DEFAULT.includeVideos)
+                    .putBoolean(KEY_AUD, DEFAULT.includeAudio)
+                    .putBoolean(KEY_DL, DEFAULT.includeDownloads)
+                    .putBoolean(KEY_INTERNAL, DEFAULT.includeInternal)
+                    .putBoolean(KEY_SDCARD, DEFAULT.includeSdCard)
+                    .putLong(KEY_SIZE, DEFAULT.minSizeBytes)
+                    .putInt(KEY_CONFIG_VERSION, CONFIG_VERSION)
+                    .apply()
+            }
+
             return DuplicateScope(
-                includeImages = p.getBoolean(KEY_IMG, true),
-                includeVideos = p.getBoolean(KEY_VID, true),
-                includeAudio = p.getBoolean(KEY_AUD, false),
-                includeDownloads = p.getBoolean(KEY_DL, false),
-                includeInternal = p.getBoolean(KEY_INTERNAL, true),
-                includeSdCard = p.getBoolean(KEY_SDCARD, true),
-                minSizeBytes = p.getLong(KEY_SIZE, DEFAULT.minSizeBytes)
+                includeImages = prefs.getBoolean(KEY_IMG, DEFAULT.includeImages),
+                includeVideos = prefs.getBoolean(KEY_VID, DEFAULT.includeVideos),
+                includeAudio = prefs.getBoolean(KEY_AUD, DEFAULT.includeAudio),
+                includeDownloads = prefs.getBoolean(KEY_DL, DEFAULT.includeDownloads),
+                includeInternal = prefs.getBoolean(KEY_INTERNAL, DEFAULT.includeInternal),
+                includeSdCard = prefs.getBoolean(KEY_SDCARD, DEFAULT.includeSdCard),
+                minSizeBytes = prefs.getLong(KEY_SIZE, DEFAULT.minSizeBytes).coerceAtLeast(64L)
             )
         }
 
-        fun save(context: android.content.Context, scope: DuplicateScope) {
-            context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
+        fun save(context: Context, scope: DuplicateScope) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_IMG, scope.includeImages)
                 .putBoolean(KEY_VID, scope.includeVideos)
                 .putBoolean(KEY_AUD, scope.includeAudio)
                 .putBoolean(KEY_DL, scope.includeDownloads)
                 .putBoolean(KEY_INTERNAL, scope.includeInternal)
                 .putBoolean(KEY_SDCARD, scope.includeSdCard)
-                .putLong(KEY_SIZE, scope.minSizeBytes)
+                .putLong(KEY_SIZE, scope.minSizeBytes.coerceAtLeast(64L))
+                .putInt(KEY_CONFIG_VERSION, CONFIG_VERSION)
                 .apply()
         }
     }

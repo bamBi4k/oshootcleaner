@@ -3,358 +3,499 @@ package io.github.bambi4k.oshootcleaner
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
 import java.security.MessageDigest
 
+/**
+ * Finds true byte-for-byte duplicate files indexed by MediaStore.
+ *
+ * Guarantees:
+ *  - File size is ONLY a lossless pre-filter. Only files sharing their verified
+ *    byte size with at least one other candidate are hashed.
+ *  - Groups are formed strictly by identical full-file SHA-256 digest AND
+ *    identical verified byte count.
+ *  - Skips directory rows returned by MediaStore.Files.
+ *  - Skips unreadable files, short reads, and files smaller than 64 bytes.
+ *  - Smart asset-folder rule prevents grouping different-named game/app asset
+ *    files that happen to share identical bytes.
+ *  - Bounded parallel hashing for speed.
+ */
 object DuplicateFinder {
 
-    // How many bytes to hash from the START of each file. Larger = more
-    // confidence, negligible performance cost on modern storage.
-    private const val HEAD_HASH_BYTES = 256 * 1024
+    private const val BUFFER_SIZE = 256 * 1024
+    private const val EXTERNAL_PRIMARY = "external_primary"
+    private const val MIN_HASH_SIZE = 64L
+    private const val EMPTY_SHA256 =
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
-    // How many bytes to hash from the END of each file when the file is
-    // larger than HEAD_HASH_BYTES * 2. Two files with the same size, same
-    // head, AND same tail are essentially guaranteed to be identical.
-    private const val TAIL_HASH_BYTES = 64 * 1024
+    // Must be a regular val (not const): Runtime.getRuntime() is evaluated at runtime.
+    private val maxParallel: Int
+        get() = maxOf(2, Runtime.getRuntime().availableProcessors())
+
+    private data class Candidate(
+        val file: BigFile,
+        val canonicalKey: String,
+        val fsPath: String?
+    )
+
+    private data class HashedCandidate(
+        val candidate: Candidate,
+        val digest: String,
+        val actualBytes: Long
+    )
 
     fun findDuplicates(
         context: Context,
         scope: DuplicateScope = DuplicateScope.DEFAULT,
         onProgress: (scanned: Int, total: Int) -> Unit = { _, _ -> }
     ): List<DuplicateGroup> {
-        val candidates = mutableListOf<BigFile>()
-
-        if (scope.includeImages) {
-            candidates += queryCollection(
-                context = context,
-                collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                scope = scope,
-                imageType = true,
-                videoType = false,
-                audioType = false
-            )
-        }
-        if (scope.includeVideos) {
-            candidates += queryCollection(
-                context = context,
-                collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                scope = scope,
-                imageType = false,
-                videoType = true,
-                audioType = false
-            )
-        }
-        if (scope.includeAudio) {
-            candidates += queryCollection(
-                context = context,
-                collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                scope = scope,
-                imageType = false,
-                videoType = false,
-                audioType = true
-            )
-        }
-        if (scope.includeDownloads && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            candidates += queryDownloads(context, scope)
+        if (!scope.includeInternal && !scope.includeSdCard) {
+            onProgress(0, 0)
+            return emptyList()
         }
 
-        // Filter by storage volume scope
-        val filtered = if (scope.includeInternal || scope.includeSdCard) {
-            candidates.filter { file ->
-                val loc = file.location.lowercase()
-                val isSdCard = loc.contains("/sdcard/") || loc.contains("/external/")
-                val isInternal = !isSdCard
-                (scope.includeInternal && isInternal) || (scope.includeSdCard && isSdCard)
+        val candidates = mutableListOf<Candidate>()
+
+        for (volume in getVolumes(context)) {
+            val isPrimary = volume == EXTERNAL_PRIMARY || volume == "external"
+            if ((isPrimary && !scope.includeInternal) || (!isPrimary && !scope.includeSdCard)) {
+                continue
             }
-        } else {
-            candidates
+            val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.Files.getContentUri(volume)
+            } else {
+                MediaStore.Files.getContentUri("external")
+            }
+            candidates += queryVolume(context, collection, volume, scope)
         }
 
-        // Before duplicate grouping, reduce every candidate to a canonical identity.
-        // For files on the same volume, we rely on the unique URI + Path.
-        // Files are considered identical if they have the same size and the same
-        // strong head/tail hash.
-        val unique = filtered.distinctBy { it.uri }
+        val effectiveMinSize = maxOf(scope.minSizeBytes, MIN_HASH_SIZE)
+        val unique = candidates
+            .filter { it.file.sizeBytes >= effectiveMinSize }
+            .distinctBy { it.canonicalKey }
 
         onProgress(0, unique.size)
+        if (unique.size < 2) return emptyList()
 
-        val bySize = unique.groupBy { it.sizeBytes }
-            .filterValues { it.size >= 2 }
+        // Lossless size pre-filter: files with a unique verified size cannot be
+        // byte-identical duplicates. Only size-collision groups are hashed.
+        val sizeBuckets = unique
+            .groupBy { it.file.sizeBytes }
+            .filter { (_, list) -> list.size >= 2 }
 
-        val groups = mutableListOf<DuplicateGroup>()
-        var done = 0
-        for ((size, files) in bySize) {
-            val byHash = files.groupBy { strongHash(context, it.uri, size) ?: "" }
-                .filterKeys { it.isNotEmpty() }
-                .filterValues { it.size >= 2 }
-            for ((hash, sameHashFiles) in byHash) {
-                // Sort within the group so the "keeper" (first element)
-                // is deterministic across scans. Rule: prefer files in
-                // the most "original"-looking location first. Files in
-                // DCIM/, Pictures/, and Camera/ come before Download/
-                // and duplicate-looking folders. Ties broken by name.
-                val ordered = sameHashFiles.sortedWith(
-                    compareBy(
-                        { locationRank(it.location) },
-                        { it.name.lowercase() }
-                    )
-                )
-                groups += DuplicateGroup(hash = hash, sizeBytes = size, files = ordered)
-            }
-            done += files.size
-            onProgress(done, unique.size)
+        val toHash = sizeBuckets.values.flatten()
+        val skipped = unique.size - toHash.size
+        if (skipped > 0) onProgress(skipped, unique.size)
+
+        if (toHash.size < 2) {
+            onProgress(unique.size, unique.size)
+            return emptyList()
         }
 
-        return groups.sortedByDescending { it.wastedBytes }
+        val hashedList = mutableListOf<HashedCandidate>()
+        var completed = skipped
+
+        runBlocking {
+            withContext(Dispatchers.IO) {
+                toHash.chunked(maxParallel).forEach { chunk ->
+                    coroutineScope {
+                        val results = chunk.map { cand ->
+                            async {
+                                val res = hashCandidate(context, cand)
+                                completed++
+                                onProgress(completed, unique.size)
+                                cand to res
+                            }
+                        }.awaitAll()
+
+                        for ((cand, res) in results) {
+                            if (res == null) continue
+                            val (digest, bytes) = res
+                            if (digest == EMPTY_SHA256 || bytes < effectiveMinSize) continue
+                            hashedList += HashedCandidate(cand, digest, bytes)
+                        }
+                    }
+                }
+            }
+        }
+
+        val byDigest = LinkedHashMap<String, MutableList<HashedCandidate>>()
+        for (h in hashedList) {
+            byDigest.getOrPut(h.digest) { mutableListOf() }.add(h)
+        }
+
+        val groups = mutableListOf<DuplicateGroup>()
+
+        for ((digest, matching) in byDigest) {
+            if (matching.size < 2) continue
+
+            val distinct = matching.distinctBy { it.candidate.canonicalKey }
+            if (distinct.size < 2) continue
+
+            val filtered = filterSmartDuplicates(distinct)
+            if (filtered.size < 2) continue
+
+            val byteCounts = filtered.map { it.actualBytes }.distinct()
+            if (byteCounts.size != 1) continue
+
+            val realSize = byteCounts.first()
+            if (realSize < effectiveMinSize) continue
+
+            val ordered = filtered
+                .sortedWith(
+                    compareBy<HashedCandidate>(
+                        { locationRank(it.candidate.file.location) },
+                        { it.candidate.file.name.lowercase() },
+                        { it.candidate.file.location.lowercase() }
+                    )
+                )
+                .map { hc -> hc.candidate.file.copy(sizeBytes = hc.actualBytes) }
+
+            groups += DuplicateGroup(
+                hash = "sha256:$digest",
+                sizeBytes = realSize,
+                files = ordered
+            )
+        }
+
+        return groups.sortedWith(
+            compareByDescending<DuplicateGroup> { it.wastedBytes }
+                .thenByDescending { it.sizeBytes }
+        )
     }
 
     /**
-     * Queries one specific MediaStore collection (Images, Video, or Audio).
-     * The collection URI determines both the visibility rules and the
-     * columns available. We only project columns common to all three.
+     * Smart duplicate filter applied to candidates sharing the same SHA-256:
+     *
+     * 1. Files in the SAME parent directory with DIFFERENT filenames are never
+     *    grouped together (e.g. Morrowind Sound/Fx/Alteration Hit.wav vs
+     *    Conjuration Hit.wav — different asset slots that happen to share bytes).
+     * 2. Inside game/app asset trees (/Games/, /Android/data/, /Android/obb/),
+     *    files with DIFFERENT filenames are not grouped even across directories.
+     * 3. Everywhere else (user data: Download, Pictures, DCIM, WhatsApp, ...),
+     *    byte-identical files are grouped even if filenames differ.
      */
-    private fun queryCollection(
+    private fun filterSmartDuplicates(list: List<HashedCandidate>): List<HashedCandidate> {
+        val result = mutableListOf<HashedCandidate>()
+        val groupedByDir = list.groupBy { parentDir(it) }
+
+        for ((dir, inDir) in groupedByDir) {
+            if (inDir.size == 1) {
+                result += inDir
+                continue
+            }
+            val byName = inDir.groupBy { it.candidate.file.name.lowercase() }
+            for ((_, sameName) in byName) {
+                if (sameName.size >= 2) {
+                    result += sameName
+                } else {
+                    val name = sameName.first().candidate.file.name.lowercase()
+                    val crossDirMatch = list.any {
+                        parentDir(it) != dir && it.candidate.file.name.lowercase() == name
+                    }
+                    if (crossDirMatch) result += sameName.first()
+                }
+            }
+        }
+
+        val finalList = result.filter { hc ->
+            if (!isAssetPath(hc.candidate.file.location)) return@filter true
+            val name = hc.candidate.file.name.lowercase()
+            result.count { it.candidate.file.name.lowercase() == name } >= 2
+        }
+
+        return finalList.distinctBy { it.candidate.canonicalKey }
+    }
+
+    private fun parentDir(hc: HashedCandidate): String {
+        val path = hc.candidate.fsPath ?: hc.candidate.file.location
+        return path.substringBeforeLast('/', "").lowercase()
+    }
+
+    private fun isAssetPath(location: String): Boolean {
+        val p = location.lowercase()
+        return p.contains("/games/") ||
+                p.contains("/android/data/") ||
+                p.contains("/android/obb/") ||
+                p.contains("/data files/")
+    }
+
+    private fun getVolumes(context: Context): List<String> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                MediaStore.getExternalVolumeNames(context).toList()
+            } catch (_: Throwable) {
+                listOf(EXTERNAL_PRIMARY)
+            }
+        } else {
+            listOf("external")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun queryVolume(
         context: Context,
         collection: Uri,
-        scope: DuplicateScope,
-        imageType: Boolean,
-        videoType: Boolean,
-        audioType: Boolean
-    ): List<BigFile> {
-        val out = mutableListOf<BigFile>()
+        volume: String,
+        scope: DuplicateScope
+    ): List<Candidate> {
+        val resolver = context.contentResolver
+        val result = mutableListOf<Candidate>()
 
         val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             arrayOf(
                 MediaStore.MediaColumns._ID,
                 MediaStore.MediaColumns.DISPLAY_NAME,
                 MediaStore.MediaColumns.SIZE,
-                MediaStore.MediaColumns.MIME_TYPE,
-                MediaStore.MediaColumns.RELATIVE_PATH
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                MediaStore.MediaColumns.DATE_MODIFIED,
+                MediaStore.Files.FileColumns.MEDIA_TYPE
             )
         } else {
-            @Suppress("DEPRECATION")
             arrayOf(
                 MediaStore.MediaColumns._ID,
                 MediaStore.MediaColumns.DISPLAY_NAME,
                 MediaStore.MediaColumns.SIZE,
-                MediaStore.MediaColumns.MIME_TYPE,
-                MediaStore.MediaColumns.DATA
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.DATE_MODIFIED,
+                MediaStore.Files.FileColumns.MEDIA_TYPE
             )
         }
 
-        val selection = "${MediaStore.MediaColumns.SIZE} >= ?"
-        val args = arrayOf(scope.minSizeBytes.toString())
-        val sort = "${MediaStore.MediaColumns.SIZE} DESC"
-
         try {
-            context.contentResolver.query(collection, projection, selection, args, sort)
-                ?.use { c ->
-                    val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                    val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                    val sizeCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
-                    val mimeCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+            resolver.query(collection, projection, null, null, null)?.use { cursor ->
+                val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                val typeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                val locCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                } else {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                }
 
-                    while (c.moveToNext()) {
-                        val id = c.getLong(idCol)
-                        val uri = Uri.withAppendedPath(collection, id.toString())
+                if (idCol < 0 || sizeCol < 0) return result
 
-                        val reported = c.getLong(sizeCol)
-                        val real = if (reported > 0L) reported else resolveSize(context, uri)
-                        if (real < scope.minSizeBytes) continue
+                while (cursor.moveToNext()) {
+                    val reportedSize = cursor.getLong(sizeCol)
+                    if (reportedSize <= 0L) continue
 
-                        val name = c.getString(nameCol) ?: continue
+                    val mediaType = if (typeCol >= 0 && !cursor.isNull(typeCol)) {
+                        cursor.getInt(typeCol)
+                    } else MediaStore.Files.FileColumns.MEDIA_TYPE_NONE
 
-                        val location = StorageAnalyzer.extractLocation(c)
+                    val isImage = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
+                    val isVideo = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                    val isAudio = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
 
-                        out += BigFile(
+                    if (isImage && !scope.includeImages) continue
+                    if (isVideo && !scope.includeVideos) continue
+                    if (isAudio && !scope.includeAudio) continue
+
+                    val name = if (nameCol >= 0 && !cursor.isNull(nameCol)) {
+                        cursor.getString(nameCol).orEmpty()
+                    } else ""
+                    val rawLoc = if (locCol >= 0 && !cursor.isNull(locCol)) {
+                        cursor.getString(locCol).orEmpty()
+                    } else ""
+
+                    if (name.isBlank()) continue
+                    if (!scope.includeDownloads && isDownloadPath(rawLoc)) continue
+
+                    val fsPath = resolveFsPath(volume, rawLoc, name)
+                    val actualSize: Long
+                    if (fsPath != null) {
+                        val f = File(fsPath)
+                        if (f.isDirectory) continue
+                        if (!f.isFile) continue
+                        val hasExtension = name.contains('.')
+                        if (!hasExtension && !isImage && !isVideo && !isAudio) continue
+                        if (!f.canRead()) continue
+                        val len = f.length()
+                        if (len < scope.minSizeBytes) continue
+                        actualSize = len
+                    } else {
+                        val hasExtension = name.contains('.')
+                        if (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_NONE && !hasExtension) continue
+                        if (reportedSize < scope.minSizeBytes) continue
+                        actualSize = reportedSize
+                    }
+
+                    val location = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        "$volume/$rawLoc".trimEnd('/')
+                    } else {
+                        rawLoc.substringBeforeLast('/', "")
+                    }
+
+                    val id = cursor.getLong(idCol)
+                    val uri = Uri.withAppendedPath(collection, id.toString())
+                    val modified = if (dateCol >= 0 && !cursor.isNull(dateCol)) {
+                        cursor.getLong(dateCol)
+                    } else 0L
+
+                    val canonicalKey = fsPath?.lowercase()
+                        ?: buildString {
+                            append(volume).append('|')
+                            append(location.lowercase()).append('|')
+                            append(name.lowercase())
+                        }
+
+                    result += Candidate(
+                        file = BigFile(
                             uri = uri,
                             name = name,
-                            path = uri.toString(),
-                            sizeBytes = real,
-                            isMedia = imageType || videoType,
-                            location = location
-                        )
-                    }
+                            path = fsPath ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                                rawLoc
+                            } else uri.toString(),
+                            sizeBytes = actualSize,
+                            isMedia = isImage || isVideo,
+                            location = location,
+                            modifiedTime = modified
+                        ),
+                        canonicalKey = canonicalKey,
+                        fsPath = fsPath
+                    )
                 }
-        } catch (_: Exception) { }
-
-        return out
-    }
-
-    /**
-     * Downloads collection lives under MediaStore.Downloads on Android 10+.
-     * On older Android there is no Downloads collection, so it returns empty.
-     */
-    private fun queryDownloads(
-        context: Context,
-        scope: DuplicateScope
-    ): List<BigFile> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
-
-        val out = mutableListOf<BigFile>()
-        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-
-        val projection = arrayOf(
-            MediaStore.Downloads._ID,
-            MediaStore.Downloads.DISPLAY_NAME,
-            MediaStore.Downloads.SIZE,
-            MediaStore.Downloads.MIME_TYPE,
-            MediaStore.Downloads.RELATIVE_PATH
-        )
-        val selection = "${MediaStore.Downloads.SIZE} >= ?"
-        val args = arrayOf(scope.minSizeBytes.toString())
-        val sort = "${MediaStore.Downloads.SIZE} DESC"
-
-        try {
-            context.contentResolver.query(collection, projection, selection, args, sort)
-                ?.use { c ->
-                    val idCol = c.getColumnIndexOrThrow(MediaStore.Downloads._ID)
-                    val nameCol = c.getColumnIndexOrThrow(MediaStore.Downloads.DISPLAY_NAME)
-                    val sizeCol = c.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
-
-                    while (c.moveToNext()) {
-                        val id = c.getLong(idCol)
-                        val uri = Uri.withAppendedPath(collection, id.toString())
-
-                        val reported = c.getLong(sizeCol)
-                        val real = if (reported > 0L) reported else resolveSize(context, uri)
-                        if (real < scope.minSizeBytes) continue
-
-                        val name = c.getString(nameCol) ?: continue
-
-                        val location = StorageAnalyzer.extractLocation(c)
-
-                        out += BigFile(
-                            uri = uri,
-                            name = name,
-                            path = uri.toString(),
-                            sizeBytes = real,
-                            isMedia = false,
-                            location = location
-                        )
-                    }
-                }
-        } catch (_: Exception) { }
-
-        return out
-    }
-
-    /**
-     * Lower rank = more likely to be the "original". Directories where
-     * the camera saves photos come first, then user-organized folders,
-     * then Downloads and messaging-app folders.
-     */
-    private fun locationRank(location: String): Int {
-        val l = location.lowercase()
-        return when {
-            l.contains("/dcim/camera") -> 0
-            l.contains("/dcim/") -> 1
-            l.contains("/pictures/") -> 2
-            l.contains("/movies/") -> 3
-            l.contains("/music/") -> 4
-            l.isEmpty() -> 5
-            l.contains("/download/") -> 8
-            l.contains("/downloads/") -> 8
-            l.contains("/whatsapp") -> 9
-            l.contains("/telegram") -> 9
-            else -> 6
+            }
+        } catch (_: SecurityException) {
+        } catch (_: Exception) {
         }
+
+        return result
     }
 
-    /**
-     * Two-phase hash that is both fast and reliable:
-     *
-     *   1. Hash the first HEAD_HASH_BYTES (256 KB) of the file.
-     *   2. If the file is larger than HEAD_HASH_BYTES * 2, also hash the
-     *      last TAIL_HASH_BYTES (64 KB) and combine both digests.
-     *
-     * Two files with the same declared MediaStore SIZE, the same head
-     * hash, AND the same tail hash are, for all practical purposes,
-     * identical. This avoids the class of false positives where two
-     * unrelated videos share a container header but have different
-     * content.
-     *
-     * The file SIZE is included in the hash input so the digest is
-     * unique per (size, head, tail) tuple — this makes the hash
-     * self-sufficient even if the caller's size filter changes.
-     */
-    private fun strongHash(context: Context, uri: Uri, size: Long): String? {
+    private fun resolveFsPath(volume: String, relativePath: String, name: String): String? {
+        if (name.isBlank()) return null
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return relativePath.takeIf { it.isNotBlank() }
+        }
+
+        val base: String = if (volume == EXTERNAL_PRIMARY || volume == "external") {
+            Environment.getExternalStorageDirectory().absolutePath
+        } else {
+            "/storage/$volume"
+        }
+
+        val rel = relativePath.trimStart('/')
+        return if (rel.isEmpty()) "$base/$name" else "$base/$rel$name"
+    }
+
+    private fun isDownloadPath(path: String): Boolean {
+        val normalized = path.replace('\\', '/').trimEnd('/').lowercase()
+        return normalized == "download" ||
+                normalized.startsWith("download/") ||
+                normalized.contains("/download/")
+    }
+
+    private fun hashCandidate(context: Context, cand: Candidate): Pair<String, Long>? {
+        cand.fsPath?.let { path ->
+            val f = File(path)
+            if (!f.isDirectory && f.isFile && f.canRead()) {
+                val len = f.length()
+                if (len >= MIN_HASH_SIZE) {
+                    val digest = hashFileStrict(f)
+                    if (digest != null) return digest to len
+                }
+            }
+        }
+        return hashContentUriStrict(context, cand.file.uri)
+    }
+
+    private fun hashFileStrict(file: File): String? {
         return try {
-            val md = MessageDigest.getInstance("SHA-256")
-
-            // Include size to make the digest unique per (size, head, tail).
-            md.update(size.toString().toByteArray(Charsets.UTF_8))
-            md.update(0.toByte())
-
-            var hashed = false
-
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                // Head
-                val head = ByteArray(HEAD_HASH_BYTES)
-                var headRead = 0
-                while (headRead < HEAD_HASH_BYTES) {
-                    val n = input.read(head, headRead, HEAD_HASH_BYTES - headRead)
-                    if (n <= 0) break
-                    headRead += n
-                }
-                if (headRead <= 0) {
-                    return null
-                }
-                md.update(head, 0, headRead)
-                hashed = true
-            }
-
-            if (!hashed) return null
-
-            // Tail, if the file is large enough for it to be distinct
-            // from the head.
-            if (size > HEAD_HASH_BYTES.toLong() * 2) {
-                try {
-                    context.contentResolver.openInputStream(uri)?.use { tailInput ->
-                        // Skip to the tail. We can't seek in a generic
-                        // InputStream, so we skip forward. On MediaStore
-                        // file-backed streams this is efficient.
-                        val toSkip = size - TAIL_HASH_BYTES
-                        var skipped = 0L
-                        while (skipped < toSkip) {
-                            val n = tailInput.skip(toSkip - skipped)
-                            if (n <= 0) break
-                            skipped += n
-                        }
-                        if (skipped == toSkip) {
-                            val tail = ByteArray(TAIL_HASH_BYTES)
-                            var tailRead = 0
-                            while (tailRead < TAIL_HASH_BYTES) {
-                                val n = tailInput.read(tail, tailRead, TAIL_HASH_BYTES - tailRead)
-                                if (n <= 0) break
-                                tailRead += n
-                            }
-                            if (tailRead > 0) {
-                                md.update(0x01)
-                                md.update(tail, 0, tailRead)
-                            }
-                        }
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            FileInputStream(file).use { input ->
+                val buffer = ByteArray(BUFFER_SIZE)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    if (n > 0) {
+                        digest.update(buffer, 0, n)
+                        total += n
                     }
-                } catch (_: Exception) {
-                    // Tail read failed — head hash alone is still a
-                    // reasonable proxy. Not as strong, but no worse than
-                    // the previous implementation.
                 }
             }
-
-            md.digest().joinToString("") { "%02x".format(it) }
+            if (total < MIN_HASH_SIZE) return null
+            val hex = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            if (hex == EMPTY_SHA256) null else hex
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun resolveSize(context: Context, uri: Uri): Long {
-        return try {
-            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { fd ->
-                fd.length.takeIf { it > 0 } ?: 0L
-            } ?: 0L
+    private fun hashContentUriStrict(context: Context, uri: Uri): Pair<String, Long>? {
+        fun readAll(stream: InputStream?): Pair<MessageDigest, Long>? {
+            if (stream == null) return null
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            stream.use { input ->
+                val buffer = ByteArray(BUFFER_SIZE)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    if (n > 0) {
+                        digest.update(buffer, 0, n)
+                        total += n
+                    }
+                }
+            }
+            return if (total > 0L) digest to total else null
+        }
+
+        try {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                val fdStream = FileInputStream(pfd.fileDescriptor)
+                val res = readAll(fdStream)
+                if (res != null) {
+                    val hex = res.first.digest().joinToString("") {
+                        "%02x".format(it.toInt() and 0xff)
+                    }
+                    if (hex != EMPTY_SHA256) return hex to res.second
+                }
+            }
         } catch (_: Exception) {
-            0L
+        }
+
+        try {
+            val res = readAll(context.contentResolver.openInputStream(uri))
+            if (res != null) {
+                val hex = res.first.digest().joinToString("") {
+                    "%02x".format(it.toInt() and 0xff)
+                }
+                if (hex != EMPTY_SHA256) return hex to res.second
+            }
+        } catch (_: Exception) {
+        }
+
+        return null
+    }
+
+    private fun locationRank(location: String): Int {
+        val path = location.lowercase()
+        return when {
+            path.contains("/dcim/camera") -> 0
+            path.contains("/dcim/") -> 1
+            path.contains("/pictures/") -> 2
+            path.contains("/movies/") -> 3
+            path.contains("/music/") -> 4
+            path.contains("/download/") -> 8
+            path.contains("/downloads/") -> 8
+            path.contains("/whatsapp") -> 9
+            path.contains("/telegram") -> 9
+            else -> 5
         }
     }
 }

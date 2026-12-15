@@ -51,12 +51,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
 fun AnalysisTab(theme: ThemeSpec) {
@@ -300,31 +300,52 @@ fun AnalysisTab(theme: ThemeSpec) {
                     ScopeToggle(
                         stringResource(R.string.analysis_scope_images),
                         dupeScope.includeImages, theme
-                    ) { v -> dupeScope = dupeScope.copy(includeImages = v); DuplicateScope.save(context, dupeScope) }
+                    ) { v ->
+                        dupeScope = dupeScope.copy(includeImages = v)
+                        DuplicateScope.save(context, dupeScope)
+                    }
                     ScopeToggle(
                         stringResource(R.string.analysis_scope_videos),
                         dupeScope.includeVideos, theme
-                    ) { v -> dupeScope = dupeScope.copy(includeVideos = v); DuplicateScope.save(context, dupeScope) }
+                    ) { v ->
+                        dupeScope = dupeScope.copy(includeVideos = v)
+                        DuplicateScope.save(context, dupeScope)
+                    }
                     ScopeToggle(
                         stringResource(R.string.analysis_scope_audio),
                         dupeScope.includeAudio, theme
-                    ) { v -> dupeScope = dupeScope.copy(includeAudio = v); DuplicateScope.save(context, dupeScope) }
+                    ) { v ->
+                        dupeScope = dupeScope.copy(includeAudio = v)
+                        DuplicateScope.save(context, dupeScope)
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         ScopeToggle(
                             stringResource(R.string.analysis_scope_downloads),
                             dupeScope.includeDownloads, theme
-                        ) { v -> dupeScope = dupeScope.copy(includeDownloads = v); DuplicateScope.save(context, dupeScope) }
+                        ) { v ->
+                            dupeScope = dupeScope.copy(includeDownloads = v)
+                            DuplicateScope.save(context, dupeScope)
+                        }
                     }
                     ScopeToggle(
                         stringResource(R.string.analysis_scope_internal),
                         dupeScope.includeInternal, theme
-                    ) { v -> dupeScope = dupeScope.copy(includeInternal = v); DuplicateScope.save(context, dupeScope) }
+                    ) { v ->
+                        if (!v && !dupeScope.includeSdCard) return@ScopeToggle
+                        dupeScope = dupeScope.copy(includeInternal = v)
+                        DuplicateScope.save(context, dupeScope)
+                    }
                     ScopeToggle(
                         stringResource(R.string.analysis_scope_sdcard),
                         dupeScope.includeSdCard, theme
-                    ) { v -> dupeScope = dupeScope.copy(includeSdCard = v); DuplicateScope.save(context, dupeScope) }
+                    ) { v ->
+                        if (!v && !dupeScope.includeInternal) return@ScopeToggle
+                        dupeScope = dupeScope.copy(includeSdCard = v)
+                        DuplicateScope.save(context, dupeScope)
+                    }
                     MinSizeRow(dupeScope.minSizeBytes, theme) { v ->
-                        dupeScope = dupeScope.copy(minSizeBytes = v); DuplicateScope.save(context, dupeScope)
+                        dupeScope = dupeScope.copy(minSizeBytes = v)
+                        DuplicateScope.save(context, dupeScope)
                     }
                 }
             }
@@ -372,17 +393,24 @@ fun AnalysisTab(theme: ThemeSpec) {
                 .filter { AnalysisSorter.matchesSearch(it.name, query) }
                 .let { AnalysisSorter.sortBigFiles(it, sortMode) }
 
-            val filteredDupeGroups = r.duplicateGroups
+            val sanitizedDupes = r.duplicateGroups
+                .mapNotNull { g ->
+                    val distinctFiles = g.files
+                        .filter { it.sizeBytes > 0L }
+                        .distinctBy { it.uri.toString() }
+                    if (distinctFiles.size < 2) null
+                    else g.copy(files = distinctFiles)
+                }
+
+            val filteredDupeGroups = sanitizedDupes
                 .map { g ->
                     if (query.isBlank()) {
                         g
                     } else {
-                        // Keep the group's designated keeper (files[0])
-                        // in the list even if the search doesn't match it.
-                        // Otherwise deleting through a search filter would
-                        // delete the original instead of the duplicate.
                         val keeper = g.files.firstOrNull()
-                        val matching = g.files.filter { AnalysisSorter.matchesSearch(it.name, query) }
+                        val matching = g.files.filter {
+                            AnalysisSorter.matchesSearch(it.name, query)
+                        }
                         val combined = if (keeper != null && !matching.contains(keeper)) {
                             listOf(keeper) + matching
                         } else {
@@ -391,7 +419,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                         g.copy(files = combined)
                     }
                 }
-                .filter { it.files.size >= 2 || (query.isNotBlank() && it.files.isNotEmpty()) }
+                .filter { it.files.size >= 2 }
                 .let { AnalysisSorter.sortDuplicates(it, sortMode) }
 
             val filteredUnused = r.unusedApps.apps
@@ -401,8 +429,10 @@ fun AnalysisTab(theme: ThemeSpec) {
             val filteredForeign = r.foreignCaches
                 .filter { AnalysisSorter.matchesSearch(it.label, it.packageName, query) }
 
-            val anyMatches = filteredBig.isNotEmpty() || filteredDupeGroups.isNotEmpty() ||
-                    filteredUnused.isNotEmpty() || filteredForeign.isNotEmpty()
+            val anyMatches = filteredBig.isNotEmpty() ||
+                    filteredDupeGroups.isNotEmpty() ||
+                    filteredUnused.isNotEmpty() ||
+                    filteredForeign.isNotEmpty()
 
             if (query.isNotBlank() && !anyMatches) {
                 Spacer(Modifier.height(24.dp))
@@ -509,23 +539,33 @@ fun AnalysisTab(theme: ThemeSpec) {
                 )
 
                 filteredDupeGroups.take(10).forEach { group ->
-                    group.files.take(4).forEachIndexed { idx, f ->
+                    val groupFiles = group.files
+                        .filter { it.sizeBytes > 0L }
+                        .distinctBy { it.uri.toString() }
+                    if (groupFiles.size < 2) return@forEach
+
+                    groupFiles.take(4).forEachIndexed { idx, f ->
                         val isSelected = selectedUris.contains(f.uri)
                         val isKeeper = idx == 0
                         AnalyzerRow(
                             title = trimFileNameForDisplay(f.name),
                             subtitle = formatBytesSmart(f.sizeBytes),
                             location = f.location,
-                            keepBadge = if (isKeeper) stringResource(R.string.analysis_dupes_keep_first) else null,
+                            keepBadge = if (isKeeper)
+                                stringResource(R.string.analysis_dupes_keep_first) else null,
                             actionLabel = null,
                             thumbnailUri = f.uri,
                             isMedia = f.isMedia,
                             theme = theme,
                             selected = isSelected,
                             selectionMode = selectedUris.isNotEmpty(),
-                            onClick = { if (selectedUris.isNotEmpty()) toggleSelection(f.uri) },
+                            onClick = {
+                                if (selectedUris.isNotEmpty()) toggleSelection(f.uri)
+                            },
                             onLongClick = { toggleSelection(f.uri) },
-                            onThumbnailClick = { if (selectedUris.isEmpty()) previewFile = f },
+                            onThumbnailClick = {
+                                if (selectedUris.isEmpty()) previewFile = f
+                            },
                             onAction = {}
                         )
                     }
@@ -551,9 +591,13 @@ fun AnalysisTab(theme: ThemeSpec) {
                         theme = theme,
                         selected = isSelected,
                         selectionMode = selectedUris.isNotEmpty(),
-                        onClick = { if (selectedUris.isNotEmpty()) toggleSelection(f.uri) },
+                        onClick = {
+                            if (selectedUris.isNotEmpty()) toggleSelection(f.uri)
+                        },
                         onLongClick = { toggleSelection(f.uri) },
-                        onThumbnailClick = { if (selectedUris.isEmpty()) previewFile = f },
+                        onThumbnailClick = {
+                            if (selectedUris.isEmpty()) previewFile = f
+                        },
                         onAction = { pendingDelete = PendingDeletion.SingleFile(f) },
                         onMenuClick = { menuOpen = true }
                     )
@@ -776,12 +820,21 @@ private fun resolveFreedBytes(context: Context, file: BigFile): Long {
 }
 
 @Composable
-private fun TextToggleButton(label: String, active: Boolean, theme: ThemeSpec, onClick: () -> Unit) {
+private fun TextToggleButton(
+    label: String,
+    active: Boolean,
+    theme: ThemeSpec,
+    onClick: () -> Unit
+) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .background(if (active) theme.buttonPrimaryBg else theme.bgSurface)
-            .border(1.dp, if (active) theme.buttonPrimaryBg else theme.bevelBorder, RoundedCornerShape(10.dp))
+            .border(
+                1.dp,
+                if (active) theme.buttonPrimaryBg else theme.bevelBorder,
+                RoundedCornerShape(10.dp)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -797,7 +850,11 @@ private fun TextToggleButton(label: String, active: Boolean, theme: ThemeSpec, o
 }
 
 @Composable
-private fun SortMenu(current: AnalysisSort, theme: ThemeSpec, onSelect: (AnalysisSort) -> Unit) {
+private fun SortMenu(
+    current: AnalysisSort,
+    theme: ThemeSpec,
+    onSelect: (AnalysisSort) -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -806,20 +863,43 @@ private fun SortMenu(current: AnalysisSort, theme: ThemeSpec, onSelect: (Analysi
             .border(1.dp, theme.bevelBorder, RoundedCornerShape(12.dp))
             .padding(6.dp)
     ) {
-        SortOption(stringResource(R.string.analysis_sort_size_desc), current == AnalysisSort.SIZE_DESC, theme) { onSelect(AnalysisSort.SIZE_DESC) }
-        SortOption(stringResource(R.string.analysis_sort_size_asc), current == AnalysisSort.SIZE_ASC, theme) { onSelect(AnalysisSort.SIZE_ASC) }
-        SortOption(stringResource(R.string.analysis_sort_name), current == AnalysisSort.NAME, theme) { onSelect(AnalysisSort.NAME) }
-        SortOption(stringResource(R.string.analysis_sort_date), current == AnalysisSort.DATE, theme) { onSelect(AnalysisSort.DATE) }
+        SortOption(
+            stringResource(R.string.analysis_sort_size_desc),
+            current == AnalysisSort.SIZE_DESC,
+            theme
+        ) { onSelect(AnalysisSort.SIZE_DESC) }
+        SortOption(
+            stringResource(R.string.analysis_sort_size_asc),
+            current == AnalysisSort.SIZE_ASC,
+            theme
+        ) { onSelect(AnalysisSort.SIZE_ASC) }
+        SortOption(
+            stringResource(R.string.analysis_sort_name),
+            current == AnalysisSort.NAME,
+            theme
+        ) { onSelect(AnalysisSort.NAME) }
+        SortOption(
+            stringResource(R.string.analysis_sort_date),
+            current == AnalysisSort.DATE,
+            theme
+        ) { onSelect(AnalysisSort.DATE) }
     }
 }
 
 @Composable
-private fun SortOption(label: String, selected: Boolean, theme: ThemeSpec, onClick: () -> Unit) {
+private fun SortOption(
+    label: String,
+    selected: Boolean,
+    theme: ThemeSpec,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) theme.buttonPrimaryBg.copy(alpha = 0.12f) else theme.bgSurface)
+            .background(
+                if (selected) theme.buttonPrimaryBg.copy(alpha = 0.12f) else theme.bgSurface
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -832,7 +912,12 @@ private fun SortOption(label: String, selected: Boolean, theme: ThemeSpec, onCli
             modifier = Modifier.weight(1f)
         )
         if (selected) {
-            Text("✓", color = theme.buttonPrimaryBg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "✓",
+                color = theme.buttonPrimaryBg,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
@@ -853,9 +938,18 @@ private fun AnalyzerRowMenu(
             .border(1.dp, theme.bevelBorder, RoundedCornerShape(12.dp))
             .padding(6.dp)
     ) {
-        MenuItem(stringResource(R.string.row_menu_preview), theme) { onPreview(); onDismiss() }
-        MenuItem(stringResource(R.string.row_menu_open_in_files), theme) { onOpenInFiles(); onDismiss() }
-        MenuItem(stringResource(R.string.row_menu_copy_path), theme) { onCopyPath(); onDismiss() }
+        MenuItem(stringResource(R.string.row_menu_preview), theme) {
+            onPreview()
+            onDismiss()
+        }
+        MenuItem(stringResource(R.string.row_menu_open_in_files), theme) {
+            onOpenInFiles()
+            onDismiss()
+        }
+        MenuItem(stringResource(R.string.row_menu_copy_path), theme) {
+            onCopyPath()
+            onDismiss()
+        }
     }
 }
 
@@ -891,11 +985,6 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
     val newBig = current.bigFiles.filter { !deletedUris.contains(it.uri) }
     val newGroups = current.duplicateGroups.mapNotNull { group ->
         val remaining = group.files.filter { !deletedUris.contains(it.uri) }
-        // A group needs at least 2 files to still count as duplicates.
-        // If the user manually selected the keeper for deletion, the
-        // next file in the list becomes the new keeper — that's handled
-        // implicitly because the list is order-preserving and the
-        // remaining files keep their original relative order.
         if (remaining.size < 2) null
         else group.copy(files = remaining)
     }
@@ -903,7 +992,12 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
 }
 
 @Composable
-private fun SelectionActionBar(count: Int, theme: ThemeSpec, onDelete: () -> Unit, onCancel: () -> Unit) {
+private fun SelectionActionBar(
+    count: Int,
+    theme: ThemeSpec,
+    onDelete: () -> Unit,
+    onCancel: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -920,10 +1014,19 @@ private fun SelectionActionBar(count: Int, theme: ThemeSpec, onDelete: () -> Uni
             modifier = Modifier.weight(1f)
         )
         TextButton(onClick = onDelete) {
-            Text(stringResource(R.string.action_delete), color = theme.buttonPrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.action_delete),
+                color = theme.buttonPrimaryText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
         TextButton(onClick = onCancel) {
-            Text(stringResource(R.string.action_cancel), color = theme.buttonPrimaryText, fontSize = 13.sp)
+            Text(
+                stringResource(R.string.action_cancel),
+                color = theme.buttonPrimaryText,
+                fontSize = 13.sp
+            )
         }
     }
 }
@@ -961,12 +1064,11 @@ private fun PendingDeletion.toConfirm(context: Context): ConfirmTriple = when (t
         title = stringResource(R.string.confirm_dupes_title),
         message = stringResource(R.string.confirm_dupes_message, formatBytesSmart(wastedBytes)),
         onConfirm = {
-            // Guard: only ever delete files at index >= 1 within each
-            // group. Index 0 is the keeper. Groups with fewer than 2
-            // files are malformed and are skipped entirely.
             val toDelete = groups
-                .filter { it.files.size >= 2 }
-                .flatMap { g -> g.files.drop(1) }
+                .filter { it.files.filter { f -> f.sizeBytes > 0L }.distinctBy { f -> f.uri.toString() }.size >= 2 }
+                .flatMap { g ->
+                    g.files.filter { f -> f.sizeBytes > 0L }.distinctBy { f -> f.uri.toString() }.drop(1)
+                }
 
             val freedBytes = toDelete.sumOf { resolveFreedBytes(context, it) }
             DeletionManager.deleteMediaUris(context, toDelete)
@@ -1035,7 +1137,9 @@ private fun AnalyzerRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) theme.buttonPrimaryBg.copy(alpha = 0.20f) else theme.bgSurface)
+            .background(
+                if (selected) theme.buttonPrimaryBg.copy(alpha = 0.20f) else theme.bgSurface
+            )
             .then(
                 if (selected)
                     Modifier.border(1.dp, theme.buttonPrimaryBg, RoundedCornerShape(12.dp))
@@ -1115,7 +1219,12 @@ private fun AnalyzerRow(
 }
 
 @Composable
-private fun ScopeToggle(label: String, checked: Boolean, theme: ThemeSpec, onToggle: (Boolean) -> Unit) {
+private fun ScopeToggle(
+    label: String,
+    checked: Boolean,
+    theme: ThemeSpec,
+    onToggle: (Boolean) -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1140,7 +1249,7 @@ private fun ScopeToggle(label: String, checked: Boolean, theme: ThemeSpec, onTog
 
 @Composable
 private fun MinSizeRow(value: Long, theme: ThemeSpec, onChange: (Long) -> Unit) {
-    val steps = listOf(0L, 4L * 1024, 64L * 1024, 512L * 1024, 1L * 1024 * 1024)
+    val steps = listOf(1L, 4L * 1024, 64L * 1024, 512L * 1024, 1L * 1024 * 1024)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1201,15 +1310,18 @@ private suspend fun scanEverything(
         }
     )
 
-    // Post-process: any file whose MediaStore size was 0 gets its real size
-    // resolved via the file descriptor. This fixes the "0 B freed" bug on
-    // OEMs (Samsung, etc.) where the SIZE column is unreliable.
     onProgress(0.85f, context.getString(R.string.analysis_progress_dupes))
-    val dupes = dupesRaw.map { group ->
-        val resolvedFiles = group.files.map { f ->
-            if (f.sizeBytes > 0L) f
-            else f.copy(sizeBytes = resolveFreedBytes(context, f))
-        }
+    val dupes = dupesRaw.mapNotNull { group ->
+        val resolvedFiles = group.files
+            .map { f ->
+                if (f.sizeBytes > 0L) f
+                else f.copy(sizeBytes = resolveFreedBytes(context, f))
+            }
+            .filter { it.sizeBytes > 0L }
+            .distinctBy { it.uri.toString() }
+
+        if (resolvedFiles.size < 2) return@mapNotNull null
+
         val realGroupSize = resolvedFiles.firstOrNull()?.sizeBytes ?: 0L
         group.copy(sizeBytes = realGroupSize, files = resolvedFiles)
     }

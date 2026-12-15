@@ -31,16 +31,11 @@ object AnalysisPrefs {
             .commit()
     }
 
-    /** Has anything happened since the last scan that would make it stale? */
     fun isStale(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_STALE, false)
     }
 
-    /**
-     * Marks the current scan as stale. Called by any cleanup action so the
-     * Analysis tab knows to re-scan when the user comes back.
-     */
     fun markStale(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_STALE, true)

@@ -67,7 +67,7 @@
     <string name="analysis_action_open_folder">Ordner öffnen</string>
     <string name="analysis_files_count">%1$d Dateien · %2$s</string>
     <string name="analysis_downloads_count">%1$d Dateien im Downloads-Ordner</string>
-    <string name="analysis_dupes_summary">%1$d Duplikate in %2$d Gruppen</string>
+    <string name="analysis_dupes_summary">%1$d doppelte Dateien in %2$d Gruppen</string>
     <string name="analysis_dupes_wasted">verschwendet: %1$s</string>
     <string name="analysis_last_used_days">zuletzt vor %1$d Tagen</string>
     <string name="analysis_progress_own_cache">Eigener Cache…</string>
@@ -82,6 +82,8 @@
     <string name="confirm_cache_message">%1$s werden aus dem App-Cache freigegeben. Die App wird nicht zurückgesetzt.</string>
     <string name="confirm_dupes_title">Duplikate löschen?</string>
     <string name="confirm_dupes_message">Aus jeder Gruppe bleibt EINE Kopie erhalten. %1$s werden freigegeben.</string>
+    <string name="cannot_delete_only_copy">Die einzige verbleibende Datei kann nicht gelöscht werden.</string>
+    <string name="delete_other_copies">Andere Kopien löschen</string>
     <string name="confirm_file_title">Datei löschen?</string>
     <string name="confirm_file_message">„%1$s“ (%2$s) wird endgültig gelöscht.</string>
 
@@ -214,6 +216,8 @@
     <string name="preview_no_thumbnail">Keine Vorschau verfügbar</string>
     <string name="action_close">Schließen</string>
     <string name="analysis_dupes_keep_first">diese wird behalten</string>
+<string name="analysis_dupes_keep_original">Original behalten</string>
+<string name="analysis_dupes_keep_this">Diese Datei behalten</string>
 
     <string name="battery_exempt_title">Hintergrund-Zuverlässigkeit</string>
     <string name="battery_exempt_desc">Oh Shoot von der Akku-Optimierung ausnehmen, damit geplante Bereinigungen und Widgets pünktlich laufen. Sonst kann Android sie um Stunden verschieben.</string>

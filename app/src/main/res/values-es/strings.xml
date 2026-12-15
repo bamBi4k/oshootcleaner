@@ -67,7 +67,7 @@
     <string name="analysis_action_open_folder">Abrir carpeta</string>
     <string name="analysis_files_count">%1$d archivos · %2$s</string>
     <string name="analysis_downloads_count">%1$d archivos en la carpeta Descargas</string>
-    <string name="analysis_dupes_summary">%1$d duplicados en %2$d grupos</string>
+    <string name="analysis_dupes_summary">%1$d archivos duplicados en %2$d grupos</string>
     <string name="analysis_dupes_wasted">desperdiciado: %1$s</string>
     <string name="analysis_last_used_days">usado por última vez hace %1$d días</string>
     <string name="analysis_progress_own_cache">Caché propia…</string>
@@ -213,7 +213,11 @@
 
     <string name="preview_no_thumbnail">Vista previa no disponible</string>
     <string name="action_close">Cerrar</string>
+    <string name="analysis_dupes_keep_original">Conservar (Original)</string>
+    <string name="analysis_dupes_keep_this">Conservar este archivo</string>
     <string name="analysis_dupes_keep_first">conservando esta</string>
+    <string name="cannot_delete_only_copy">No se puede eliminar la única copia restante de un archivo.</string>
+    <string name="delete_other_copies">Eliminar otras copias</string>
 
     <string name="battery_exempt_title">Fiabilidad en segundo plano</string>
     <string name="battery_exempt_desc">Exime a Oh Shoot de la optimización de batería para que las limpiezas programadas y los widgets se ejecuten a tiempo. Sin esto, Android puede posponerlos durante horas.</string>

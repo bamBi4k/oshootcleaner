@@ -70,7 +70,7 @@
     <string name="analysis_action_open_folder">Open folder</string>
     <string name="analysis_files_count">%1$d files · %2$s</string>
     <string name="analysis_downloads_count">%1$d files in the Downloads folder</string>
-    <string name="analysis_dupes_summary">%1$d duplicates in %2$d groups</string>
+    <string name="analysis_dupes_summary">%1$d duplicate files in %2$d groups</string>
     <string name="analysis_dupes_wasted">wasted: %1$s</string>
     <string name="analysis_last_used_days">last used %1$d days ago</string>
     <string name="analysis_progress_own_cache">Own cache…</string>
@@ -225,7 +225,13 @@
     <string name="preview_no_thumbnail">No preview available</string>
     <string name="action_close">Close</string>
 
-    <string name="analysis_dupes_keep_first">keeping this one</string>
+    <!-- Keeper selection -->
+<string name="analysis_dupes_keep_first">keeping this one</string>
+<string name="analysis_dupes_keep_original">Keep (Original)</string>
+<string name="analysis_dupes_keep_this">Keep this file</string>
+
+<string name="cannot_delete_only_copy">Cannot delete the only remaining copy of a file.</string>
+<string name="delete_other_copies">Delete other copies</string>
 
     <string name="battery_exempt_title">Background reliability</string>
     <string name="battery_exempt_desc">Exempt Oh Shoot from battery optimization so scheduled cleanups and widgets run on time. Without this, Android may defer them for hours.</string>
