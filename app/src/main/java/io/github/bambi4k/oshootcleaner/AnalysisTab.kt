@@ -315,6 +315,14 @@ fun AnalysisTab(theme: ThemeSpec) {
                             dupeScope.includeDownloads, theme
                         ) { v -> dupeScope = dupeScope.copy(includeDownloads = v); DuplicateScope.save(context, dupeScope) }
                     }
+                    ScopeToggle(
+                        stringResource(R.string.analysis_scope_internal),
+                        dupeScope.includeInternal, theme
+                    ) { v -> dupeScope = dupeScope.copy(includeInternal = v); DuplicateScope.save(context, dupeScope) }
+                    ScopeToggle(
+                        stringResource(R.string.analysis_scope_sdcard),
+                        dupeScope.includeSdCard, theme
+                    ) { v -> dupeScope = dupeScope.copy(includeSdCard = v); DuplicateScope.save(context, dupeScope) }
                     MinSizeRow(dupeScope.minSizeBytes, theme) { v ->
                         dupeScope = dupeScope.copy(minSizeBytes = v); DuplicateScope.save(context, dupeScope)
                     }
@@ -1161,6 +1169,8 @@ private fun scopeSummary(scope: DuplicateScope): String {
     if (scope.includeVideos) parts += "vid"
     if (scope.includeAudio) parts += "aud"
     if (scope.includeDownloads) parts += "dl"
+    if (scope.includeInternal) parts += "int"
+    if (scope.includeSdCard) parts += "ext"
     return if (parts.isEmpty()) "none" else parts.joinToString("+")
 }
 

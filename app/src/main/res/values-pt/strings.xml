@@ -1,3 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">OhShootCleaner</string>
 
@@ -466,7 +467,7 @@
 
     <string name="storage_try_again_lower_threshold">Tentar com aplicações menores (1 MB+)</string>
 
-    <!-- Cartão Shizuku -->
+    
     <string name="shizuku_title">Shizuku (Modo avançado)</string>
     <string name="shizuku_state_not_installed">Não instalado</string>
     <string name="shizuku_state_not_running">Instalado, não em execução</string>
@@ -491,7 +492,7 @@
     <string name="shizuku_info_body_2">O Shizuku é completamente opcional. Tudo nesta app funciona sem ele — o Shizuku apenas torna as funcionalidades avançadas mais rápidas e fiáveis. Podes desligá-lo a qualquer momento, parando-o na sua própria app.</string>
 
 
-    <!-- Controlos avançados de desempenho (apenas Shizuku) -->
+    
     <string name="perf_enhanced_title">Controlos avançados</string>
     <string name="perf_enhanced_subtitle">Estas opções usam o Shizuku para alterar diretamente as definições do sistema. Permanecem ativas até as desativares ou restaurares os valores predefinidos.</string>
 
@@ -529,4 +530,4 @@
     <string name="widget_help_title">Sincronização de widgets</string>
     <string name="widget_help_body">Os widgets podem ficar alguns segundos atrás de uma alteração de tema ou idioma.\n\nSe um widget parecer desatualizado, abre e fecha a app uma vez, ou remove e adiciona novamente o widget para o atualizar imediatamente.</string>
 
-</resources>
+<string name="analysis_scope_internal">Memória interna</string><string name="analysis_scope_sdcard">Cartão SD</string><string name="analysis_scope_sdcard_helper">Nenhum cartão SD detectado</string><string name="analysis_scope_error_at_least_one">Pelo menos um armazenamento deve ser selecionado</string></resources>

@@ -250,6 +250,10 @@
     <string name="analysis_scope_videos">Videos</string>
     <string name="analysis_scope_audio">Audio</string>
     <string name="analysis_scope_downloads">Downloads</string>
+    <string name="analysis_scope_internal">Internal memory</string>
+    <string name="analysis_scope_sdcard">SD card</string>
+    <string name="analysis_scope_sdcard_helper">No SD card detected</string>
+    <string name="analysis_scope_error_at_least_one">At least one storage must be selected</string>
     <string name="analysis_scope_all">All media</string>
     <string name="analysis_scope_min_size">Minimum size: %1$s</string>
 

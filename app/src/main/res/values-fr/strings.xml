@@ -1,3 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">OhShootCleaner</string>
 
@@ -468,7 +469,7 @@
     <string name="storage_auto_clean_working">En cours…</string>
     <string name="storage_auto_clean_cancel">Annuler le nettoyage automatique</string>
 
-    <!-- Carte Shizuku -->
+    
     <string name="shizuku_title">Shizuku (Mode avancé)</string>
     <string name="shizuku_state_not_installed">Non installé</string>
     <string name="shizuku_state_not_running">Installé, non démarré</string>
@@ -494,7 +495,7 @@
 
 
 
-    <!-- Contrôles de performance avancés (Shizuku uniquement) -->
+    
     <string name="perf_enhanced_title">Contrôles avancés</string>
     <string name="perf_enhanced_subtitle">Ces options utilisent Shizuku pour modifier directement les paramètres système. Elles restent actives jusqu\'à ce que vous les désactiviez ou restauriez les valeurs par défaut.</string>
 
@@ -531,4 +532,4 @@
 
     <string name="widget_help_title">Synchronisation des widgets</string>
     <string name="widget_help_body">Les widgets peuvent avoir quelques secondes de retard sur un changement de thème ou de langue.\n\nSi un widget semble obsolète, ouvrez et fermez l\'application une fois, ou supprimez puis rajoutez le widget pour le rafraîchir immédiatement.</string>
-</resources>
+<string name="analysis_scope_internal">Mémoire interne</string><string name="analysis_scope_sdcard">Carte SD</string><string name="analysis_scope_sdcard_helper">Aucune carte SD détectée</string><string name="analysis_scope_error_at_least_one">Au moins un stockage doit être sélectionné</string></resources>

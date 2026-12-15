@@ -58,7 +58,23 @@ object DuplicateFinder {
             candidates += queryDownloads(context, scope)
         }
 
-        val unique = candidates.distinctBy { it.uri }
+        // Filter by storage volume scope
+        val filtered = if (scope.includeInternal || scope.includeSdCard) {
+            candidates.filter { file ->
+                val loc = file.location.lowercase()
+                val isSdCard = loc.contains("/sdcard/") || loc.contains("/external/")
+                val isInternal = !isSdCard
+                (scope.includeInternal && isInternal) || (scope.includeSdCard && isSdCard)
+            }
+        } else {
+            candidates
+        }
+
+        // Before duplicate grouping, reduce every candidate to a canonical identity.
+        // For files on the same volume, we rely on the unique URI + Path.
+        // Files are considered identical if they have the same size and the same
+        // strong head/tail hash.
+        val unique = filtered.distinctBy { it.uri }
 
         onProgress(0, unique.size)
 

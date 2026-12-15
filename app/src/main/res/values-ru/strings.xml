@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">OhShootCleaner</string>
 
-    <!-- Tabs -->
+    
     <string name="tab_dashboard">Панель</string>
     <string name="tab_analysis">Анализ</string>
     <string name="tab_performance">Производительность</string>
@@ -11,7 +11,7 @@
     <string name="tab_permissions">Разрешения</string>
     <string name="tab_settings">Настройки</string>
 
-    <!-- Common -->
+    
     <string name="action_delete">Удалить</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_open">Открыть</string>
@@ -22,7 +22,7 @@
     <string name="charged">Заряжается</string>
     <string name="not_charging">Не заряжается</string>
 
-    <!-- Dashboard -->
+    
     <string name="dash_title">Панель</string>
     <string name="dash_memory">Память</string>
     <string name="dash_storage">Хранилище</string>
@@ -53,7 +53,7 @@
     <string name="dash_quick_action">Быстрое действие</string>
     <string name="dash_boost_result">Освобождено %1$s · %2$d из %3$d приложений обновлено</string>
 
-    <!-- Analysis -->
+    
     <string name="analysis_title">Анализ</string>
     <string name="analysis_subtitle">Сканирует хранилище на дубликаты, большие файлы и неиспользуемые приложения.</string>
     <string name="analysis_start">Начать анализ</string>
@@ -89,7 +89,7 @@
     <string name="confirm_file_title">Удалить файл?</string>
     <string name="confirm_file_message">\"%1$s\" (%2$s) будет безвозвратно удалён.</string>
 
-    <!-- Performance -->
+    
     <string name="perf_title">Производительность</string>
     <string name="perf_presets">Профили</string>
     <string name="perf_power_saver">Экономия энергии</string>
@@ -114,7 +114,7 @@
     <string name="perf_open_display">Настройки дисплея и частоты обновления</string>
     <string name="perf_reset_defaults">Сбросить переключатели выше к значениям по умолчанию</string>
 
-    <!-- Storage -->
+    
     <string name="storage_title">Хранилище</string>
     <string name="storage_device">Хранилище устройства</string>
     <string name="storage_used">%1$s использовано</string>
@@ -140,7 +140,7 @@
     <string name="storage_grant_media">Для подсчёта фото, видео и загрузок нужен доступ к медиа.</string>
     <string name="storage_grant_media_btn">Предоставить доступ к медиа</string>
 
-    <!-- Battery -->
+    
     <string name="battery_title">Батарея</string>
     <string name="battery_health">Состояние: %1$s</string>
     <string name="battery_quick_settings">Быстрые настройки</string>
@@ -161,7 +161,7 @@
     <string name="battery_usage">Сведения о расходе батареи</string>
     <string name="battery_open_display">Настройки дисплея и частоты обновления</string>
 
-    <!-- Permissions -->
+    
     <string name="perm_title">Разрешения</string>
     <string name="perm_subtitle">Предоставляйте по одному. Всё необязательно — приложение корректно работает без них и объясняет, что каждое открывает.</string>
     <string name="perm_granted">Предоставлено</string>
@@ -186,7 +186,7 @@
     <string name="perm_media_why">Позволяет подсчитать фото, видео и загрузки в разбивке хранилища.</string>
     <string name="perm_media_grant">Предоставить доступ к медиа</string>
 
-    <!-- Settings tab -->
+    
     <string name="settings_title">Настройки</string>
     <string name="settings_appearance">Внешний вид</string>
     <string name="settings_mode_day">День</string>
@@ -200,7 +200,7 @@
     <string name="settings_light">Светлая</string>
     <string name="settings_dark">Тёмная</string>
 
-    <!-- Widget -->
+    
     <string name="widget_app_name">Oh Shoot</string>
     <string name="widget_action_clean">Очистить</string>
     <string name="widget_action_running">Очистка…</string>
@@ -211,7 +211,7 @@
     <string name="cleaner_widget_label">Очистка Oh Shoot</string>
     <string name="cleaner_widget_description">Очистка в один тап: освобождает кэш и просит Android выгрузить фоновые процессы.</string>
 
-    <!-- Dashboard widget -->
+    
     <string name="dashboard_widget_description">Состояние устройства с первого взгляда: память, хранилище, батарея и температура.</string>
     <string name="dash_short_ram">ОЗУ</string>
     <string name="dash_short_storage">Диск</string>
@@ -222,7 +222,7 @@
     <string name="dash_tile_used_of">%1$s из %2$s</string>
     <string name="dash_widget_tap_to_refresh">Нажмите для обновления в приложении</string>
 
-    <!-- File preview -->
+    
     <string name="preview_no_thumbnail">Предпросмотр недоступен</string>
     <string name="action_close">Закрыть</string>
 
@@ -354,7 +354,7 @@
 
     <string name="widget_status_idle">Нажмите на логотип для очистки</string>
 
-    <!-- Search + sort -->
+    
     <string name="analysis_search_hint">Поиск файлов…</string>
     <string name="analysis_sort_title">Сортировать по</string>
     <string name="analysis_sort_size_desc">Размер (сначала большие)</string>
@@ -363,7 +363,7 @@
     <string name="analysis_sort_date">Дата (сначала новые)</string>
     <string name="analysis_no_matches">Нет файлов, соответствующих поиску.</string>
 
-    <!-- Last scan -->
+    
     <string name="analysis_last_scan_never">Никогда не сканировалось</string>
     <string name="analysis_last_scan_seconds">Сканировано %1$d секунд назад</string>
     <string name="analysis_last_scan_minutes">Сканировано %1$d минут назад</string>
@@ -371,7 +371,7 @@
     <string name="analysis_last_scan_days">Сканировано %1$d дней назад</string>
     <string name="analysis_last_scan_weeks">Сканировано %1$d недель назад</string>
 
-    <!-- Delete confirmation -->
+    
     <string name="delete_toast_single">Удалён 1 файл, освобождено %1$s</string>
     <string name="delete_toast_multi">Удалено %1$d файлов, освобождено %2$s</string>
 
@@ -486,7 +486,7 @@
     <string name="storage_auto_clean_working">Работа…</string>
     <string name="storage_auto_clean_cancel">Отменить автоочистку</string>
 
-    <!-- Shizuku card -->
+    
     <string name="shizuku_title">Shizuku (расширенный режим)</string>
     <string name="shizuku_state_not_installed">Не установлено</string>
     <string name="shizuku_state_not_running">Установлено, не запущено</string>
@@ -510,7 +510,7 @@
     <string name="shizuku_info_unlock_3">Изменять защищённые системные настройки без компьютера</string>
     <string name="shizuku_info_body_2">Shizuku полностью необязателен. Всё в этом приложении работает и без него — Shizuku лишь делает расширенные функции быстрее и надёжнее. Вы можете отключить его в любой момент, остановив Shizuku в его собственном приложении.</string>
 
-    <!-- Enhanced Performance controls (Shizuku only) -->
+    
     <string name="perf_enhanced_title">Расширенное управление</string>
     <string name="perf_enhanced_subtitle">Эти параметры используют Shizuku для прямого изменения системных настроек. Они остаются активными, пока вы не отключите их или не восстановите значения по умолчанию.</string>
 
@@ -545,4 +545,4 @@
     <string name="widget_help_title">Синхронизация виджетов</string>
     <string name="widget_help_body">Виджеты могут отставать на несколько секунд от изменения темы или языка.\n\nЕсли виджет выглядит устаревшим, откройте и закройте приложение один раз или удалите и добавьте виджет заново для мгновенного обновления.</string>
 
-</resources>
+<string name="analysis_scope_internal">Внутренняя память</string><string name="analysis_scope_sdcard">SD-карта</string><string name="analysis_scope_sdcard_helper">SD-карта не обнаружена</string><string name="analysis_scope_error_at_least_one">Необходимо выбрать хотя бы одно хранилище</string></resources>

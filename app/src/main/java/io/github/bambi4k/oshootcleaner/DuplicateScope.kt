@@ -9,6 +9,8 @@ data class DuplicateScope(
     val includeVideos: Boolean,
     val includeAudio: Boolean,
     val includeDownloads: Boolean,
+    val includeInternal: Boolean,
+    val includeSdCard: Boolean,
     val minSizeBytes: Long
 ) {
     companion object {
@@ -17,6 +19,8 @@ data class DuplicateScope(
             includeVideos = true,
             includeAudio = true,
             includeDownloads = false,
+            includeInternal = true,
+            includeSdCard = true,
             minSizeBytes = 4L * 1024
         )
 
@@ -25,6 +29,8 @@ data class DuplicateScope(
         private const val KEY_VID = "dupe_vid"
         private const val KEY_AUD = "dupe_aud"
         private const val KEY_DL = "dupe_dl"
+        private const val KEY_INTERNAL = "dupe_internal"
+        private const val KEY_SDCARD = "dupe_sdcard"
         private const val KEY_SIZE = "dupe_min_size"
 
         fun load(context: android.content.Context): DuplicateScope {
@@ -34,6 +40,8 @@ data class DuplicateScope(
                 includeVideos = p.getBoolean(KEY_VID, true),
                 includeAudio = p.getBoolean(KEY_AUD, false),
                 includeDownloads = p.getBoolean(KEY_DL, false),
+                includeInternal = p.getBoolean(KEY_INTERNAL, true),
+                includeSdCard = p.getBoolean(KEY_SDCARD, true),
                 minSizeBytes = p.getLong(KEY_SIZE, DEFAULT.minSizeBytes)
             )
         }
@@ -44,6 +52,8 @@ data class DuplicateScope(
                 .putBoolean(KEY_VID, scope.includeVideos)
                 .putBoolean(KEY_AUD, scope.includeAudio)
                 .putBoolean(KEY_DL, scope.includeDownloads)
+                .putBoolean(KEY_INTERNAL, scope.includeInternal)
+                .putBoolean(KEY_SDCARD, scope.includeSdCard)
                 .putLong(KEY_SIZE, scope.minSizeBytes)
                 .apply()
         }
