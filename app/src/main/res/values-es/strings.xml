@@ -341,9 +341,41 @@
     <string name="dash_charge_na">Contador de carga no disponible</string>
 
 
-    <string name="perf_power_saver_desc">Reduce brillo, tiempo de espera y tasa de refresco para ahorrar batería</string>
-    <string name="perf_balanced_desc">Ajustes cotidianos — sensatos, sin sorpresas</string>
-    <string name="perf_performance_desc">Brillo máximo, tiempo de espera largo, animaciones rápidas</string>
+    <string name="perf_power_saver_desc" formatted="false">Brillo 15%, 15 s de tiempo de espera, vibración táctil, sonidos de toque y vibración desactivados, volumen multimedia 30%. Notificaciones activas. Paso manual: Ahorro de batería ACTIVADO.</string>
+    <string name="perf_balanced_desc" formatted="false">Brillo 50%, 60 s de tiempo de espera, vibración táctil y sonidos activados, volumen multimedia 60%. Paso manual: Ahorro de batería DESACTIVADO.</string>
+    <string name="perf_performance_desc" formatted="false">Brillo 100%, 10 min de tiempo de espera, vibración táctil y sonidos activados, volumen multimedia 80%. Paso manual: Ahorro de batería DESACTIVADO.</string>
+    <string name="perf_action_brightness">Brillo → %1$d%%</string>
+    <string name="perf_action_timeout">Tiempo de pantalla → %1$s</string>
+    <string name="perf_action_haptics_on">Vibración táctil → activada</string>
+    <string name="perf_action_haptics_off">Vibración táctil → desactivada</string>
+    <string name="perf_action_touch_sounds_on">Sonidos táctiles → activados</string>
+    <string name="perf_action_touch_sounds_off">Sonidos táctiles → desactivados</string>
+    <string name="perf_action_vibrate_ring_on">Vibrar al sonar → activado</string>
+    <string name="perf_action_vibrate_ring_off">Vibrar al sonar → desactivado</string>
+    <string name="perf_action_media_volume">Volumen multimedia → %1$d%%</string>
+    <string name="perf_action_brightness_mode_skipped">Modo de brillo sin cambios (automático/manual lo eliges tú)</string>
+    <string name="perf_action_write_settings_skipped">Omitido (brillo/tiempo/sonidos) — permiso «Modificar ajustes del sistema» no concedido</string>
+    <string name="perf_manual_battery_saver_on">Paso manual: Ahorro de batería → ACTIVADO</string>
+    <string name="perf_manual_battery_saver_off">Paso manual: Ahorro de batería → DESACTIVADO</string>
+    <string name="perf_manual_refresh_low">Paso manual: Ajustes → Pantalla → Smooth Display → mínimo</string>
+    <string name="perf_manual_refresh_default">Paso manual: Ajustes → Pantalla → Smooth Display → predeterminado del dispositivo</string>
+    <string name="perf_manual_refresh_high">Paso manual: Ajustes → Pantalla → Smooth Display → máximo</string>
+    <string name="perf_manual_anim_scale">Velocidad de animación establecida en %1$s</string>
+    <string name="perf_applied_banner">Aplicado: %1$s</string>
+    <string name="perf_dnd_toggle_title">Silenciar notificaciones (No molestar)</string>
+    <string name="perf_dnd_toggle_desc">Solo notificaciones prioritarias. Independiente de los ajustes predefinidos.</string>
+    <string name="perf_dnd_toggle_on">No molestar → solo prioridad</string>
+    <string name="perf_dnd_toggle_off">No molestar → desactivado</string>
+    <string name="perf_dnd_need_access">Se necesita acceso a «No molestar»</string>
+
+    <string name="perf_power_saver_short">Ahorro batería</string>
+    <string name="perf_balanced_short">Uso diario</string>
+    <string name="perf_performance_short">Máx. velocidad</string>
+    <string name="perf_preset_info_action">Got it</string>
+    <string name="perf_preset_info_title">Preset details</string>
+    <string name="perf_kill_all_confirm_title">¿Cerrar procesos en segundo plano?</string>
+    <string name="perf_kill_all_confirm_message">Las apps en segundo plano se cerrarán. Las apps en primer plano, la música, la navegación y las llamadas no se verán afectadas.</string>
+    <string name="perf_kill_all_confirm_yes">Cerrar</string>
     <string name="perf_needs_access">Este preajuste necesita acceso único para aplicar todos sus ajustes.</string>
     <string name="perf_grant_modify">Modificar ajustes</string>
     <string name="perf_grant_dnd">Acceso No molestar</string>

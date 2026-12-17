@@ -31,7 +31,7 @@ data class DuplicateScope(
         private const val KEY_SDCARD = "dupe_sdcard"
         private const val KEY_SIZE = "dupe_min_size"
         private const val KEY_CONFIG_VERSION = "dupe_scan_config_version"
-        private const val CONFIG_VERSION = 6
+        private const val CONFIG_VERSION = 7
 
         fun load(context: Context): DuplicateScope {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

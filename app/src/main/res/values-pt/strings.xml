@@ -338,9 +338,45 @@
     <string name="dash_charge_na">Contador de carga indisponível</string>
 
 
-    <string name="perf_power_saver_desc">Reduz brilho, tempo limite e taxa de atualização para economizar bateria</string>
-    <string name="perf_balanced_desc">Configurações do dia a dia — sensatas, sem surpresas</string>
-    <string name="perf_performance_desc">Brilho máximo, tempo limite maior, animações rápidas</string>
+    <string name="perf_power_saver_desc" formatted="false">Define o brilho para 15%, o tempo limite da tela para 15s, desativa o retorno tátil e os sons ao tocar e reduz o volume da mídia.</string>
+    <string name="perf_balanced_desc" formatted="false">Define o brilho para 50%, o tempo limite da tela para 1min, ativa o retorno tátil e define o volume da mídia para 60%.</string>
+    <string name="perf_performance_desc" formatted="false">Brilho máximo (100%), tempo limite da tela de 10min, ativa o retorno tátil e sons ao tocar, e define o volume da mídia para 80%.</string>
+
+    <string name="perf_action_brightness">Brilho definido para %1$d%%</string>
+    <string name="perf_action_timeout">Tempo limite da tela definido para %1$s</string>
+    <string name="perf_action_haptics_on">Retorno tátil ativado</string>
+    <string name="perf_action_haptics_off">Retorno tátil desativado</string>
+    <string name="perf_action_touch_sounds_on">Sons ao tocar ativados</string>
+    <string name="perf_action_touch_sounds_off">Sons ao tocar desativados</string>
+    <string name="perf_action_vibrate_ring_on">Vibração ao tocar ativada</string>
+    <string name="perf_action_vibrate_ring_off">Vibração ao tocar desativada</string>
+    <string name="perf_action_media_volume">Volume da mídia definido para %1$d%%</string>
+    <string name="perf_action_brightness_mode_skipped">Brilho automático ativo — modo manual ignorado</string>
+    <string name="perf_action_write_settings_skipped">Modificar configurações não concedido — configurações do sistema ignoradas</string>
+
+    <string name="perf_manual_battery_saver_on">Economia de bateria ativada</string>
+    <string name="perf_manual_battery_saver_off">Economia de bateria desativada</string>
+    <string name="perf_manual_refresh_low">Taxa de atualização definida para 60Hz</string>
+    <string name="perf_manual_refresh_default">Taxa de atualização redefinida para o padrão</string>
+    <string name="perf_manual_refresh_high">Taxa de atualização definida para o máximo</string>
+    <string name="perf_manual_anim_scale">Velocidade da animação definida para %1$s</string>
+
+    <string name="perf_applied_banner">Predefinição %1$s aplicada</string>
+    <string name="perf_dnd_toggle_title">Não perturbe</string>
+    <string name="perf_dnd_toggle_desc">Silenciar chamadas e notificações</string>
+    <string name="perf_dnd_toggle_on">Não perturbe ativado</string>
+    <string name="perf_dnd_toggle_off">Não perturbe desativado</string>
+    <string name="perf_dnd_need_access">Conceder acesso ao Não perturbe para alternar DND</string>
+
+    <string name="perf_power_saver_short">Economia bateria</string>
+    <string name="perf_balanced_short">Uso diário</string>
+    <string name="perf_performance_short">Máx. velocidade</string>
+    <string name="perf_preset_info_action">Got it</string>
+    <string name="perf_preset_info_title">Preset details</string>
+
+    <string name="perf_kill_all_confirm_title">Limpar processos em segundo plano?</string>
+    <string name="perf_kill_all_confirm_message">Isso solicitará ao Android que expulse todos os processos não essenciais em segundo plano. Apps em primeiro plano, música, navegação e chamadas não serão interrompidos.</string>
+    <string name="perf_kill_all_confirm_yes">Limpar</string>
     <string name="perf_needs_access">Este preset precisa de acesso único para aplicar todas as configurações.</string>
     <string name="perf_grant_modify">Modificar configurações</string>
     <string name="perf_grant_dnd">Acesso Não perturbe</string>

@@ -349,9 +349,41 @@
     <string name="dash_charge_na">charge counter unavailable</string>
 
 
-    <string name="perf_power_saver_desc">Reduces brightness, timeout, and refreshes rate to save battery</string>
-    <string name="perf_balanced_desc">Everyday defaults — sensible, no surprises</string>
-    <string name="perf_performance_desc">Maximum brightness, longer timeout, animations fast</string>
+    <string name="perf_power_saver_desc" formatted="false">Brightness 15%, 15 s timeout, haptics, touch sounds and vibration off, media volume 30%. Notifications stay on. Manual: Battery Saver on.</string>
+    <string name="perf_balanced_desc" formatted="false">Brightness 50%, 60 s timeout, haptics and sounds on, media volume 60%. Manual: Battery Saver off.</string>
+    <string name="perf_performance_desc" formatted="false">Brightness 100%, 10 min timeout, haptics and sounds on, media volume 80%. Manual: Battery Saver off.</string>
+    <string name="perf_action_brightness">Brightness → %1$d%%</string>
+    <string name="perf_action_timeout">Screen timeout → %1$s</string>
+    <string name="perf_action_haptics_on">Haptic feedback → on</string>
+    <string name="perf_action_haptics_off">Haptic feedback → off</string>
+    <string name="perf_action_touch_sounds_on">Touch sounds → on</string>
+    <string name="perf_action_touch_sounds_off">Touch sounds → off</string>
+    <string name="perf_action_vibrate_ring_on">Vibrate when ringing → on</string>
+    <string name="perf_action_vibrate_ring_off">Vibrate when ringing → off</string>
+    <string name="perf_action_media_volume">Media volume → %1$d%%</string>
+    <string name="perf_action_brightness_mode_skipped">Brightness mode left unchanged (auto/manual is up to you)</string>
+    <string name="perf_action_write_settings_skipped">Skipped brightness/timeout/sounds — \"Modify system settings\" not granted</string>
+    <string name="perf_manual_battery_saver_on">Manual step: Battery Saver → ON</string>
+    <string name="perf_manual_battery_saver_off">Manual step: Battery Saver → OFF</string>
+    <string name="perf_manual_refresh_low">Manual step: Settings → Display → Smooth Display → lowest</string>
+    <string name="perf_manual_refresh_default">Manual step: Settings → Display → Smooth Display → device default</string>
+    <string name="perf_manual_refresh_high">Manual step: Settings → Display → Smooth Display → highest</string>
+    <string name="perf_manual_anim_scale">Animation speed set to %1$s</string>
+    <string name="perf_applied_banner">Applied: %1$s</string>
+    <string name="perf_dnd_toggle_title">Mute notifications (Do Not Disturb)</string>
+    <string name="perf_dnd_toggle_desc">Allows priority-only notifications. Separate from presets.</string>
+    <string name="perf_dnd_toggle_on">Do Not Disturb → priority only</string>
+    <string name="perf_dnd_toggle_off">Do Not Disturb → off</string>
+    <string name="perf_dnd_need_access">Do Not Disturb access needed</string>
+
+    <string name="perf_power_saver_short">Battery-first</string>
+    <string name="perf_balanced_short">Everyday use</string>
+    <string name="perf_performance_short">Max speed</string>
+    <string name="perf_preset_info_action">Got it</string>
+    <string name="perf_preset_info_title">Preset details</string>
+    <string name="perf_kill_all_confirm_title">Clear background processes?</string>
+    <string name="perf_kill_all_confirm_message">Apps running in the background will be closed. Foreground apps, music, navigation and calls are untouched.</string>
+    <string name="perf_kill_all_confirm_yes">Clear</string>
     <string name="perf_needs_access">This preset needs one-time access to apply all its settings.</string>
     <string name="perf_grant_modify">Modify settings</string>
     <string name="perf_grant_dnd">DND access</string>

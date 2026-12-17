@@ -1249,7 +1249,7 @@ private fun ScopeToggle(
 
 @Composable
 private fun MinSizeRow(value: Long, theme: ThemeSpec, onChange: (Long) -> Unit) {
-    val steps = listOf(1L, 4L * 1024, 64L * 1024, 512L * 1024, 1L * 1024 * 1024)
+    val steps = listOf(64L, 4L * 1024, 64L * 1024, 512L * 1024, 1L * 1024 * 1024)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1310,20 +1310,14 @@ private suspend fun scanEverything(
         }
     )
 
+    // DuplicateFinder already returns verified groups; only defensive URI dedupe.
     onProgress(0.85f, context.getString(R.string.analysis_progress_dupes))
     val dupes = dupesRaw.mapNotNull { group ->
-        val resolvedFiles = group.files
-            .map { f ->
-                if (f.sizeBytes > 0L) f
-                else f.copy(sizeBytes = resolveFreedBytes(context, f))
-            }
+        val distinctFiles = group.files
             .filter { it.sizeBytes > 0L }
             .distinctBy { it.uri.toString() }
-
-        if (resolvedFiles.size < 2) return@mapNotNull null
-
-        val realGroupSize = resolvedFiles.firstOrNull()?.sizeBytes ?: 0L
-        group.copy(sizeBytes = realGroupSize, files = resolvedFiles)
+        if (distinctFiles.size < 2) return@mapNotNull null
+        group.copy(files = distinctFiles)
     }
 
     onProgress(0.88f, context.getString(R.string.analysis_progress_unused))

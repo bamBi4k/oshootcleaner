@@ -337,9 +337,45 @@
     <string name="dash_charge_na">Contatore di carica non disponibile</string>
 
 
-    <string name="perf_power_saver_desc">Riduce luminosità, timeout e frequenza di aggiornamento per risparmiare batteria</string>
-    <string name="perf_balanced_desc">Impostazioni quotidiane — sensate, senza sorprese</string>
-    <string name="perf_performance_desc">Luminosità massima, timeout più lungo, animazioni veloci</string>
+    <string name="perf_power_saver_desc" formatted="false">Imposta la luminosità al 15%, il timeout dello schermo a 15s, disattiva il feedback aptico e i suoni al tocco e riduce il volume multimediale.</string>
+    <string name="perf_balanced_desc" formatted="false">Imposta la luminosità al 50%, il timeout dello schermo a 1min, attiva il feedback aptico e imposta il volume multimediale al 60%.</string>
+    <string name="perf_performance_desc" formatted="false">Luminosità massima (100%), timeout dello schermo di 10min, attiva il feedback aptico e i suoni al tocco e imposta il volume multimediale all\'80%.</string>
+
+    <string name="perf_action_brightness">Luminosità impostata al %1$d%%</string>
+    <string name="perf_action_timeout">Timeout dello schermo impostato a %1$s</string>
+    <string name="perf_action_haptics_on">Feedback aptico attivato</string>
+    <string name="perf_action_haptics_off">Feedback aptico disattivato</string>
+    <string name="perf_action_touch_sounds_on">Suoni al tocco attivati</string>
+    <string name="perf_action_touch_sounds_off">Suoni al tocco disattivati</string>
+    <string name="perf_action_vibrate_ring_on">Vibrazione alla suoneria attivata</string>
+    <string name="perf_action_vibrate_ring_off">Vibrazione alla suoneria disattivata</string>
+    <string name="perf_action_media_volume">Volume multimediale impostato al %1$d%%</string>
+    <string name="perf_action_brightness_mode_skipped">Luminosità automatica attiva — modalità manuale saltata</string>
+    <string name="perf_action_write_settings_skipped">Modifica impostazioni non concessa — impostazioni di sistema saltate</string>
+
+    <string name="perf_manual_battery_saver_on">Risparmio batteria attivato</string>
+    <string name="perf_manual_battery_saver_off">Risparmio batteria disattivato</string>
+    <string name="perf_manual_refresh_low">Frequenza di aggiornamento impostata a 60Hz</string>
+    <string name="perf_manual_refresh_default">Frequenza di aggiornamento ripristinata al valore predefinito</string>
+    <string name="perf_manual_refresh_high">Frequenza di aggiornamento impostata al massimo</string>
+    <string name="perf_manual_anim_scale">Velocità dell\'animazione impostata a %1$s</string>
+
+    <string name="perf_applied_banner">Preset %1$s applicato</string>
+    <string name="perf_dnd_toggle_title">Non disturbare</string>
+    <string name="perf_dnd_toggle_desc">Silenzia chiamate e notifiche</string>
+    <string name="perf_dnd_toggle_on">Non disturbare attivato</string>
+    <string name="perf_dnd_toggle_off">Non disturbare disattivato</string>
+    <string name="perf_dnd_need_access">Concedi l\'accesso Non disturbare per attivare DND</string>
+
+    <string name="perf_power_saver_short">Risparmio batteria</string>
+    <string name="perf_balanced_short">Uso quotidiano</string>
+    <string name="perf_performance_short">Max velocità</string>
+    <string name="perf_preset_info_action">Got it</string>
+    <string name="perf_preset_info_title">Preset details</string>
+
+    <string name="perf_kill_all_confirm_title">Pulire i processi in background?</string>
+    <string name="perf_kill_all_confirm_message">Ciò richiederà ad Android di espellere tutti i processi in background non essenziali. App in primo piano, musica, navigazione e chiamate non verranno interrotte.</string>
+    <string name="perf_kill_all_confirm_yes">Pulisci</string>
     <string name="perf_needs_access">Questo preset richiede un accesso una tantum per applicare tutte le impostazioni.</string>
     <string name="perf_grant_modify">Modifica impostazioni</string>
     <string name="perf_grant_dnd">Accesso Non disturbare</string>

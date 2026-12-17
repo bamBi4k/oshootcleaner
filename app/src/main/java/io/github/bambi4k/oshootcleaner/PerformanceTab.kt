@@ -1,6 +1,9 @@
 package io.github.bambi4k.oshootcleaner
 
+import android.app.NotificationManager
+import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,12 +17,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +66,14 @@ fun PerformanceTab(theme: ThemeSpec) {
     var processPickerOpen by remember { mutableStateOf(false) }
     var enhancedStatus by remember { mutableStateOf<String?>(null) }
 
+    // DND state: read from system on first composition and on resume
+    var dndOn by remember { mutableStateOf(false) }
+    DisposableEffect(context) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        dndOn = nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        onDispose { }
+    }
+
     fun runPreset(preset: PresetManager.Preset) {
         lastLog = PresetManager.apply(context, preset)
         writeSettingsGranted = PresetManager.hasWriteSettingsAccess(context)
@@ -77,10 +92,22 @@ fun PerformanceTab(theme: ThemeSpec) {
     }
 
     // Refresh grant status when the user returns from Settings.
+    LaunchedEffect(Unit) {
+        writeSettingsGranted = PresetManager.hasWriteSettingsAccess(context)
+        dndGranted = PresetManager.hasNotificationPolicyAccess(context)
+        shizukuReady = ShizukuManager.isReady()
+    }
+
+    fun refreshDndState() {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        dndOn = nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+    }
+
     OnResumeEffect {
         writeSettingsGranted = PresetManager.hasWriteSettingsAccess(context)
         dndGranted = PresetManager.hasNotificationPolicyAccess(context)
         shizukuReady = ShizukuManager.isReady()
+        refreshDndState()
     }
 
     Column(
@@ -99,31 +126,184 @@ fun PerformanceTab(theme: ThemeSpec) {
         Spacer(Modifier.height(20.dp))
 
         // --- Three big preset cards ---
+        // Track which preset was last applied
+        var lastAppliedPreset by remember { mutableStateOf<PresetManager.Preset?>(null) }
+
         PresetCard(
             label = stringResource(R.string.perf_power_saver),
-            description = stringResource(R.string.perf_power_saver_desc),
+            description = stringResource(R.string.perf_power_saver_short),
+            fullDescription = stringResource(R.string.perf_power_saver_desc),
             accentColor = theme.accentGreen,
             theme = theme,
-            onClick = { runPreset(PresetManager.Preset.POWER_SAVING) }
+            onClick = { runPreset(PresetManager.Preset.POWER_SAVING); lastAppliedPreset = PresetManager.Preset.POWER_SAVING },
+            highlighted = lastAppliedPreset == PresetManager.Preset.POWER_SAVING
         )
         Spacer(Modifier.height(12.dp))
 
         PresetCard(
             label = stringResource(R.string.perf_balanced),
-            description = stringResource(R.string.perf_balanced_desc),
+            description = stringResource(R.string.perf_balanced_short),
+            fullDescription = stringResource(R.string.perf_balanced_desc),
             accentColor = theme.accentSky,
             theme = theme,
-            onClick = { runPreset(PresetManager.Preset.BALANCED) }
+            onClick = { runPreset(PresetManager.Preset.BALANCED); lastAppliedPreset = PresetManager.Preset.BALANCED },
+            highlighted = lastAppliedPreset == PresetManager.Preset.BALANCED
         )
         Spacer(Modifier.height(12.dp))
 
         PresetCard(
             label = stringResource(R.string.perf_performance),
-            description = stringResource(R.string.perf_performance_desc),
+            description = stringResource(R.string.perf_performance_short),
+            fullDescription = stringResource(R.string.perf_performance_desc),
             accentColor = theme.consoleWarning,
             theme = theme,
-            onClick = { runPreset(PresetManager.Preset.PERFORMANCE) }
+            onClick = { runPreset(PresetManager.Preset.PERFORMANCE); lastAppliedPreset = PresetManager.Preset.PERFORMANCE },
+            highlighted = lastAppliedPreset == PresetManager.Preset.PERFORMANCE
         )
+
+        // --- Applied banner shown when a preset was just applied ---
+        if (lastAppliedPreset != null) {
+            Spacer(Modifier.height(8.dp))
+            val bannerShape = theme.cornerShape(12)
+            val presetLabel = lastAppliedPreset?.let {
+                when (it) {
+                    PresetManager.Preset.POWER_SAVING -> stringResource(R.string.perf_power_saver)
+                    PresetManager.Preset.BALANCED -> stringResource(R.string.perf_balanced)
+                    PresetManager.Preset.PERFORMANCE -> stringResource(R.string.perf_performance)
+                }
+            } ?: ""
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .clip(bannerShape)
+                    .background(theme.consoleBg)
+                    .then(theme.themedBevel(bannerShape)),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    stringResource(R.string.perf_applied_banner, presetLabel),
+                    color = theme.consoleText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        // --- Standalone DND toggle row ---
+        if (dndGranted) {
+            Spacer(Modifier.height(8.dp))
+            val toggleShape = theme.cornerShape(12)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(toggleShape)
+                    .background(theme.surfaceBrush())
+                    .then(theme.themedBevel(toggleShape))
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .clickable {
+                        val targetFilter = if (dndOn)
+                            NotificationManager.INTERRUPTION_FILTER_ALL
+                        else
+                            NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                try {
+                                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                                    nm.setInterruptionFilter(targetFilter)
+                                    dndOn = targetFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                                } catch (e: SecurityException) {
+                                    // Ignore if no permission
+                                }
+                            }
+                        }
+                    },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.perf_dnd_toggle_title),
+                        color = theme.fontsPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(R.string.perf_dnd_toggle_desc),
+                        color = theme.fontsSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = dndOn,
+                    onCheckedChange = { checked ->
+                        val targetFilter = if (checked)
+                            NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                        else
+                            NotificationManager.INTERRUPTION_FILTER_ALL
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                try {
+                                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                                    nm.setInterruptionFilter(targetFilter)
+                                    dndOn = checked
+                                } catch (e: SecurityException) {
+                                    // Ignore if no permission
+                                }
+                            }
+                        }
+                    },
+                    enabled = true,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = theme.buttonPrimaryText,
+                        checkedTrackColor = theme.buttonPrimaryBg,
+                        uncheckedThumbColor = theme.fontsSecondary,
+                        uncheckedTrackColor = theme.bgCrust,
+                        disabledCheckedThumbColor = theme.fontsSecondary,
+                        disabledCheckedTrackColor = theme.bgCrust,
+                        disabledUncheckedThumbColor = theme.fontsSecondary.copy(alpha = 0.5f),
+                        disabledUncheckedTrackColor = theme.bgCrust
+                    )
+                )
+            }
+        } else {
+            Spacer(Modifier.height(8.dp))
+            val toggleShape = theme.cornerShape(12)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(toggleShape)
+                    .background(theme.surfaceBrush())
+                    .then(theme.themedBevel(toggleShape))
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .clickable { PresetManager.requestNotificationPolicyAccess(context) },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.perf_dnd_toggle_title),
+                        color = theme.fontsPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(R.string.perf_dnd_toggle_desc),
+                        color = theme.fontsSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                SmallLinkButton(
+                    label = stringResource(R.string.perf_dnd_need_access),
+                    theme = theme
+                ) { PresetManager.requestNotificationPolicyAccess(context) }
+            }
+        }
 
         // --- Permission warning, only when actually needed ---
         if (!writeSettingsGranted || !dndGranted) {
@@ -311,6 +491,36 @@ fun PerformanceTab(theme: ThemeSpec) {
             Spacer(Modifier.height(16.dp))
 
             // --- Clear Background Processes ---
+            var showKillConfirm by remember { mutableStateOf(false) }
+
+            if (showKillConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showKillConfirm = false },
+                    title = { Text(stringResource(R.string.perf_kill_all_confirm_title)) },
+                    text = { Text(stringResource(R.string.perf_kill_all_confirm_message)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showKillConfirm = false
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    ShizukuPerformance.killAllBackgroundApps()
+                                }
+                                if (ok) {
+                                    enhancedStatus = context.getString(R.string.perf_kill_all_done)
+                                }
+                            }
+                        }) {
+                            Text(stringResource(R.string.perf_kill_all_confirm_yes))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showKillConfirm = false }) {
+                            Text(stringResource(android.R.string.cancel))
+                        }
+                    }
+                )
+            }
+
             ShizukuBadgeFrame(
                 enabled = shizukuReady,
                 theme = theme
@@ -324,14 +534,7 @@ fun PerformanceTab(theme: ThemeSpec) {
                             else theme.buttonDisabledBg
                         )
                         .clickable(enabled = shizukuReady) {
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    ShizukuPerformance.killAllBackgroundApps()
-                                }
-                                if (ok) {
-                                    enhancedStatus = context.getString(R.string.perf_kill_all_done)
-                                }
-                            }
+                            showKillConfirm = true
                         }
                         .padding(vertical = 14.dp),
                     contentAlignment = Alignment.Center
@@ -642,27 +845,28 @@ private fun processLimitLabel(limit: ShizukuPerformance.ProcessLimit): String = 
 private fun PresetCard(
     label: String,
     description: String,
+    fullDescription: String,
     accentColor: androidx.compose.ui.graphics.Color,
     theme: ThemeSpec,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    highlighted: Boolean = false
 ) {
     val shape = theme.cornerShape(16)
+    var showInfo by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(96.dp)
+            .height(84.dp)
             .clip(shape)
             .background(theme.surfaceBrush())
-            .then(theme.themedBevel(shape))
+            .then(if (highlighted) theme.themedBevel(shape) else theme.themedBevel(shape))
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .height(64.dp)
-                .padding(end = 16.dp)
-                .fillMaxWidth(0.012f)
+                .width(4.dp)
                 .clip(theme.cornerShape(2))
                 .background(accentColor)
         )
@@ -671,21 +875,45 @@ private fun PresetCard(
                 label,
                 color = theme.fontsHeadings,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 description,
                 color = theme.fontsSecondary,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Start
+                fontSize = 11.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
-        Text(
-            "›",
-            color = theme.fontsSecondary,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Light
+        Box(
+            modifier = Modifier
+                .clickable(onClick = { showInfo = true })
+                .padding(start = 8.dp)
+        ) {
+            Text(
+                "i",
+                color = theme.fontsLinks,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(stringResource(R.string.perf_preset_info_title)) },
+            text = { Text(fullDescription) },
+            confirmButton = {
+                TextButton(onClick = { showInfo = false }) {
+                    Text(stringResource(R.string.perf_preset_info_action))
+                }
+            }
         )
     }
 }

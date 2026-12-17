@@ -17,42 +17,68 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 /**
- * Finds true byte-for-byte duplicate files indexed by MediaStore.
+ * Fast, accurate duplicate finder.
  *
- * Guarantees:
- *  - File size is ONLY a lossless pre-filter. Only files sharing their verified
- *    byte size with at least one other candidate are hashed.
- *  - Groups are formed strictly by identical full-file SHA-256 digest AND
- *    identical verified byte count.
- *  - Skips directory rows returned by MediaStore.Files.
- *  - Skips unreadable files, short reads, and files smaller than 64 bytes.
- *  - Smart asset-folder rule prevents grouping different-named game/app asset
- *    files that happen to share identical bytes.
- *  - Bounded parallel hashing for speed.
+ * Pipeline:
+ *  1. ONE MediaStore query per storage volume (internal + SD).
+ *  2. Lossless size pre-filter in memory.
+ *  3. Name normalization (copy markers stripped).
+ *  4. Candidate groups = same size + same normalized base name.
+ *  5. Content verification:
+ *       - files ≤ 128 KB: SHA-256 of full content.
+ *       - files > 128 KB: SHA-256 of head 64 KB + tail 64 KB (cheap).
+ *       - survivors > 128 KB: full SHA-256 to guarantee byte accuracy.
+ *     Files failing verification are NOT grouped.
+ *
+ * System/app asset paths are excluded at candidate time (Samsung/Music,
+ * Ringtones, Notifications, Alarms, Android/media, Android/data, Android/obb,
+ * Games, System, preload, hidden folders).
+ *
+ * Only true duplicates are reported. Same-name / different-size files
+ * (version history) are NOT considered duplicates.
  */
 object DuplicateFinder {
 
-    private const val BUFFER_SIZE = 256 * 1024
     private const val EXTERNAL_PRIMARY = "external_primary"
-    private const val MIN_HASH_SIZE = 64L
-    private const val EMPTY_SHA256 =
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    private const val MIN_DUPLICATE_SIZE = 64L
+    private const val DIRECTORY_MIME = "vnd.android.document/directory"
+    private const val PROGRESS_EVERY = 2000
+    private const val MAX_SIZE_RESOLVES = 400
 
-    // Must be a regular val (not const): Runtime.getRuntime() is evaluated at runtime.
+    private const val FINGERPRINT_BYTES = 64 * 1024
+    private const val IO_BUFFER = 128 * 1024
+
     private val maxParallel: Int
         get() = maxOf(2, Runtime.getRuntime().availableProcessors())
 
-    private data class Candidate(
-        val file: BigFile,
-        val canonicalKey: String,
-        val fsPath: String?
-    )
+    private const val EMPTY_SHA256 =
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
-    private data class HashedCandidate(
-        val candidate: Candidate,
-        val digest: String,
-        val actualBytes: Long
-    )
+    private const val COPY_WORDS =
+        "copy|copie|kopie|kopia|kopi|kopio|kopya|copia|cópia|másolat|" +
+                "копия|копія|副本|复制|複製|コピー|사본|αντίγραφο|עותק"
+    private const val OF_WORDS = "of|von|de|di|van|av|af"
+
+    private val SUFFIX_COPY = Regex("""[\s._-]+(?:$COPY_WORDS)(?:[\s._-]*\(?\d{1,3}\)?)?$""")
+    private val SUFFIX_NUM = Regex("""\s*[(\[]\d{1,3}[)\]]$""")
+    private val PREFIX_COPY =
+        Regex("""^(?:$COPY_WORDS)(?:\s*\(\d{1,3}\)|\s+\d{1,3})?(?:\s+(?:$OF_WORDS))?\s+""")
+    private val SUFFIX_WEAK = Regex("""[-_]\d{1,2}$""")
+
+    private class Entry(
+        var file: BigFile,
+        val canonicalKey: String,
+        val lowerName: String,
+        val stem: String,
+        val ext: String,
+        val baseStrong: String,
+        val baseWeak: String,
+        val rank: Int
+    ) {
+        val hasMarker: Boolean get() = baseWeak != stem
+        val strongKey: String get() = "${file.sizeBytes}|$baseStrong|$ext"
+        val weakKey: String get() = "${file.sizeBytes}|$baseWeak|$ext"
+    }
 
     fun findDuplicates(
         context: Context,
@@ -64,7 +90,11 @@ object DuplicateFinder {
             return emptyList()
         }
 
-        val candidates = mutableListOf<Candidate>()
+        val minSize = maxOf(scope.minSizeBytes, MIN_DUPLICATE_SIZE)
+        val entries = mutableListOf<Entry>()
+
+        var scanned = 0
+        var knownTotal = 0
 
         for (volume in getVolumes(context)) {
             val isPrimary = volume == EXTERNAL_PRIMARY || volume == "external"
@@ -76,96 +106,49 @@ object DuplicateFinder {
             } else {
                 MediaStore.Files.getContentUri("external")
             }
-            candidates += queryVolume(context, collection, volume, scope)
-        }
-
-        val effectiveMinSize = maxOf(scope.minSizeBytes, MIN_HASH_SIZE)
-        val unique = candidates
-            .filter { it.file.sizeBytes >= effectiveMinSize }
-            .distinctBy { it.canonicalKey }
-
-        onProgress(0, unique.size)
-        if (unique.size < 2) return emptyList()
-
-        // Lossless size pre-filter: files with a unique verified size cannot be
-        // byte-identical duplicates. Only size-collision groups are hashed.
-        val sizeBuckets = unique
-            .groupBy { it.file.sizeBytes }
-            .filter { (_, list) -> list.size >= 2 }
-
-        val toHash = sizeBuckets.values.flatten()
-        val skipped = unique.size - toHash.size
-        if (skipped > 0) onProgress(skipped, unique.size)
-
-        if (toHash.size < 2) {
-            onProgress(unique.size, unique.size)
-            return emptyList()
-        }
-
-        val hashedList = mutableListOf<HashedCandidate>()
-        var completed = skipped
-
-        runBlocking {
-            withContext(Dispatchers.IO) {
-                toHash.chunked(maxParallel).forEach { chunk ->
-                    coroutineScope {
-                        val results = chunk.map { cand ->
-                            async {
-                                val res = hashCandidate(context, cand)
-                                completed++
-                                onProgress(completed, unique.size)
-                                cand to res
-                            }
-                        }.awaitAll()
-
-                        for ((cand, res) in results) {
-                            if (res == null) continue
-                            val (digest, bytes) = res
-                            if (digest == EMPTY_SHA256 || bytes < effectiveMinSize) continue
-                            hashedList += HashedCandidate(cand, digest, bytes)
-                        }
-                    }
+            queryVolume(
+                context, collection, volume, scope, minSize, entries,
+                onStart = { count ->
+                    knownTotal += count
+                    onProgress(scanned, knownTotal)
+                },
+                onRow = {
+                    scanned++
+                    if (scanned % PROGRESS_EVERY == 0) onProgress(scanned, knownTotal)
                 }
-            }
+            )
+        }
+        onProgress(knownTotal, knownTotal)
+
+        val unique = entries.distinctBy { it.canonicalKey }
+        resolveZeroSizes(context, unique)
+        val sized = unique.filter { it.file.sizeBytes >= minSize }
+        if (sized.size < 2) return emptyList()
+
+        // Group by (size + normalized base name).
+        val strongMap = LinkedHashMap<String, MutableList<Entry>>()
+        for (e in sized) {
+            strongMap.getOrPut(e.strongKey) { mutableListOf() }.add(e)
         }
 
-        val byDigest = LinkedHashMap<String, MutableList<HashedCandidate>>()
-        for (h in hashedList) {
-            byDigest.getOrPut(h.digest) { mutableListOf() }.add(h)
+        // Weak-marked files ("photo-1.jpg") join only when an unmarked original
+        // of the same size exists.
+        for (e in sized) {
+            if (e.baseWeak == e.baseStrong) continue
+            val target = strongMap[e.weakKey] ?: continue
+            if (target.none { it.stem == e.baseWeak }) continue
+            strongMap[e.strongKey]?.remove(e)
+            target.add(e)
         }
+
+        // Candidate groups; verify content.
+        val candidateGroups = strongMap.values.filter { it.size >= 2 }
+        val verifiedGroups = verifyContent(context, candidateGroups)
 
         val groups = mutableListOf<DuplicateGroup>()
-
-        for ((digest, matching) in byDigest) {
-            if (matching.size < 2) continue
-
-            val distinct = matching.distinctBy { it.candidate.canonicalKey }
-            if (distinct.size < 2) continue
-
-            val filtered = filterSmartDuplicates(distinct)
-            if (filtered.size < 2) continue
-
-            val byteCounts = filtered.map { it.actualBytes }.distinct()
-            if (byteCounts.size != 1) continue
-
-            val realSize = byteCounts.first()
-            if (realSize < effectiveMinSize) continue
-
-            val ordered = filtered
-                .sortedWith(
-                    compareBy<HashedCandidate>(
-                        { locationRank(it.candidate.file.location) },
-                        { it.candidate.file.name.lowercase() },
-                        { it.candidate.file.location.lowercase() }
-                    )
-                )
-                .map { hc -> hc.candidate.file.copy(sizeBytes = hc.actualBytes) }
-
-            groups += DuplicateGroup(
-                hash = "sha256:$digest",
-                sizeBytes = realSize,
-                files = ordered
-            )
+        for (members in verifiedGroups) {
+            if (members.size < 2) continue
+            groups += exactGroup(members)
         }
 
         return groups.sortedWith(
@@ -175,83 +158,270 @@ object DuplicateFinder {
     }
 
     /**
-     * Smart duplicate filter applied to candidates sharing the same SHA-256:
-     *
-     * 1. Files in the SAME parent directory with DIFFERENT filenames are never
-     *    grouped together (e.g. Morrowind Sound/Fx/Alteration Hit.wav vs
-     *    Conjuration Hit.wav — different asset slots that happen to share bytes).
-     * 2. Inside game/app asset trees (/Games/, /Android/data/, /Android/obb/),
-     *    files with DIFFERENT filenames are not grouped even across directories.
-     * 3. Everywhere else (user data: Download, Pictures, DCIM, WhatsApp, ...),
-     *    byte-identical files are grouped even if filenames differ.
+     * Content verification for same-size/same-name candidate groups.
+     *   - ≤ 128 KB: full SHA-256 = exact.
+     *   - > 128 KB: head+tail 64 KB fingerprint first; survivors get full SHA-256.
+     * Files that fail verification (unreadable / mismatched content) are dropped.
      */
-    private fun filterSmartDuplicates(list: List<HashedCandidate>): List<HashedCandidate> {
-        val result = mutableListOf<HashedCandidate>()
-        val groupedByDir = list.groupBy { parentDir(it) }
+    private fun verifyContent(
+        context: Context,
+        candidateGroups: List<List<Entry>>
+    ): List<List<Entry>> {
+        if (candidateGroups.isEmpty()) return emptyList()
 
-        for ((dir, inDir) in groupedByDir) {
-            if (inDir.size == 1) {
-                result += inDir
-                continue
-            }
-            val byName = inDir.groupBy { it.candidate.file.name.lowercase() }
-            for ((_, sameName) in byName) {
-                if (sameName.size >= 2) {
-                    result += sameName
-                } else {
-                    val name = sameName.first().candidate.file.name.lowercase()
-                    val crossDirMatch = list.any {
-                        parentDir(it) != dir && it.candidate.file.name.lowercase() == name
+        val all = candidateGroups.flatten().distinctBy { it.canonicalKey }
+        val fingerprints = HashMap<String, String?>()
+
+        runBlocking {
+            withContext(Dispatchers.IO) {
+                all.chunked(maxParallel).forEach { chunk ->
+                    coroutineScope {
+                        chunk.map { e ->
+                            async {
+                                val fp = fingerprint(context, e)
+                                synchronized(fingerprints) {
+                                    fingerprints[e.canonicalKey] = fp
+                                }
+                            }
+                        }.awaitAll()
                     }
-                    if (crossDirMatch) result += sameName.first()
                 }
             }
         }
 
-        val finalList = result.filter { hc ->
-            if (!isAssetPath(hc.candidate.file.location)) return@filter true
-            val name = hc.candidate.file.name.lowercase()
-            result.count { it.candidate.file.name.lowercase() == name } >= 2
-        }
-
-        return finalList.distinctBy { it.candidate.canonicalKey }
-    }
-
-    private fun parentDir(hc: HashedCandidate): String {
-        val path = hc.candidate.fsPath ?: hc.candidate.file.location
-        return path.substringBeforeLast('/', "").lowercase()
-    }
-
-    private fun isAssetPath(location: String): Boolean {
-        val p = location.lowercase()
-        return p.contains("/games/") ||
-                p.contains("/android/data/") ||
-                p.contains("/android/obb/") ||
-                p.contains("/data files/")
-    }
-
-    private fun getVolumes(context: Context): List<String> {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                MediaStore.getExternalVolumeNames(context).toList()
-            } catch (_: Throwable) {
-                listOf(EXTERNAL_PRIMARY)
+        val out = mutableListOf<List<Entry>>()
+        for (group in candidateGroups) {
+            val byFp = LinkedHashMap<String, MutableList<Entry>>()
+            for (e in group) {
+                val fp = fingerprints[e.canonicalKey] ?: continue
+                byFp.getOrPut(fp) { mutableListOf() }.add(e)
             }
-        } else {
-            listOf("external")
+
+            for ((_, members) in byFp) {
+                if (members.size < 2) continue
+                val size = members.first().file.sizeBytes
+                if (size <= FINGERPRINT_BYTES.toLong() * 2) {
+                    // Fingerprint already covered the entire file.
+                    out += members
+                } else {
+                    // Large file: confirm with full SHA-256.
+                    val byFull = LinkedHashMap<String, MutableList<Entry>>()
+                    runBlocking {
+                        withContext(Dispatchers.IO) {
+                            members.chunked(maxParallel).forEach { chunk ->
+                                coroutineScope {
+                                    val pairs = chunk.map { e ->
+                                        async {
+                                            val full = fullHash(context, e)
+                                            if (full == null) null else e to full
+                                        }
+                                    }.awaitAll()
+                                    for (pair in pairs) {
+                                        if (pair == null) continue
+                                        val (e, full) = pair
+                                        byFull.getOrPut(full) { mutableListOf() }.add(e)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for ((_, verified) in byFull) {
+                        if (verified.size >= 2) out += verified
+                    }
+                }
+            }
         }
+        return out
     }
+
+    private fun fingerprint(context: Context, e: Entry): String? {
+        val size = e.file.sizeBytes
+        if (size < MIN_DUPLICATE_SIZE) return null
+
+        val fsPath = e.file.path.takeIf { it.startsWith("/") }
+        if (fsPath != null) {
+            val f = File(fsPath)
+            if (f.isFile && f.canRead() && f.length() == size) {
+                fpFile(f, size)?.let { return it }
+            }
+        }
+        return fpUri(context, e.file.uri, size)
+    }
+
+    private fun fpFile(file: File, size: Long): String? = try {
+        val md = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            readFingerprint(input, md, size)
+        }
+        val hex = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        if (hex == EMPTY_SHA256) null else hex
+    } catch (_: Exception) { null }
+
+    private fun fpUri(context: Context, uri: Uri, size: Long): String? = try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            val md = MessageDigest.getInstance("SHA-256")
+            FileInputStream(pfd.fileDescriptor).use { fis ->
+                readFingerprint(fis, md, size)
+            }
+            val hex = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            if (hex == EMPTY_SHA256) null else hex
+        }
+    } catch (_: Exception) { null }
+
+    private fun readFingerprint(input: InputStream, md: MessageDigest, size: Long): Boolean {
+        if (size <= FINGERPRINT_BYTES.toLong() * 2) {
+            val buf = ByteArray(IO_BUFFER)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (n > 0) { md.update(buf, 0, n); total += n }
+            }
+            return total == size
+        }
+
+        val head = ByteArray(FINGERPRINT_BYTES)
+        var headRead = 0
+        while (headRead < FINGERPRINT_BYTES) {
+            val n = input.read(head, headRead, FINGERPRINT_BYTES - headRead)
+            if (n < 0) return false
+            headRead += n
+        }
+        md.update(head, 0, headRead)
+        md.update(0x01)
+
+        val tailPos = size - FINGERPRINT_BYTES
+        if (!skipTo(input, tailPos - headRead)) return false
+
+        val tail = ByteArray(FINGERPRINT_BYTES)
+        var tailRead = 0
+        while (tailRead < FINGERPRINT_BYTES) {
+            val n = input.read(tail, tailRead, FINGERPRINT_BYTES - tailRead)
+            if (n < 0) return false
+            tailRead += n
+        }
+        md.update(tail, 0, tailRead)
+        return true
+    }
+
+    private fun fullHash(context: Context, e: Entry): String? {
+        val size = e.file.sizeBytes
+        val fsPath = e.file.path.takeIf { it.startsWith("/") }
+        if (fsPath != null) {
+            val f = File(fsPath)
+            if (f.isFile && f.canRead() && f.length() == size) {
+                return hashFile(f, size)
+            }
+        }
+        return try {
+            context.contentResolver.openFileDescriptor(e.file.uri, "r")?.use { pfd ->
+                val md = MessageDigest.getInstance("SHA-256")
+                var total = 0L
+                FileInputStream(pfd.fileDescriptor).use { fis ->
+                    val buf = ByteArray(IO_BUFFER)
+                    while (true) {
+                        val n = fis.read(buf)
+                        if (n < 0) break
+                        if (n > 0) { md.update(buf, 0, n); total += n }
+                    }
+                }
+                if (total != size) return null
+                val hex = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                if (hex == EMPTY_SHA256) null else hex
+            }
+        } catch (_: Exception) { null }
+    }
+
+    private fun hashFile(file: File, size: Long): String? = try {
+        val md = MessageDigest.getInstance("SHA-256")
+        var total = 0L
+        FileInputStream(file).use { input ->
+            val buf = ByteArray(IO_BUFFER)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (n > 0) { md.update(buf, 0, n); total += n }
+            }
+        }
+        if (total != size) null else {
+            val hex = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            if (hex == EMPTY_SHA256) null else hex
+        }
+    } catch (_: Exception) { null }
+
+    private fun skipTo(input: InputStream, bytes: Long): Boolean {
+        var remaining = bytes
+        while (remaining > 0L) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0L) remaining -= skipped
+            else {
+                if (input.read() == -1) return false
+                remaining -= 1L
+            }
+        }
+        return true
+    }
+
+    private fun exactGroup(members: List<Entry>): DuplicateGroup {
+        val ordered = members.sortedWith(
+            compareBy<Entry>(
+                { if (it.hasMarker) 1 else 0 },
+                { it.rank },
+                { it.file.modifiedTime },
+                { it.lowerName.length },
+                { it.lowerName },
+                { it.file.location }
+            )
+        ).map { it.file }
+        return DuplicateGroup(
+            hash = "fp:${members.first().strongKey}",
+            sizeBytes = ordered.first().sizeBytes,
+            files = ordered
+        )
+    }
+
+    private fun splitName(name: String): Pair<String, String> {
+        val lower = name.lowercase()
+        val dot = lower.lastIndexOf('.')
+        return if (dot <= 0 || dot == lower.length - 1) lower to ""
+        else lower.substring(0, dot) to lower.substring(dot + 1)
+    }
+
+    private fun stripStrong(stem: String): String {
+        var s = stem
+        for (i in 0 until 4) {
+            val before = s
+            s = PREFIX_COPY.replaceFirst(s, "")
+            s = SUFFIX_NUM.replaceFirst(s, "")
+            s = SUFFIX_COPY.replaceFirst(s, "")
+            s = s.trim().trimEnd('.', '_', '-', ' ')
+            if (s == before) break
+        }
+        return if (s.isBlank()) stem else s
+    }
+
+    private fun stripWeak(base: String): String {
+        val s = SUFFIX_WEAK.replaceFirst(base, "").trimEnd('.', '_', '-', ' ')
+        return if (s.isBlank()) base else s
+    }
+
+    private fun getVolumes(context: Context): List<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try { MediaStore.getExternalVolumeNames(context).toList() }
+            catch (_: Throwable) { listOf(EXTERNAL_PRIMARY) }
+        } else listOf("external")
 
     @Suppress("DEPRECATION")
     private fun queryVolume(
         context: Context,
         collection: Uri,
         volume: String,
-        scope: DuplicateScope
-    ): List<Candidate> {
-        val resolver = context.contentResolver
-        val result = mutableListOf<Candidate>()
-
+        scope: DuplicateScope,
+        minSize: Long,
+        out: MutableList<Entry>,
+        onStart: (Int) -> Unit,
+        onRow: () -> Unit
+    ) {
         val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             arrayOf(
                 MediaStore.MediaColumns._ID,
@@ -259,6 +429,7 @@ object DuplicateFinder {
                 MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.RELATIVE_PATH,
                 MediaStore.MediaColumns.DATE_MODIFIED,
+                MediaStore.MediaColumns.MIME_TYPE,
                 MediaStore.Files.FileColumns.MEDIA_TYPE
             )
         } else {
@@ -268,233 +439,177 @@ object DuplicateFinder {
                 MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.DATA,
                 MediaStore.MediaColumns.DATE_MODIFIED,
+                MediaStore.MediaColumns.MIME_TYPE,
                 MediaStore.Files.FileColumns.MEDIA_TYPE
             )
         }
 
+        val sqlSize = MediaStore.MediaColumns.SIZE
+        val sqlType = MediaStore.Files.FileColumns.MEDIA_TYPE
+        val selection = "($sqlSize >= ?) OR " +
+                "(($sqlSize IS NULL OR $sqlSize = 0) AND $sqlType IN (" +
+                "${MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE}, " +
+                "${MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO}, " +
+                "${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}))"
+        val args = arrayOf(minSize.toString())
+
         try {
-            resolver.query(collection, projection, null, null, null)?.use { cursor ->
-                val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
-                val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
-                val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
-                val dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
-                val typeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE)
-                val locCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
-                } else {
-                    cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
-                }
+            context.contentResolver.query(collection, projection, selection, args, null)?.use { c ->
+                val idIdx = c.getColumnIndex(MediaStore.MediaColumns._ID)
+                val nameIdx = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val dateIdx = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                val mimeIdx = c.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+                val typeIdx = c.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                val locIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                    c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                else c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                if (idIdx < 0 || nameIdx < 0 || sizeIdx < 0) return@use
 
-                if (idCol < 0 || sizeCol < 0) return result
+                onStart(c.count)
+                while (c.moveToNext()) {
+                    onRow()
+                    try {
+                        val name = if (c.isNull(nameIdx)) "" else c.getString(nameIdx).orEmpty()
+                        if (name.isBlank() || name.startsWith('.')) continue
 
-                while (cursor.moveToNext()) {
-                    val reportedSize = cursor.getLong(sizeCol)
-                    if (reportedSize <= 0L) continue
+                        val mime = if (mimeIdx >= 0 && !c.isNull(mimeIdx)) c.getString(mimeIdx) else null
+                        if (mime == DIRECTORY_MIME) continue
 
-                    val mediaType = if (typeCol >= 0 && !cursor.isNull(typeCol)) {
-                        cursor.getInt(typeCol)
-                    } else MediaStore.Files.FileColumns.MEDIA_TYPE_NONE
+                        val mediaType = if (typeIdx >= 0 && !c.isNull(typeIdx)) c.getInt(typeIdx)
+                        else MediaStore.Files.FileColumns.MEDIA_TYPE_NONE
+                        val isImage = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
+                        val isVideo = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                        val isAudio = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
+                        if (isImage && !scope.includeImages) continue
+                        if (isVideo && !scope.includeVideos) continue
+                        if (isAudio && !scope.includeAudio) continue
 
-                    val isImage = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
-                    val isVideo = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
-                    val isAudio = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
+                        val isMediaType = isImage || isVideo || isAudio
+                        if (!isMediaType && !name.contains('.')) continue
 
-                    if (isImage && !scope.includeImages) continue
-                    if (isVideo && !scope.includeVideos) continue
-                    if (isAudio && !scope.includeAudio) continue
+                        val reported = if (c.isNull(sizeIdx)) 0L else c.getLong(sizeIdx)
+                        if (reported <= 0L && !isMediaType) continue
+                        if (reported in 1 until minSize) continue
 
-                    val name = if (nameCol >= 0 && !cursor.isNull(nameCol)) {
-                        cursor.getString(nameCol).orEmpty()
-                    } else ""
-                    val rawLoc = if (locCol >= 0 && !cursor.isNull(locCol)) {
-                        cursor.getString(locCol).orEmpty()
-                    } else ""
+                        val rawLoc = if (locIdx >= 0 && !c.isNull(locIdx)) c.getString(locIdx).orEmpty() else ""
+                        if (isHiddenPath(rawLoc)) continue
+                        if (!scope.includeDownloads && isDownloadPath(rawLoc)) continue
 
-                    if (name.isBlank()) continue
-                    if (!scope.includeDownloads && isDownloadPath(rawLoc)) continue
+                        val location = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                            "$volume/$rawLoc".trimEnd('/')
+                        else rawLoc.substringBeforeLast('/', "")
+                        if (isSystemPath(location)) continue
 
-                    val fsPath = resolveFsPath(volume, rawLoc, name)
-                    val actualSize: Long
-                    if (fsPath != null) {
-                        val f = File(fsPath)
-                        if (f.isDirectory) continue
-                        if (!f.isFile) continue
-                        val hasExtension = name.contains('.')
-                        if (!hasExtension && !isImage && !isVideo && !isAudio) continue
-                        if (!f.canRead()) continue
-                        val len = f.length()
-                        if (len < scope.minSizeBytes) continue
-                        actualSize = len
-                    } else {
-                        val hasExtension = name.contains('.')
-                        if (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_NONE && !hasExtension) continue
-                        if (reportedSize < scope.minSizeBytes) continue
-                        actualSize = reportedSize
-                    }
+                        val id = c.getLong(idIdx)
+                        val uri = Uri.withAppendedPath(collection, id.toString())
+                        val fsPath = resolveFsPath(volume, rawLoc, name)
 
-                    val location = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        "$volume/$rawLoc".trimEnd('/')
-                    } else {
-                        rawLoc.substringBeforeLast('/', "")
-                    }
+                        val modifiedSec = if (dateIdx >= 0 && !c.isNull(dateIdx)) c.getLong(dateIdx) else 0L
+                        val modified = if (modifiedSec > 0L) modifiedSec * 1000L else 0L
 
-                    val id = cursor.getLong(idCol)
-                    val uri = Uri.withAppendedPath(collection, id.toString())
-                    val modified = if (dateCol >= 0 && !cursor.isNull(dateCol)) {
-                        cursor.getLong(dateCol)
-                    } else 0L
+                        val (stem, ext) = splitName(name)
+                        val baseStrong = stripStrong(stem)
+                        val baseWeak = stripWeak(baseStrong)
 
-                    val canonicalKey = fsPath?.lowercase()
-                        ?: buildString {
-                            append(volume).append('|')
-                            append(location.lowercase()).append('|')
-                            append(name.lowercase())
-                        }
+                        val canonicalKey = fsPath?.lowercase()
+                            ?: "$volume|${location.lowercase()}|${name.lowercase()}"
 
-                    result += Candidate(
-                        file = BigFile(
-                            uri = uri,
-                            name = name,
-                            path = fsPath ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                                rawLoc
-                            } else uri.toString(),
-                            sizeBytes = actualSize,
-                            isMedia = isImage || isVideo,
-                            location = location,
-                            modifiedTime = modified
-                        ),
-                        canonicalKey = canonicalKey,
-                        fsPath = fsPath
-                    )
+                        out += Entry(
+                            file = BigFile(
+                                uri = uri,
+                                name = name,
+                                path = fsPath ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) rawLoc else uri.toString(),
+                                sizeBytes = reported,
+                                isMedia = isImage || isVideo,
+                                location = location,
+                                modifiedTime = modified
+                            ),
+                            canonicalKey = canonicalKey,
+                            lowerName = name.lowercase(),
+                            stem = stem,
+                            ext = ext,
+                            baseStrong = baseStrong,
+                            baseWeak = baseWeak,
+                            rank = locationRank(location)
+                        )
+                    } catch (_: Exception) {}
                 }
             }
-        } catch (_: SecurityException) {
-        } catch (_: Exception) {
+        } catch (_: SecurityException) {} catch (_: Exception) {}
+    }
+
+    private fun resolveZeroSizes(context: Context, entries: List<Entry>) {
+        val zero = entries.filter { it.file.sizeBytes == 0L }
+        if (zero.isEmpty()) return
+
+        val nameCounts = HashMap<String, Int>()
+        for (e in entries) {
+            val k = "${e.baseStrong}|${e.ext}"
+            nameCounts[k] = (nameCounts[k] ?: 0) + 1
         }
 
-        return result
+        var budget = MAX_SIZE_RESOLVES
+        for (e in zero) {
+            if (budget <= 0) break
+            val k = "${e.baseStrong}|${e.ext}"
+            if ((nameCounts[k] ?: 0) < 2) continue
+            budget--
+            val real = try {
+                context.contentResolver.openAssetFileDescriptor(e.file.uri, "r")?.use { fd ->
+                    fd.length.takeIf { it > 0 } ?: 0L
+                } ?: 0L
+            } catch (_: Exception) { 0L }
+            if (real > 0L) e.file = e.file.copy(sizeBytes = real)
+        }
     }
 
     private fun resolveFsPath(volume: String, relativePath: String, name: String): String? {
         if (name.isBlank()) return null
-
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return relativePath.takeIf { it.isNotBlank() }
         }
-
-        val base: String = if (volume == EXTERNAL_PRIMARY || volume == "external") {
+        val base = if (volume == EXTERNAL_PRIMARY || volume == "external") {
             Environment.getExternalStorageDirectory().absolutePath
-        } else {
-            "/storage/$volume"
-        }
-
+        } else "/storage/$volume"
         val rel = relativePath.trimStart('/')
         return if (rel.isEmpty()) "$base/$name" else "$base/$rel$name"
     }
 
     private fun isDownloadPath(path: String): Boolean {
-        val normalized = path.replace('\\', '/').trimEnd('/').lowercase()
-        return normalized == "download" ||
-                normalized.startsWith("download/") ||
-                normalized.contains("/download/")
+        val n = path.replace('\\', '/').trimEnd('/').lowercase()
+        return n == "download" || n.startsWith("download/") || n.contains("/download/")
     }
 
-    private fun hashCandidate(context: Context, cand: Candidate): Pair<String, Long>? {
-        cand.fsPath?.let { path ->
-            val f = File(path)
-            if (!f.isDirectory && f.isFile && f.canRead()) {
-                val len = f.length()
-                if (len >= MIN_HASH_SIZE) {
-                    val digest = hashFileStrict(f)
-                    if (digest != null) return digest to len
-                }
-            }
-        }
-        return hashContentUriStrict(context, cand.file.uri)
-    }
+    private fun isHiddenPath(path: String): Boolean =
+        path.replace('\\', '/').split('/').any { it.length > 1 && it.startsWith('.') }
 
-    private fun hashFileStrict(file: File): String? {
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            var total = 0L
-            FileInputStream(file).use { input ->
-                val buffer = ByteArray(BUFFER_SIZE)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    if (n > 0) {
-                        digest.update(buffer, 0, n)
-                        total += n
-                    }
-                }
-            }
-            if (total < MIN_HASH_SIZE) return null
-            val hex = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            if (hex == EMPTY_SHA256) null else hex
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun hashContentUriStrict(context: Context, uri: Uri): Pair<String, Long>? {
-        fun readAll(stream: InputStream?): Pair<MessageDigest, Long>? {
-            if (stream == null) return null
-            val digest = MessageDigest.getInstance("SHA-256")
-            var total = 0L
-            stream.use { input ->
-                val buffer = ByteArray(BUFFER_SIZE)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    if (n > 0) {
-                        digest.update(buffer, 0, n)
-                        total += n
-                    }
-                }
-            }
-            return if (total > 0L) digest to total else null
-        }
-
-        try {
-            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                val fdStream = FileInputStream(pfd.fileDescriptor)
-                val res = readAll(fdStream)
-                if (res != null) {
-                    val hex = res.first.digest().joinToString("") {
-                        "%02x".format(it.toInt() and 0xff)
-                    }
-                    if (hex != EMPTY_SHA256) return hex to res.second
-                }
-            }
-        } catch (_: Exception) {
-        }
-
-        try {
-            val res = readAll(context.contentResolver.openInputStream(uri))
-            if (res != null) {
-                val hex = res.first.digest().joinToString("") {
-                    "%02x".format(it.toInt() and 0xff)
-                }
-                if (hex != EMPTY_SHA256) return hex to res.second
-            }
-        } catch (_: Exception) {
-        }
-
-        return null
+    private fun isSystemPath(location: String): Boolean {
+        val p = "/" + location.lowercase().replace('\\', '/').trim('/') + "/"
+        return p.contains("/samsung/music/") ||
+                p.contains("/ringtones/") ||
+                p.contains("/notifications/") ||
+                p.contains("/alarms/") ||
+                p.contains("/system/") ||
+                p.contains("/android/data/") ||
+                p.contains("/android/obb/") ||
+                p.contains("/android/media/") ||
+                p.contains("/games/") ||
+                p.contains("/data files/") ||
+                p.contains("/preload") ||
+                p.contains("/oem/")
     }
 
     private fun locationRank(location: String): Int {
-        val path = location.lowercase()
+        val p = "/" + location.lowercase().replace('\\', '/').trim('/') + "/"
         return when {
-            path.contains("/dcim/camera") -> 0
-            path.contains("/dcim/") -> 1
-            path.contains("/pictures/") -> 2
-            path.contains("/movies/") -> 3
-            path.contains("/music/") -> 4
-            path.contains("/download/") -> 8
-            path.contains("/downloads/") -> 8
-            path.contains("/whatsapp") -> 9
-            path.contains("/telegram") -> 9
+            p.contains("/dcim/camera/") -> 0
+            p.contains("/whatsapp") || p.contains("/telegram") || p.contains("/signal") -> 9
+            p.contains("/dcim/") -> 1
+            p.contains("/pictures/") -> 2
+            p.contains("/movies/") -> 3
+            p.contains("/music/") -> 4
+            p.contains("/download/") || p.contains("/downloads/") -> 8
             else -> 5
         }
     }

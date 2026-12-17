@@ -338,9 +338,45 @@
     <string name="dash_charge_of_full">из %1$d мА·ч полного</string>
     <string name="dash_charge_na">счётчик заряда недоступен</string>
 
-    <string name="perf_power_saver_desc">Снижает яркость, тайм-аут и частоту обновления для экономии батареи</string>
-    <string name="perf_balanced_desc">Повседневные значения — разумно, без сюрпризов</string>
-    <string name="perf_performance_desc">Максимальная яркость, длинный тайм-аут, быстрые анимации</string>
+    <string name="perf_power_saver_desc" formatted="false">Яркость 15%, тайм-аут экрана 15с, выкл. тактильной отдачи и звуков нажатия, уменьшение громкости медиа.</string>
+    <string name="perf_balanced_desc" formatted="false">Яркость 50%, тайм-аут экрана 1мин, вкл. тактильной отдачи, громкость медиа 60%.</string>
+    <string name="perf_performance_desc" formatted="false">Яркость 100%, тайм-аут экрана 10мин, вкл. тактильной отдачи и звуков нажатия, громкость медиа 80%.</string>
+
+    <string name="perf_action_brightness">Яркость: %1$d%%</string>
+    <string name="perf_action_timeout">Тайм-аут экрана: %1$s</string>
+    <string name="perf_action_haptics_on">Тактильная отдача вкл.</string>
+    <string name="perf_action_haptics_off">Тактильная отдача выкл.</string>
+    <string name="perf_action_touch_sounds_on">Звуки нажатия вкл.</string>
+    <string name="perf_action_touch_sounds_off">Звуки нажатия выкл.</string>
+    <string name="perf_action_vibrate_ring_on">Вибрация при звонке вкл.</string>
+    <string name="perf_action_vibrate_ring_off">Вибрация при звонке выкл.</string>
+    <string name="perf_action_media_volume">Громкость медиа: %1$d%%</string>
+    <string name="perf_action_brightness_mode_skipped">Автояркость активна — ручной режим пропущен</string>
+    <string name="perf_action_write_settings_skipped">Нет разрешения «Изменение настроек» — пропущено</string>
+
+    <string name="perf_manual_battery_saver_on">Экономия энергии вкл.</string>
+    <string name="perf_manual_battery_saver_off">Экономия энергии выкл.</string>
+    <string name="perf_manual_refresh_low">Частота обновления: 60 Гц</string>
+    <string name="perf_manual_refresh_default">Частота обновления: по умолчанию</string>
+    <string name="perf_manual_refresh_high">Частота обновления: макс.</string>
+    <string name="perf_manual_anim_scale">Скорость анимации: %1$s</string>
+
+    <string name="perf_applied_banner">Применён профиль %1$s</string>
+    <string name="perf_dnd_toggle_title">Режим «Не беспокоить»</string>
+    <string name="perf_dnd_toggle_desc">Бесшумный режим для звонков и уведомлений</string>
+    <string name="perf_dnd_toggle_on">«Не беспокоить» вкл.</string>
+    <string name="perf_dnd_toggle_off">«Не беспокоить» выкл.</string>
+    <string name="perf_dnd_need_access">Предоставьте доступ к DND для переключения</string>
+
+    <string name="perf_power_saver_short">Экономия энергии</string>
+    <string name="perf_balanced_short">Сбалансированный</string>
+    <string name="perf_performance_short">Производительность</string>
+    <string name="perf_preset_info_action">Got it</string>
+    <string name="perf_preset_info_title">Preset details</string>
+
+    <string name="perf_kill_all_confirm_title">Очистить фоновые процессы?</string>
+    <string name="perf_kill_all_confirm_message">Android выгрузит все некритичные фоновые приложения. Активные приложения, музыка, навигация и звонки не будут затронуты.</string>
+    <string name="perf_kill_all_confirm_yes">Очистить</string>
     <string name="perf_needs_access">Этому профилю нужен разовый доступ для применения всех его настроек.</string>
     <string name="perf_grant_modify">Изменение настроек</string>
     <string name="perf_grant_dnd">Доступ к DND</string>

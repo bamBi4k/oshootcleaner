@@ -340,9 +340,41 @@
     <string name="dash_charge_of_full">von %1$d mAh gesamt</string>
     <string name="dash_charge_na">Ladungszähler nicht verfügbar</string>
 
-    <string name="perf_power_saver_desc">Reduziert Helligkeit, Timeout und Bildrate für längere Akkulaufzeit</string>
-    <string name="perf_balanced_desc">Alltagseinstellungen — vernünftig, keine Überraschungen</string>
-    <string name="perf_performance_desc">Maximale Helligkeit, längerer Timeout, schnelle Animationen</string>
+    <string name="perf_power_saver_desc" formatted="false">Helligkeit 15%, 15 s Timeout, Haptik, Berührungstöne und Vibration aus, Medienlautstärke 30%. Benachrichtigungen bleiben an. Manuell: Energiesparen an.</string>
+    <string name="perf_balanced_desc" formatted="false">Helligkeit 50%, 60 s Timeout, Haptik und Töne an, Medienlautstärke 60%. Manuell: Energiesparen aus.</string>
+    <string name="perf_performance_desc" formatted="false">Helligkeit 100%, 10 Min Timeout, Haptik und Töne an, Medienlautstärke 80%. Manuell: Energiesparen aus.</string>
+    <string name="perf_action_brightness">Helligkeit → %1$d%%</string>
+    <string name="perf_action_timeout">Bildschirm-Timeout → %1$s</string>
+    <string name="perf_action_haptics_on">Haptisches Feedback → an</string>
+    <string name="perf_action_haptics_off">Haptisches Feedback → aus</string>
+    <string name="perf_action_touch_sounds_on">Berührungstöne → an</string>
+    <string name="perf_action_touch_sounds_off">Berührungstöne → aus</string>
+    <string name="perf_action_vibrate_ring_on">Vibrieren bei Anruf → an</string>
+    <string name="perf_action_vibrate_ring_off">Vibrieren bei Anruf → aus</string>
+    <string name="perf_action_media_volume">Medienlautstärke → %1$d%%</string>
+    <string name="perf_action_brightness_mode_skipped">Helligkeitsmodus unverändert (automatisch/manuell bleibt deine Wahl)</string>
+    <string name="perf_action_write_settings_skipped">Übersprungen (Helligkeit/Timeout/Töne) — „Systemeinstellungen ändern“ nicht erteilt</string>
+    <string name="perf_manual_battery_saver_on">Manueller Schritt: Energiesparen → EIN</string>
+    <string name="perf_manual_battery_saver_off">Manueller Schritt: Energiesparen → AUS</string>
+    <string name="perf_manual_refresh_low">Manueller Schritt: Einstellungen → Anzeige → Smooth Display → niedrigste</string>
+    <string name="perf_manual_refresh_default">Manueller Schritt: Einstellungen → Anzeige → Smooth Display → Gerätestandard</string>
+    <string name="perf_manual_refresh_high">Manueller Schritt: Einstellungen → Anzeige → Smooth Display → höchste</string>
+    <string name="perf_manual_anim_scale">Animationsgeschwindigkeit auf %1$s gesetzt</string>
+    <string name="perf_applied_banner">Angewendet: %1$s</string>
+    <string name="perf_dnd_toggle_title">Benachrichtigungen stumm (Nicht stören)</string>
+    <string name="perf_dnd_toggle_desc">Erlaubt nur Prioritätsbenachrichtigungen. Unabhängig von Voreinstellungen.</string>
+    <string name="perf_dnd_toggle_on">Nicht stören → nur Priorität</string>
+    <string name="perf_dnd_toggle_off">Nicht stören → aus</string>
+    <string name="perf_dnd_need_access">Zugriff für „Nicht stören“ erforderlich</string>
+
+    <string name="perf_power_saver_short">Akku-sparend</string>
+    <string name="perf_balanced_short">Ausgewogen</string>
+    <string name="perf_performance_short">Max. Tempo</string>
+    <string name="perf_preset_info_action">Got it</string>
+    <string name="perf_preset_info_title">Preset details</string>
+    <string name="perf_kill_all_confirm_title">Hintergrundprozesse beenden?</string>
+    <string name="perf_kill_all_confirm_message">Apps im Hintergrund werden geschlossen. Vordergrund-Apps, Musik, Navigation und Anrufe bleiben unberührt.</string>
+    <string name="perf_kill_all_confirm_yes">Beenden</string>
     <string name="perf_needs_access">Dieses Preset benötigt einmaligen Zugriff, um alle Einstellungen anzuwenden.</string>
     <string name="perf_grant_modify">Einstellungen ändern</string>
     <string name="perf_grant_dnd">Nicht-Stören-Zugriff</string>

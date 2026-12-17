@@ -340,9 +340,45 @@
     <string name="dash_charge_na">Compteur de charge indisponible</string>
 
 
-    <string name="perf_power_saver_desc">Réduit la luminosité, le délai et la fréquence d\'affichage pour économiser la batterie</string>
-    <string name="perf_balanced_desc">Réglages du quotidien — raisonnables, sans surprises</string>
-    <string name="perf_performance_desc">Luminosité maximale, délai plus long, animations rapides</string>
+    <string name="perf_power_saver_desc" formatted="false">Réduit la luminosité (15 %), définit le délai d\'écran à 15s, désactive le retour haptique et les sons tactiles, et réduit le volume multimédia.</string>
+    <string name="perf_balanced_desc" formatted="false">Définit la luminosité à 50 %, le délai d\'écran à 1 min, active le retour haptique et définit le volume multimédia à 60 %.</string>
+    <string name="perf_performance_desc" formatted="false">Luminosité maximale (100 %), délai d\'écran de 10 min, active le retour haptique et les sons tactiles, et définit le volume multimédia à 80 %.</string>
+
+    <string name="perf_action_brightness">Luminosité réglée à %1$d%%</string>
+    <string name="perf_action_timeout">Délai d\'écran réglé à %1$s</string>
+    <string name="perf_action_haptics_on">Retour haptique activé</string>
+    <string name="perf_action_haptics_off">Retour haptique désactivé</string>
+    <string name="perf_action_touch_sounds_on">Sons tactiles activés</string>
+    <string name="perf_action_touch_sounds_off">Sons tactiles désactivés</string>
+    <string name="perf_action_vibrate_ring_on">Vibration à la sonnerie activée</string>
+    <string name="perf_action_vibrate_ring_off">Vibration à la sonnerie désactivée</string>
+    <string name="perf_action_media_volume">Volume multimédia réglé à %1$d%%</string>
+    <string name="perf_action_brightness_mode_skipped">Luminosité auto active — mode manuel ignoré</string>
+    <string name="perf_action_write_settings_skipped">Modification des paramètres non accordée — réglages système ignorés</string>
+
+    <string name="perf_manual_battery_saver_on">Économie de batterie activée</string>
+    <string name="perf_manual_battery_saver_off">Économie de batterie désactivée</string>
+    <string name="perf_manual_refresh_low">Fréquence d\'affichage réglée à 60 Hz</string>
+    <string name="perf_manual_refresh_default">Fréquence d\'affichage réinitialisée par défaut</string>
+    <string name="perf_manual_refresh_high">Fréquence d\'affichage réglée au maximum</string>
+    <string name="perf_manual_anim_scale">Vitesse d\'animation réglée à %1$s</string>
+
+    <string name="perf_applied_banner">Préréglage %1$s appliqué</string>
+    <string name="perf_dnd_toggle_title">Ne pas déranger</string>
+    <string name="perf_dnd_toggle_desc">Silencieusement couper les appels et notifications</string>
+    <string name="perf_dnd_toggle_on">Ne pas déranger activé</string>
+    <string name="perf_dnd_toggle_off">Ne pas déranger désactivé</string>
+    <string name="perf_dnd_need_access">Accorder l\'accès Ne pas déranger pour basculer DND</string>
+
+    <string name="perf_power_saver_short">Économie batterie</string>
+    <string name="perf_balanced_short">Usage quotidien</string>
+    <string name="perf_performance_short">Max vitesse</string>
+    <string name="perf_preset_info_action">Got it</string>
+    <string name="perf_preset_info_title">Preset details</string>
+
+    <string name="perf_kill_all_confirm_title">Effacer les processus en arrière-plan ?</string>
+    <string name="perf_kill_all_confirm_message">Cela demandera à Android d\'expulser tous les processus en arrière-plan non essentiels. Les applications au premier plan, la musique, la navigation et les appels ne seront pas interrompus.</string>
+    <string name="perf_kill_all_confirm_yes">Effacer</string>
     <string name="perf_needs_access">Ce préréglage nécessite un accès unique pour appliquer tous ses réglages.</string>
     <string name="perf_grant_modify">Modifier les réglages</string>
     <string name="perf_grant_dnd">Accès Ne pas déranger</string>
