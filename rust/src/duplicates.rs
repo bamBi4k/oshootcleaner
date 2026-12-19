@@ -172,7 +172,7 @@ pub fn build_candidate_groups(files: &[DuplicateInput], min_size_bytes: u64) -> 
 
     let mut keys = HashMap::<String, usize>::with_capacity(entries.len());
     let mut groups: Vec<Vec<usize>> = Vec::with_capacity(entries.len());
-    for entry in entries.iter() {
+    for (entry_pos, entry) in entries.iter().enumerate() {
         let key = format!("{}|{}|{}", entry.1, entry.4, entry.3);
         let group_pos = *keys.entry(key).or_insert_with(|| {
             groups.push(Vec::new());
