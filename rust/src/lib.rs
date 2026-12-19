@@ -8,6 +8,8 @@ pub mod formatting;
 pub mod network;
 pub mod safety;
 pub mod storage;
+pub mod sorting;
+pub mod storage_breakdown;
 
 use sha2::{Digest, Sha256};
 use std::io::{self, Read, Seek, SeekFrom};

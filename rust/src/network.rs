@@ -58,3 +58,27 @@ mod tests {
         assert_eq!(capped.total_bytes(), 130);
     }
 }
+
+/// Formats byte counts using the same binary units and precision as the app.
+pub fn format_bytes_mb_gb(bytes: u64) -> String {
+    if bytes < 1024 { return format!("{bytes} B"); }
+    let kb = bytes as f64 / 1024.0;
+    if kb < 1024.0 { return format!("{kb:.0} KB"); }
+    let mb = kb / 1024.0;
+    if mb < 1024.0 { return format!("{mb:.1} MB"); }
+    let gb = mb / 1024.0;
+    format!("{gb:.2} GB")
+}
+
+#[cfg(test)]
+mod byte_format_tests {
+    use super::format_bytes_mb_gb;
+
+    #[test]
+    fn byte_format_uses_binary_units_and_expected_precision() {
+        assert_eq!(format_bytes_mb_gb(512), "512 B");
+        assert_eq!(format_bytes_mb_gb(1024), "1 KB");
+        assert_eq!(format_bytes_mb_gb(1024 * 1024), "1.0 MB");
+        assert_eq!(format_bytes_mb_gb(1024 * 1024 * 1024), "1.00 GB");
+    }
+}
