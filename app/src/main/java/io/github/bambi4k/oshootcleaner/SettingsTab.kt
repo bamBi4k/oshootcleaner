@@ -173,8 +173,7 @@ fun SettingsTab(
             DropdownMenu(
                 expanded = languageMenuOpen,
                 onDismissRequest = { languageMenuOpen = false },
-                modifier = Modifier.background(theme.bgSurface),
-                shape = theme.cornerShape(8)
+                modifier = Modifier.clip(theme.cornerShape(8)).background(theme.bgSurface)
             ) {
                 LanguageStore.choices.forEach { choice ->
                     val displayName = if (choice.tag == LanguageStore.SYSTEM)
