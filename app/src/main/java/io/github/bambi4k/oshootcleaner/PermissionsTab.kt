@@ -136,7 +136,7 @@ fun PermissionsTab(theme: ThemeSpec) {
             Spacer(Modifier.height(8.dp))
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
         SectionLabel("Enhanced Mode", theme)
         Spacer(Modifier.height(8.dp))
         ShizukuCard(theme = theme)
@@ -166,7 +166,7 @@ private fun PermissionRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(theme.bgSurface)
-            .padding(14.dp)
+            .padding(if (theme.id == "vgui") 12.dp else 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
