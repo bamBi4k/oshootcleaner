@@ -35,6 +35,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/**
+ * Progress indicators use a fixed semantic palette across every app theme.
+ * Theme colors remain responsible for surfaces, text and controls.
+ */
+object ProgressPalette {
+    val primary = Color(0xFF3B82F6)
+    val success = Color(0xFF22A06B)
+    val warning = Color(0xFFE0A12D)
+    val danger = Color(0xFFD64545)
+    val neutral = Color(0xFF64748B)
+
+    val storageApps = Color(0xFF3B82F6)
+    val storageCache = Color(0xFFF08A3C)
+    val storageMedia = Color(0xFF22A06B)
+    val storageDownloads = Color(0xFFE0A12D)
+    val storageOther = Color(0xFF64748B)
+
+    fun batteryLevel(fraction: Float): Color = when {
+        fraction <= 0.15f -> danger
+        fraction <= 0.30f -> warning
+        else -> success
+    }
+}
+
 // NOTE: bevel(), borderOnly(), vguiBevel(), themedBevel(), and
 // surfaceBrush() now live in Bevel.kt. Do not redeclare them here.
 
@@ -58,7 +82,7 @@ fun StatCard(
     subtitle: String,
     fraction: Float,
     theme: ThemeSpec,
-    barColor: Color = theme.buttonPrimaryBg,
+    barColor: Color = ProgressPalette.primary,
     onClick: (() -> Unit)? = null,
     infoTitleRes: Int? = null,
     infoBodyRes: Int? = null
