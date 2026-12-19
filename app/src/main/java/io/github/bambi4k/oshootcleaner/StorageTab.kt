@@ -242,10 +242,24 @@ fun StorageTab(theme: ThemeSpec) {
 
         val bd = breakdown
         if (bd == null) {
-            Text(
-                stringResource(R.string.storage_scanning),
-                color = theme.fontsSecondary, fontSize = 12.sp
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+            ) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = theme.buttonPrimaryBg,
+                    strokeWidth = 2.dp
+                )
+                Text(
+                    stringResource(R.string.storage_scanning),
+                    color = theme.fontsSecondary,
+                    fontSize = 12.sp
+                )
+            }
         } else {
             if (!bd.hasUsageAccess) {
                 PermissionNote(
