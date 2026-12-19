@@ -127,3 +127,16 @@ fn candidate_file_order_prefers_camera_location_after_marker_and_time() {
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].file_indices, vec![1, 0]);
 }
+
+#[test]
+fn candidate_file_order_prefers_unmarked_original_before_location_rank() {
+    let mut original = file("original", "photo.jpg", 4096);
+    original.location = "Download".to_owned();
+    let mut marked = file("marked", "photo (2).jpg", 4096);
+    marked.location = "DCIM/Camera".to_owned();
+
+    let groups = build_candidate_groups(&[original, marked], 64);
+
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].file_indices, vec![0, 1]);
+}
