@@ -1,12 +1,14 @@
 package io.github.bambi4k.oshootcleaner
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 
 enum class ThemeMode { DAY, DARK }
 
+@Immutable
 data class ThemeSpec(
     val id: String,
     val displayName: String,
