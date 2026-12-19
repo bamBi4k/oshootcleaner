@@ -5,6 +5,7 @@ pub mod analysis;
 pub mod analysis_snapshot;
 pub mod analysis_pipeline;
 pub mod scan_lifecycle;
+pub mod scan_items;
 pub mod applications;
 pub mod battery;
 pub mod duplicates;
