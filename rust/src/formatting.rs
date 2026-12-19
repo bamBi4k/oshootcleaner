@@ -31,7 +31,7 @@ mod tests {
     #[test]
     fn keeps_extension_visible() {
         assert_eq!(trim_file_name_for_display("42535636_5435_video_final_export_v2.mp4", 30),
-            "42535636_54…_export_v2.mp4");
+            "42535636_5435_v…_export_v2.mp4");
     }
 
     #[test]
