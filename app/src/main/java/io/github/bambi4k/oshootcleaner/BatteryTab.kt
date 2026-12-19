@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -74,7 +75,9 @@ fun BatteryTab(theme: ThemeSpec) {
         Text(
             stringResource(R.string.battery_quick_settings_desc),
             color = theme.fontsSecondary,
-            fontSize = 11.sp
+            fontSize = 11.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(8.dp))
 
@@ -126,7 +129,9 @@ fun BatteryTab(theme: ThemeSpec) {
         Text(
             stringResource(R.string.battery_system_settings_desc),
             color = theme.fontsSecondary,
-            fontSize = 11.sp
+            fontSize = 11.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(8.dp))
 
