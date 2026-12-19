@@ -164,45 +164,38 @@ fn strip_leading_number(value: &str) -> &str {
 }
 
 fn strip_copy_suffix(value: &str) -> &str {
-    // Kotlin accepts an optional one-to-three digit suffix after the marker,
-    // with optional separators and independently optional parentheses:
-    // "photo copy 2", "photo copy(2)", and "photo copy-2".
-    let bytes = value.as_bytes();
-    let mut marker_end = bytes.len();
-    let mut digit_end = marker_end;
-    if bytes.last() == Some(&b')') {
-        digit_end -= 1;
+    // Mirrors Kotlin's SUFFIX_COPY regex, including an optional numeric suffix.
+    let mut marker_end = value.len();
+    let mut suffix = value;
+    if suffix.ends_with(')') {
+        suffix = &suffix[..suffix.len() - 1];
+        marker_end = suffix.len();
     }
-    let mut digit_start = digit_end;
+    let bytes = suffix.as_bytes();
+    let mut digit_start = bytes.len();
     while digit_start > 0 && bytes[digit_start - 1].is_ascii_digit() {
         digit_start -= 1;
     }
-    let digits = digit_end - digit_start;
+    let digits = bytes.len() - digit_start;
     if (1..=3).contains(&digits) {
         marker_end = digit_start;
         if marker_end > 0 && bytes[marker_end - 1] == b'(' {
             marker_end -= 1;
         }
+    } else if marker_end != value.len() {
+        return value;
     }
-
-    let marker_prefix = &value[..marker_end];
+    let marker_prefix = trim_separators(&value[..marker_end]);
     for word in COPY_WORDS {
         if let Some(prefix) = marker_prefix.strip_suffix(word) {
-            if prefix
-                .chars()
-                .last()
-                .is_some_and(|c: char| c.is_whitespace() || "._-".contains(c))
-            {
+            if prefix.chars().last().is_some_and(|c: char| c.is_whitespace() || "._-".contains(c)) {
                 let prefix = trim_separators(prefix);
-                if !prefix.is_empty() {
-                    return prefix;
-                }
+                if !prefix.is_empty() { return prefix; }
             }
         }
     }
     value
 }
-
 pub fn normalize_strong_stem(stem: &str) -> String {
     let mut current = stem.to_lowercase();
     for _ in 0..4 {
