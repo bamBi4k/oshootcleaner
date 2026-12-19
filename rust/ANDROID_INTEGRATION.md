@@ -1,6 +1,6 @@
 # Android integration architecture
 
-Status: Stages 1-2 complete; Stage 3 candidate grouping parity validated on a physical Android device; Stage 4 descriptor handoff is next
+Status: Stages 1-2 complete; Stage 3 non-empty candidate grouping parity validated on a physical Android device; Stage 4 descriptor fingerprint smoke test validated; verifier JNI integration is next
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
@@ -204,3 +204,33 @@ The Android startup smoke test exercises this ownership boundary against a
 temporary 4 KiB file. This is an integration smoke test only: it does not yet
 wire MediaStore candidate groups into verify_candidate_files, compare final
 duplicate groups, or replace Kotlin's production verification path.
+
+
+### Stage 3 physical-device non-empty parity validation
+
+Validated on a physical Android device on 2026-12-19 after placing two
+byte-identical 8 KiB JPG files in a MediaStore-indexed DCIM folder. The
+MediaStore snapshot increased from 8,918 to 8,920 entries, and the diagnostic
+reported:
+
+```text
+Real MediaStore candidate parity PASSED: files=8920, groups=1
+```
+
+This is the first non-empty real-device candidate comparison. It confirms that
+Kotlin and Rust produced the same candidate group for this fixture. It does
+not validate content verification or final duplicate results.
+
+### Stage 4 device validation
+
+Validated on the same device on 2026-12-19. Logcat confirmed:
+
+```text
+JNI detached descriptor fingerprint smoke test PASSED
+```
+
+The version, session lifecycle, and synthetic candidate smoke tests also
+passed in the same launch. The detached descriptor test proves the narrow
+ownership and fingerprint path for a seekable local file. It does not yet
+exercise provider non-seekability, cancellation during hashing, or the
+`verify_candidate_files` pipeline.
