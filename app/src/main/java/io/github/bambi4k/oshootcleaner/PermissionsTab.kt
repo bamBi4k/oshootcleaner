@@ -18,9 +18,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,7 +50,8 @@ data class PermissionEntry(
     val whyRes: Int,
     val grantLabelRes: Int,
     val isGranted: (Context) -> Boolean,
-    val request: (Context) -> Unit
+    val request: (Context) -> Unit,
+    val opensSystemSettings: Boolean = true
 )
 
 @Composable
@@ -199,6 +204,14 @@ private fun PermissionRow(
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = onGrant) {
+                    if (entry.opensSystemSettings) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = null,
+                            tint = theme.fontsLinks,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     Text(
                         stringResource(entry.grantLabelRes),
                         color = theme.fontsLinks,
@@ -224,7 +237,8 @@ private fun buildPermissionList(
             else ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
                     android.content.pm.PackageManager.PERMISSION_GRANTED
         },
-        request = { _ -> requestNotif(android.Manifest.permission.POST_NOTIFICATIONS) }
+        request = { _ -> requestNotif(android.Manifest.permission.POST_NOTIFICATIONS) },
+        opensSystemSettings = false
     ),
     PermissionEntry(
         id = "usage",
@@ -287,6 +301,7 @@ private fun buildPermissionList(
         whyRes = R.string.perm_media_why,
         grantLabelRes = R.string.perm_media_grant,
         isGranted = { StorageBreakdownManager.hasMediaAccess(it) },
-        request = { _ -> requestMedia(StorageBreakdownManager.mediaPermissions()) }
+        request = { _ -> requestMedia(StorageBreakdownManager.mediaPermissions()) },
+        opensSystemSettings = false
     )
 )
