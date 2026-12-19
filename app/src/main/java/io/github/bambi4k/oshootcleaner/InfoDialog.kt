@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +38,7 @@ fun InfoGlyph(
 
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(theme.cornerShape(6))
             .clickable { open = true }
             .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
@@ -75,8 +74,9 @@ private fun InfoDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(theme.bgBase)
+                .clip(theme.cornerShape(16))
+                .background(theme.bgSurface)
+                .then(theme.themedBevel(theme.cornerShape(16)))
                 .padding(20.dp)
         ) {
             Text(
