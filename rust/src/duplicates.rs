@@ -387,7 +387,7 @@ pub fn build_candidate_groups(
                 files[ea.0].location.as_str(),
             )
                 .cmp(&(
-                    eb.5 != eb.4,
+                    eb.5 != eb.2,
                     eb.6,
                     files[eb.0].modified_time_ms,
                     eb.2.chars().count(),
