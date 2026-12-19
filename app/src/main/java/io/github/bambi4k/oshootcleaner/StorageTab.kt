@@ -67,7 +67,6 @@ fun StorageTab(theme: ThemeSpec) {
     OnResumeEffect {
         scope.launch {
             appSizesLoaded = false
-            StorageCache.invalidate()
             breakdown = withContext(Dispatchers.IO) { StorageCache.get(context) }
             appSizes = withContext(Dispatchers.IO) { AppSizeScanner.scanAll(context) }
             appSizesLoaded = true
@@ -107,6 +106,7 @@ fun StorageTab(theme: ThemeSpec) {
                     CacheCleanAutomation.resetFinished()
                     scope.launch {
                         appSizesLoaded = false
+                        AppSizeScanner.invalidate()
                         StorageCache.invalidate()
                         breakdown = withContext(Dispatchers.IO) { StorageCache.get(context) }
                         appSizes = withContext(Dispatchers.IO) { AppSizeScanner.scanAll(context) }
@@ -422,6 +422,7 @@ fun StorageTab(theme: ThemeSpec) {
             onDismiss = {
                 scope.launch {
                     appSizesLoaded = false
+                    AppSizeScanner.invalidate()
                     StorageCache.invalidate()
                     breakdown = withContext(Dispatchers.IO) { StorageCache.get(context) }
                     storage = SystemStats.storage()
