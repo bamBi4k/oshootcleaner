@@ -512,6 +512,7 @@ private fun NetworkCard(
     onSetPlan: () -> Unit
 ) {
     val fraction = usage.fraction
+    val networkLabel = stringResource(R.string.dash_network)
     val barColor = when {
         !usage.hasCap -> ProgressPalette.primary
         fraction >= 1f -> ProgressPalette.danger
@@ -530,7 +531,7 @@ private fun NetworkCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.dash_network).uppercase(),
+                networkLabel.uppercase(),
                 color = theme.fontsSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -595,7 +596,7 @@ private fun NetworkCard(
                     .clip(theme.cornerShape(4))
                     .background(theme.bgCrust)
                     .semantics {
-                        contentDescription = "Mobile data usage"
+                        contentDescription = networkLabel
                         progressBarRangeInfo = ProgressBarRangeInfo(
                             fraction.coerceIn(0f, 1f),
                             0f..1f
