@@ -39,20 +39,20 @@ object ShizukuManager {
     private const val COMMAND_TIMEOUT_MS = 3_000L
 
     /**
-     * Maximum number of apps the Shizuku Boost will force-stop in one
-     * run. Hard ceiling — the framework can't handle much more without
-     * lock contention, and the user's patience is finite anyway.
+     * Small pacing interval between safe background-process requests.
+     * Unlike force-stop, `am kill` leaves foreground processes alone.
      */
-    private const val BOOST_MAX_TARGETS = 30
+    private const val BOOST_INTER_APP_DELAY_MS = 60L
 
-    /**
-     * Pause between each app in the boost loop. `am force-stop` takes
-     * the ActivityManager lock in system_server; running dozens of
-     * these back-to-back without breathing room can pile up requests
-     * and destabilize the framework. 400ms is the safe interval we
-     * measured on a Pixel 8.
-     */
-    private const val BOOST_INTER_APP_DELAY_MS = 400L
+    // Resolve Shizuku's reflective process factory once, not once per app.
+    private val shizukuNewProcessMethod by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java
+        ).apply { isAccessible = true }
+    }
 
     // ---------------------------------------------------------------------
     // Listeners
@@ -233,14 +233,7 @@ object ShizukuManager {
 
         var process: java.lang.Process? = null
         return try {
-            val newProcessMethod = Shizuku::class.java.getDeclaredMethod(
-                "newProcess",
-                Array<String>::class.java,
-                Array<String>::class.java,
-                String::class.java
-            ).apply { isAccessible = true }
-
-            process = newProcessMethod.invoke(
+            process = shizukuNewProcessMethod.invoke(
                 null,
                 arrayOf("sh", "-c", command),
                 null,
@@ -314,27 +307,34 @@ object ShizukuManager {
     }
 
     /**
-     * The Shizuku-powered One-Tap Boost.
+     * Kills only background processes that Android considers safe to kill.
+     * Foreground processes and foreground services are protected by
+     * ActivityManager. This does not put the package into the force-stopped
+     * state, clear app data, or disable the package.
+     */
+    private fun killBackgroundApp(packageName: String): Boolean {
+        if (!packageName.matches(Regex("[A-Za-z0-9_.]+"))) return false
+        val result = runShellCommand(
+            "/system/bin/am kill --user current $packageName"
+        ) ?: return false
+        return result.ok
+    }
+
+    /**
+     * Shizuku-powered One-Tap Boost.
      *
-     * Iterates over a bounded subset of launchable, non-system,
-     * non-sensitive apps and force-stops each one. This is the same
-     * force-stop Android's Settings app performs when the user taps
-     * "Force stop" — it stops every process the app has running and
-     * forces a fresh start the next time it's opened.
+     * Enumerates installed third-party apps rather than only launcher
+     * activities. System packages, this app, sensitive packages, disabled
+     * packages, already-stopped packages, and shared-UID packages are
+     * excluded. Android itself decides which remaining processes are safe
+     * to kill; foreground work is not force-stopped.
      *
-     * Does NOT clear caches. That operation cannot be performed safely
-     * from the shell user without root; see the note at the top of this
-     * file.
-     *
-     * Two hard safety limits:
-     *   - At most [BOOST_MAX_TARGETS] apps are touched per run.
-     *   - [BOOST_INTER_APP_DELAY_MS] delay between apps, to keep
-     *     system_server from drowning in ActivityManager requests.
+     * No arbitrary app-count ceiling is applied.
      */
     data class BoostResult(
         val considered: Int,
         val cacheCleared: Int,
-        val forceStopped: Int,
+        val processed: Int,
         val skipped: Int,
         val durationMs: Long,
     )
@@ -351,53 +351,49 @@ object ShizukuManager {
 
         val self = context.packageName
         val pm = context.packageManager
+        val installedApps = pm.getInstalledApplications(0)
+        val uidCounts = installedApps.groupingBy { it.uid }.eachCount()
 
-        val launcherIntent = android.content.Intent(android.content.Intent.ACTION_MAIN)
-            .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
-        val targets = pm.queryIntentActivities(launcherIntent, 0)
-            .filter { resolveInfo ->
-                val pkg = resolveInfo.activityInfo.packageName
-                if (pkg == self) return@filter false
-                if (SensitivePackages.isSensitive(pkg)) return@filter false
-
-                val appInfo = resolveInfo.activityInfo.applicationInfo
-                val isSystem = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-                !isSystem
+        val targets = installedApps.asSequence()
+            .filter { app ->
+                val packageName = app.packageName
+                packageName != self &&
+                    !SensitivePackages.isSensitive(packageName) &&
+                    (app.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 &&
+                    (app.flags and android.content.pm.ApplicationInfo.FLAG_STOPPED) == 0 &&
+                    app.enabled &&
+                    uidCounts[app.uid] == 1
             }
-            .map { it.activityInfo.packageName }
+            .map { it.packageName }
             .distinct()
             .sorted()
-            .take(BOOST_MAX_TARGETS)
+            .toList()
 
-        var forceStopped = 0
+        var processed = 0
         var skipped = 0
 
-        var done = 0
-        for (pkg in targets) {
-            onProgress(done, targets.size, pkg)
+        targets.forEachIndexed { index, packageName ->
+            onProgress(index, targets.size, packageName)
 
-            // Space out force-stops. Without this, dozens of
-            // ActivityManager requests pile up on system_server and can
-            // deadlock the framework.
-            kotlinx.coroutines.delay(BOOST_INTER_APP_DELAY_MS)
-
-            val stopped = forceStopApp(pkg)
-            if (stopped) {
-                forceStopped++
-            } else {
-                skipped++
+            if (index > 0) {
+                kotlinx.coroutines.delay(BOOST_INTER_APP_DELAY_MS)
             }
 
-            done++
+            if (killBackgroundApp(packageName)) {
+                processed++
+            } else {
+                skipped++
+                Log.w(TAG, "Quick Boost could not process $packageName")
+            }
         }
 
-        onProgress(done, targets.size, "")
+        onProgress(targets.size, targets.size, "")
 
         val durationMs = (System.nanoTime() - startNs) / 1_000_000L
         return BoostResult(
             considered = targets.size,
             cacheCleared = 0,
-            forceStopped = forceStopped,
+            processed = processed,
             skipped = skipped,
             durationMs = durationMs,
         )
