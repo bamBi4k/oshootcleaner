@@ -9,6 +9,7 @@ description = "Performance-oriented native core for OhShootCleaner"
 [lib]
 name = "ohshootcleaner_core"
 path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 sha2 = "0.10"

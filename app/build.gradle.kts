@@ -3,9 +3,21 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val buildRustAndroid = providers.gradleProperty("buildRustAndroid")
+    .map(String::toBoolean)
+    .getOrElse(false)
+
+val rustAndroidOutputDir = layout.buildDirectory.dir("generated/rustJniLibs")
+
 android {
     namespace = "io.github.bambi4k.oshootcleaner"
     compileSdk = 34
+
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDir(rustAndroidOutputDir)
+        }
+    }
 
     lint {
         // Shizuku uses hidden system APIs intentionally.
@@ -60,6 +72,30 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+tasks.register<Exec>("buildRustAndroid") {
+    group = "build"
+    description = "Build the Rust core for Android ABIs using cargo-ndk."
+    workingDir = rootProject.file("rust")
+    outputs.dir(rustAndroidOutputDir)
+
+    commandLine(
+        "cargo",
+        "ndk",
+        "-t", "arm64-v8a",
+        "-t", "armeabi-v7a",
+        "-t", "x86_64",
+        "-o", rustAndroidOutputDir.get().asFile.absolutePath,
+        "build",
+        "--release"
+    )
+}
+
+if (buildRustAndroid) {
+    tasks.named("preBuild").configure {
+        dependsOn("buildRustAndroid")
     }
 }
 

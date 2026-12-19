@@ -1,6 +1,9 @@
 //! Platform-independent processing primitives for OhShootCleaner.
 //! Android framework access remains in the Kotlin host.
 
+#[cfg(target_os = "android")]
+mod android_jni;
+
 pub mod analysis;
 pub mod analysis_pipeline;
 pub mod analysis_snapshot;
