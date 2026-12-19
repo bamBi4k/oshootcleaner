@@ -52,8 +52,8 @@ pub struct SortableUnusedApp {
 
 pub fn sort_files(files: &mut [SortableFile], mode: AnalysisSort) {
     match mode {
-        AnalysisSort::SizeDesc => files.sort_by(|a,b| b.size_bytes.cmp(&a.size_bytes)),
-        AnalysisSort::SizeAsc => files.sort_by(|a,b| a.size_bytes.cmp(&b.size_bytes)),
+        AnalysisSort::SizeDesc => files.sort_by_key(|a| std::cmp::Reverse(a.size_bytes)),
+        AnalysisSort::SizeAsc => files.sort_by_key(|a| a.size_bytes),
         AnalysisSort::Name => files.sort_by_key(|a| a.name.to_lowercase()),
         AnalysisSort::Date => {}
     }
@@ -61,8 +61,8 @@ pub fn sort_files(files: &mut [SortableFile], mode: AnalysisSort) {
 
 pub fn sort_duplicate_groups(groups: &mut [SortableDuplicateGroup], mode: AnalysisSort) {
     match mode {
-        AnalysisSort::SizeDesc => groups.sort_by(|a,b| b.wasted_bytes.cmp(&a.wasted_bytes)),
-        AnalysisSort::SizeAsc => groups.sort_by(|a,b| a.wasted_bytes.cmp(&b.wasted_bytes)),
+        AnalysisSort::SizeDesc => groups.sort_by_key(|a| std::cmp::Reverse(a.wasted_bytes)),
+        AnalysisSort::SizeAsc => groups.sort_by_key(|a| a.wasted_bytes),
         AnalysisSort::Name => groups.sort_by_key(|a| a.name.to_lowercase()),
         AnalysisSort::Date => {}
     }
@@ -71,9 +71,9 @@ pub fn sort_duplicate_groups(groups: &mut [SortableDuplicateGroup], mode: Analys
 pub fn sort_unused_apps(apps: &mut [SortableUnusedApp], mode: AnalysisSort) {
     match mode {
         AnalysisSort::SizeDesc | AnalysisSort::Date =>
-            apps.sort_by(|a,b| a.last_used_ms.cmp(&b.last_used_ms)),
+            apps.sort_by_key(|a| a.last_used_ms),
         AnalysisSort::SizeAsc =>
-            apps.sort_by(|a,b| b.last_used_ms.cmp(&a.last_used_ms)),
+            apps.sort_by_key(|a| std::cmp::Reverse(a.last_used_ms)),
         AnalysisSort::Name => apps.sort_by_key(|a| a.label.to_lowercase()),
     }
 }
