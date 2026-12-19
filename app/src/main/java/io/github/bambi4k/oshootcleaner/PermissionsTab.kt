@@ -173,7 +173,9 @@ private fun PermissionRow(
                 color = theme.fontsPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 stringResource(
@@ -188,7 +190,9 @@ private fun PermissionRow(
         Text(
             stringResource(entry.whyRes),
             color = theme.fontsSecondary,
-            fontSize = 11.sp
+            fontSize = 11.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
         if (!granted) {
             Spacer(Modifier.height(6.dp))
