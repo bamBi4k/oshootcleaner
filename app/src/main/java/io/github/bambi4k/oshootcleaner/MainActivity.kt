@@ -339,13 +339,15 @@ fun CleanerApp() {
                         val selected = selectedTab == tab
                         val label = stringResource(tab.labelRes)
 
+                        val selectedTint = if (theme.id == "vgui") theme.fontsLinks else theme.buttonPrimaryBg
+                        val idleTint = if (theme.id == "vgui") theme.accentMauve else theme.fontsSecondary
                         val iconTint by animateColorAsState(
-                            targetValue = if (selected) theme.buttonPrimaryBg else theme.fontsSecondary,
+                            targetValue = if (selected) selectedTint else idleTint,
                             animationSpec = tween(durationMillis = 180),
                             label = "tabIconTint"
                         )
                         val textColor by animateColorAsState(
-                            targetValue = if (selected) theme.buttonPrimaryBg else theme.fontsSecondary,
+                            targetValue = if (selected) selectedTint else idleTint,
                             animationSpec = tween(durationMillis = 180),
                             label = "tabTextColor"
                         )
@@ -353,7 +355,11 @@ fun CleanerApp() {
                         Column(
                             modifier = Modifier
                                 .width(58.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(theme.cornerShape(8))
+                                .background(
+                                    if (selected && theme.id == "vgui") theme.bgBase
+                                    else Color.Transparent
+                                )
                                 .selectable(
                                     selected = selected,
                                     role = Role.Tab,
@@ -362,6 +368,10 @@ fun CleanerApp() {
                                             pagerState.animateScrollToPage(tab.ordinal)
                                         }
                                     }
+                                )
+                                .then(
+                                    if (selected && theme.id == "vgui") Modifier.vguiOutset(theme)
+                                    else Modifier
                                 )
                                 .padding(vertical = 8.dp, horizontal = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
