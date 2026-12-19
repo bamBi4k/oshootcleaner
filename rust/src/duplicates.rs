@@ -59,22 +59,30 @@ fn trim_separators(value: &str) -> &str {
 }
 
 fn strip_numeric_suffix(value: &str) -> &str {
-    let Some(open) = value.rfind(['(', '[']) else {
+    let bytes = value.as_bytes();
+    let Some(&close) = bytes.last() else {
         return value;
     };
-    let Some(close) = value.chars().last() else {
-        return value;
-    };
-    let opening = value.as_bytes().get(open).copied();
-    if !matches!((opening, close), (Some(b'('), ')') | (Some(b'['), ']')) {
+    if !matches!(close, b')' | b']') {
         return value;
     }
-    let digits = &value[open + 1..value.len() - 1];
-    if !digits.is_empty() && digits.len() <= 3 && digits.bytes().all(|b| b.is_ascii_digit()) {
-        trim_separators(&value[..open])
-    } else {
-        value
+
+    let digit_end = bytes.len() - 1;
+    let mut digit_start = digit_end;
+    while digit_start > 0 && bytes[digit_start - 1].is_ascii_digit() {
+        digit_start -= 1;
     }
+    let digits = digit_end - digit_start;
+    if !(1..=3).contains(&digits) || digit_start == 0 {
+        return value;
+    }
+
+    // Kotlin's reference regex accepts either opening bracket and either
+    // closing bracket independently, so preserve that exact behavior.
+    if !matches!(bytes[digit_start - 1], b'(' | b'[') {
+        return value;
+    }
+    trim_separators(&value[..digit_start - 1])
 }
 
 fn strip_copy_prefix(value: &str) -> &str {
@@ -156,8 +164,30 @@ fn strip_leading_number(value: &str) -> &str {
 }
 
 fn strip_copy_suffix(value: &str) -> &str {
+    // Kotlin accepts an optional one-to-three digit suffix after the marker,
+    // with optional separators and independently optional parentheses:
+    // "photo copy 2", "photo copy(2)", and "photo copy-2".
+    let bytes = value.as_bytes();
+    let mut marker_end = bytes.len();
+    let mut digit_end = marker_end;
+    if bytes.last() == Some(&b')') {
+        digit_end -= 1;
+    }
+    let mut digit_start = digit_end;
+    while digit_start > 0 && bytes[digit_start - 1].is_ascii_digit() {
+        digit_start -= 1;
+    }
+    let digits = digit_end - digit_start;
+    if (1..=3).contains(&digits) {
+        marker_end = digit_start;
+        if marker_end > 0 && bytes[marker_end - 1] == b'(' {
+            marker_end -= 1;
+        }
+    }
+
+    let marker_prefix = &value[..marker_end];
     for word in COPY_WORDS {
-        if let Some(prefix) = value.strip_suffix(word) {
+        if let Some(prefix) = marker_prefix.strip_suffix(word) {
             if prefix
                 .chars()
                 .last()
