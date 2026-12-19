@@ -230,6 +230,122 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    /**
+     * Exercises the complete JNI content verifier with deterministic local
+     * files. The large files share their head/tail fingerprint but differ in
+     * the middle, so only full SHA-256 can reject false matches. A second
+     * small-file group verifies multi-group result assembly and exact matching.
+     */
+    private fun runRustContentVerificationFixtureTest() {
+        val fixtureDir = java.io.File(cacheDir, "rust-content-verification-fixtures")
+        val fixtureFiles = (0 until 8).map { index ->
+            java.io.File(fixtureDir, "fixture-$index.bin")
+        }
+        var handle = 0L
+        try {
+            check(fixtureDir.mkdirs() || fixtureDir.isDirectory) {
+                "could not create native verification fixture directory"
+            }
+
+            val largeSize = 300_000
+            fun largePayload(middleByte: Byte): ByteArray =
+                ByteArray(largeSize) { index ->
+                    if (index in 65_536 until (largeSize - 65_536)) {
+                        middleByte
+                    } else {
+                        (index % 251).toByte()
+                    }
+                }
+
+            val smallSize = 16 * 1024
+            val smallDuplicate = ByteArray(smallSize) { index -> (index % 239).toByte() }
+            val smallDifferent = smallDuplicate.copyOf().also {
+                it[smallSize / 2] = (it[smallSize / 2].toInt() xor 0x7f).toByte()
+            }
+
+            fixtureFiles[0].writeBytes(largePayload(0x11))
+            fixtureFiles[1].writeBytes(largePayload(0x22))
+            fixtureFiles[2].writeBytes(largePayload(0x33))
+            fixtureFiles[3].writeBytes(largePayload(0x33))
+            fixtureFiles[4].writeBytes(smallDuplicate)
+            fixtureFiles[5].writeBytes(smallDuplicate)
+            fixtureFiles[6].writeBytes(smallDifferent)
+            fixtureFiles[7].writeBytes(ByteArray(8 * 1024) { (it % 197).toByte() })
+
+            val sizes = LongArray(fixtureFiles.size) { fixtureFiles[it].length() }
+            val candidates = listOf(
+                RustNativeCandidateGroup(largeSize.toLong(), intArrayOf(0, 1, 2, 3)),
+                RustNativeCandidateGroup(smallSize.toLong(), intArrayOf(4, 5, 6)),
+            )
+
+            handle = RustNativeBridge.createVerificationSession()
+            check(handle > 0L) { "native verification session creation failed" }
+
+            val result = checkNotNull(
+                RustNativeBridge.verifyDuplicateCandidates(
+                    handle = handle,
+                    sizes = sizes,
+                    candidates = candidates,
+                    descriptorProvider = RustNativeDescriptorProvider { index ->
+                        if (index !in fixtureFiles.indices) {
+                            -1
+                        } else {
+                            runCatching {
+                                ParcelFileDescriptor.open(
+                                    fixtureFiles[index],
+                                    ParcelFileDescriptor.MODE_READ_ONLY
+                                ).use { descriptor -> descriptor.detachFd() }
+                            }.getOrDefault(-1)
+                        }
+                    }
+                )
+            ) { "native content verifier returned null for deterministic fixtures" }
+
+            check(result.isComplete) {
+                "native content verifier incomplete: status=${result.status}, failures=${result.failureCount}"
+            }
+            check(result.groups.size == 2) {
+                "expected two verified groups, got ${result.groups.size}"
+            }
+
+            fun groupSignature(group: RustNativeVerifiedGroup): String =
+                group.sizeBytes.toString() + ":" +
+                    group.fileIndices.sorted().joinToString(",")
+
+            val actual = result.groups.map(::groupSignature).toSet()
+            val expected = setOf(
+                "${largeSize}:2,3",
+                "${smallSize}:4,5",
+            )
+            check(actual == expected) {
+                "unexpected verified groups: expected=$expected, actual=$actual"
+            }
+            check(result.processedOperations == 11L && result.totalOperations == 11L) {
+                "expected 11 fingerprint/full-hash operations, got " +
+                    "${result.processedOperations}/${result.totalOperations}"
+            }
+
+            Log.i(
+                "RustNativeBridge",
+                "JNI deterministic content verification fixtures PASSED: " +
+                    "largeFullHash=true, falseMatchesRejected=true, groups=2, operations=11"
+            )
+        } catch (error: Throwable) {
+            Log.e(
+                "RustNativeBridge",
+                "JNI deterministic content verification fixtures FAILED",
+                error
+            )
+        } finally {
+            if (handle > 0L) {
+                runCatching { RustNativeBridge.destroySession(handle) }
+            }
+            fixtureFiles.forEach { it.delete() }
+            fixtureDir.delete()
+        }
+    }
+
     override fun attachBaseContext(newBase: Context) {
         val tag = LanguageStore.get(newBase)
         if (tag == LanguageStore.SYSTEM) {
@@ -259,6 +375,7 @@ class MainActivity : ComponentActivity() {
                     runRustSessionLifecycleSmokeTest()
                     runRustCandidateGroupingSmokeTest()
                     runRustDescriptorFingerprintSmokeTest()
+                    runRustContentVerificationFixtureTest()
                 } else {
                     Log.e(
                         "RustNativeBridge",
