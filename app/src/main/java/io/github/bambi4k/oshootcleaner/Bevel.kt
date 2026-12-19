@@ -6,23 +6,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
  * Soft bevel used by all non-VGUI themes.
  */
 fun Modifier.bevel(theme: ThemeSpec): Modifier =
-    this.background(
-        Brush.verticalGradient(
-            colors = listOf(
-                theme.bevelHighlight.copy(alpha = 0.08f),
-                Color.Transparent,
-                theme.bevelShadow.copy(alpha = 0.10f)
-            )
-        )
-    )
+    this.background(theme.bevelBrush())
 
 /**
  * Outer 1px border used by all non-VGUI themes.
