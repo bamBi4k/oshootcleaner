@@ -98,17 +98,17 @@
     <string name="perf_setup_modify">Modify settings</string>
     <string name="perf_setup_dnd">DND access</string>
     <string name="perf_devtools">Developer Tools</string>
-    <string name="perf_devtools_explainer">These are real Settings.Global toggles, but Android only lets ADB or root grant the permission to write them — no in-app or Settings-screen path exists.</string>
+    <string name="perf_devtools_explainer">These are real Settings.Global toggles, but Android only lets ADB or root grant the permission to write them , no in-app or Settings-screen path exists.</string>
     <string name="perf_not_granted">Not granted. Run this once from a computer:</string>
     <string name="perf_copy_command">Copy command</string>
-    <string name="perf_ran_it">I ran it — check again</string>
+    <string name="perf_ran_it">I ran it , check again</string>
     <string name="perf_toggle_dont_keep">Don\'t Keep Activities</string>
     <string name="perf_toggle_dont_keep_desc">Destroy each activity as soon as it\'s backgrounded</string>
     <string name="perf_toggle_gpu">Force GPU Rendering</string>
     <string name="perf_toggle_gpu_desc">Force 2D hardware acceleration for all apps</string>
     <string name="perf_toggle_usb">USB Debugging</string>
     <string name="perf_toggle_usb_desc">Allow ADB connections over USB</string>
-    <string name="perf_dev_options_explainer">Background process limit and GPU overdraw display aren\'t backed by a public Settings key on most Android versions, so no permission makes them toggleable here — opens Developer Options instead.</string>
+    <string name="perf_dev_options_explainer">Background process limit and GPU overdraw display aren\'t backed by a public Settings key on most Android versions, so no permission makes them toggleable here , opens Developer Options instead.</string>
     <string name="perf_open_dev_options">Open Developer Options</string>
     <string name="perf_open_display">Display &amp; refresh rate settings</string>
     <string name="perf_reset_defaults">Reset the toggles above to defaults</string>
@@ -152,7 +152,7 @@
     <string name="battery_push_settings">Push Notifications settings</string>
     <string name="battery_screen_timeout">Screen Timeout settings</string>
     <string name="battery_system_settings">System Settings</string>
-    <string name="battery_system_settings_desc">Battery Saver and Dark Mode need WRITE_SECURE_SETTINGS — ADB/root only, same as the Developer Tools tab. Grant it there once and both work here too.</string>
+    <string name="battery_system_settings_desc">Battery Saver and Dark Mode need WRITE_SECURE_SETTINGS , ADB/root only, same as the Developer Tools tab. Grant it there once and both work here too.</string>
     <string name="battery_saver">Battery Saver</string>
     <string name="battery_saver_desc">Reduce performance to extend battery life</string>
     <string name="battery_dark_mode">Dark Mode</string>
@@ -162,7 +162,7 @@
 
     <!-- Permissions -->
     <string name="perm_title">Permissions</string>
-    <string name="perm_subtitle">Grant these one by one. Everything is optional — the app degrades gracefully and tells you what each unlock enables.</string>
+    <string name="perm_subtitle">Grant these one by one. Everything is optional , the app degrades gracefully and tells you what each unlock enables.</string>
     <string name="perm_granted">Granted</string>
     <string name="perm_not_granted">Not granted</string>
     <string name="perm_recheck">Re-check</string>
@@ -236,7 +236,7 @@
     <string name="battery_exempt_title">Background reliability</string>
     <string name="battery_exempt_desc">Exempt Oh Shoot from battery optimization so scheduled cleanups and widgets run on time. Without this, Android may defer them for hours.</string>
     <string name="battery_exempt_grant">Request exemption</string>
-    <string name="battery_exempt_granted">Exempted — background work will run reliably</string>
+    <string name="battery_exempt_granted">Exempted , background work will run reliably</string>
     <string name="battery_exempt_open_settings">Open battery optimization settings</string>
 
     <string name="dash_network">Network (30 days)</string>
@@ -288,7 +288,7 @@
     <string name="boost_evicted">%1$d apps re-hinted</string>
     <string name="boost_mem">%1$d MB RAM reclaimed</string>
     <string name="dash_deep_clean">Deep Clean (manual per-app)</string>
-    <string name="dash_deep_clean_hint">Android blocks automatic cross-app cache deletion. Deep Clean walks you through it manually — 30 seconds, real GBs.</string>
+    <string name="dash_deep_clean_hint">Android blocks automatic cross-app cache deletion. Deep Clean walks you through it manually , 30 seconds, real GBs.</string>
 
     <string name="tile_summary">Cleaned %1$s from %2$d apps in %3$s</string>
     <string name="tile_summary_no_cache">Primed %1$d apps in %2$s</string>
@@ -302,7 +302,7 @@
     <string name="network_edit_plan">Edit plan</string>
     <string name="network_set_plan">Set plan</string>
     <string name="network_mobile_of_cap">%1$s of %2$s used</string>
-    <string name="network_no_plan_set">No plan set — tap to configure</string>
+    <string name="network_no_plan_set">No plan set , tap to configure</string>
     <string name="network_remaining">%1$s remaining</string>
     <string name="network_over_cap">Over your plan limit</string>
     <string name="network_wifi">Wi-Fi: %1$s</string>
@@ -332,12 +332,12 @@
 
 
 
-    <string name="analysis_unused_none">No unused apps detected — everything here is regularly opened.</string>
+    <string name="analysis_unused_none">No unused apps detected , everything here is regularly opened.</string>
 
     <string name="settings_about_hint">Keep tapping… %1$d/10</string>
     <string name="easter_egg_title">You found it! 🎉</string>
     <string name="easter_egg_body">Welcome, alpha tester. You tapped this card 10 times. Nobody told you to. Nobody asked you to. You just did. That is exactly the energy this app is built on.\n\nThanks for being here early. Thanks for the bug reports. Thanks for caring about the small stuff. This one\'s for you.</string>
-    <string name="easter_egg_signature">— bamBi4k</string>
+    <string name="easter_egg_signature">bamBi4k</string>
     <string name="easter_egg_close">Close</string>
 
     <string name="analysis_unused_truncated">Your phone only keeps about %1$d days of app usage history. It isn\'t possible to determine which apps haven\'t been opened in 60 days. This is a limitation of the device\'s OS, not Oh Shoot.</string>
@@ -349,9 +349,9 @@
     <string name="dash_charge_na">charge counter unavailable</string>
 
 
-    <string name="perf_power_saver_desc" formatted="false">Brightness 15%, 15 s timeout, haptics, touch sounds and vibration off, media volume 30%. Notifications stay on. Manual: Battery Saver on.</string>
-    <string name="perf_balanced_desc" formatted="false">Brightness 50%, 60 s timeout, haptics and sounds on, media volume 60%. Manual: Battery Saver off.</string>
-    <string name="perf_performance_desc" formatted="false">Brightness 100%, 10 min timeout, haptics and sounds on, media volume 80%. Manual: Battery Saver off.</string>
+    <string name="perf_power_saver_desc" formatted="false">Brightness 15%, screen timeout 15 s, haptics, touch sounds and ring vibration off, media volume 30%. Manual: turn on Battery Saver, set a low refresh rate and set animation scale to 0.5x.</string>
+    <string name="perf_balanced_desc" formatted="false">Brightness 50%, screen timeout 30 s, haptics and ring vibration on, touch sounds off, media volume 60%. Manual: turn off Battery Saver, use the default refresh rate and set animation scale to 1x.</string>
+    <string name="perf_performance_desc" formatted="false">Brightness 100%, screen timeout 10 min, haptics, touch sounds and ring vibration on, media volume 80%. Manual: turn off Battery Saver, use the highest refresh rate and turn animations off.</string>
     <string name="perf_action_brightness">Brightness → %1$d%%</string>
     <string name="perf_action_timeout">Screen timeout → %1$s</string>
     <string name="perf_action_haptics_on">Haptic feedback → on</string>
@@ -362,7 +362,7 @@
     <string name="perf_action_vibrate_ring_off">Vibrate when ringing → off</string>
     <string name="perf_action_media_volume">Media volume → %1$d%%</string>
     <string name="perf_action_brightness_mode_skipped">Brightness mode left unchanged (auto/manual is up to you)</string>
-    <string name="perf_action_write_settings_skipped">Skipped brightness/timeout/sounds — \"Modify system settings\" not granted</string>
+    <string name="perf_action_write_settings_skipped">Skipped brightness/timeout/sounds , \"Modify system settings\" not granted</string>
     <string name="perf_manual_battery_saver_on">Manual step: Battery Saver → ON</string>
     <string name="perf_manual_battery_saver_off">Manual step: Battery Saver → OFF</string>
     <string name="perf_manual_refresh_low">Manual step: Settings → Display → Smooth Display → lowest</string>
@@ -395,7 +395,7 @@
     <string name="dash_temperature_short">Temp</string>
 
     <string name="easter_egg_unlock_title">★ ALPHA FOUNDER UNLOCKED ★</string>
-    <string name="easter_egg_unlock_body">You found the easter egg in the alpha build. As a thank-you, the Alpha Founder theme is now yours — permanently. It will never disappear, even in future updates.</string>
+    <string name="easter_egg_unlock_body">You found the easter egg in the alpha build. As a thank-you, the Alpha Founder theme is now yours , permanently. It will never disappear, even in future updates.</string>
     <string name="easter_egg_apply_theme">Apply Alpha Founder theme</string>
     <string name="settings_founder_theme_name">Alpha Founder</string>
 
@@ -406,7 +406,7 @@
     <string name="analysis_sort_title">Sort by</string>
     <string name="analysis_sort_size_desc">Size (largest first)</string>
     <string name="analysis_sort_size_asc">Size (smallest first)</string>
-    <string name="analysis_sort_name">Name (A–Z)</string>
+    <string name="analysis_sort_name">Name (A-Z)</string>
     <string name="analysis_sort_date">Date (newest first)</string>
     <string name="analysis_no_matches">No files match your search.</string>
 
@@ -425,7 +425,7 @@
     <string name="analysis_btn_search">Search</string>
     <string name="analysis_btn_sort">Sort</string>
 
-    <string name="analysis_stale_message">Data may be outdated — the app was cleaned since your last scan.</string>
+    <string name="analysis_stale_message">Data may be outdated , the app was cleaned since your last scan.</string>
     <string name="analysis_stale_action">Rescan</string>
 
     <string name="row_menu_preview">Preview</string>
@@ -443,7 +443,7 @@
     <string name="data_widget_of_cap">of %1$s plan</string>
     <string name="data_widget_of_cap_short">of %1$s</string>
     <string name="data_widget_remaining_word">remaining</string>
-    <string name="data_widget_no_cap">No plan set — tap to configure</string>
+    <string name="data_widget_no_cap">No plan set , tap to configure</string>
 
     <string name="scan_notif_channel">Scan progress</string>
     <string name="scan_notif_channel_desc">Shows live progress while Oh Shoot analyses your storage</string>
@@ -466,18 +466,19 @@
 
 
     <string name="info_got_it">Got it</string>
+    <string name="info_button_description">More information</string>
 
     <string name="info_battery_time_title">About Battery Time</string>
-    <string name="info_battery_time_body">Estimated time until your battery is empty, based on your current charge level and how much power your phone is using right now. Real usage varies — opening a game or turning on GPS will shorten this, screen-off idle will lengthen it.\n\nOn devices that don\'t expose a working battery fuel gauge (including most Samsung phones), this estimate isn\'t available and the card shows only your last-full-charge time instead.</string>
+    <string name="info_battery_time_body">Estimated time until your battery is empty, based on your current charge level and how much power your phone is using right now. Real usage varies , opening a game or turning on GPS will shorten this, screen-off idle will lengthen it.\n\nOn devices that don\'t expose a working battery fuel gauge (including most Samsung phones), this estimate isn\'t available and the card shows only your last-full-charge time instead.</string>
 
     <string name="info_thermal_title">About Thermal</string>
-    <string name="info_thermal_body">Android reports a \"thermal state\" based on how hot the phone\'s CPU and battery are. When things get hot, Android slows the phone down to protect itself — that\'s what this card reflects.\n\nNominal: no throttling.\nLight / Moderate / Severe: Android is progressively reducing performance.\nCritical and above: the phone may shut down to cool off.</string>
+    <string name="info_thermal_body">Android reports a \"thermal state\" based on how hot the phone\'s CPU and battery are. When things get hot, Android slows the phone down to protect itself , that\'s what this card reflects.\n\nNominal: no throttling.\nLight / Moderate / Severe: Android is progressively reducing performance.\nCritical and above: the phone may shut down to cool off.</string>
 
     <string name="info_network_title">About Network Usage</string>
-    <string name="info_network_body">Your mobile data usage for the current billing cycle, compared to the plan limit you set. Wi-Fi is tracked separately and doesn\'t count against your plan.\n\nThe cycle start date matters — if you set it wrong, the numbers won\'t match your carrier\'s app. Tap \"Edit plan\" to change it.</string>
+    <string name="info_network_body">Your mobile data usage for the current billing cycle, compared to the plan limit you set. Wi-Fi is tracked separately and doesn\'t count against your plan.\n\nThe cycle start date matters , if you set it wrong, the numbers won\'t match your carrier\'s app. Tap \"Edit plan\" to change it.</string>
 
     <string name="info_cpu_title">About CPU Load</string>
-    <string name="info_cpu_body">Total CPU usage across all apps. Since Android 8, this number is only available to system apps — so most phones show it as unavailable. We use a best-effort estimate when the device happens to allow it.</string>
+    <string name="info_cpu_body">Total CPU usage across all apps. Since Android 8, this number is only available to system apps , so most phones show it as unavailable. We use a best-effort estimate when the device happens to allow it.</string>
 
 
     <string name="dash_battery_time">Battery time</string>
@@ -486,11 +487,11 @@
     <string name="battery_time_estimate_subtitle">Live estimate from the fuel gauge</string>
     <string name="battery_time_last_full_subtitle">Last full charge</string>
     <string name="battery_time_last_full_unavailable">Recharge to 100% to start tracking</string>
-    <string name="battery_time_na">—</string>
+    <string name="battery_time_na">N/A</string>
     <string name="battery_time_ago">ago</string>
     <string name="battery_time_just_now">Just now</string>
 
-    <string name="battery_time_live_hint">Live estimate — varies with usage</string>
+    <string name="battery_time_live_hint">Live estimate , varies with usage</string>
 
     <string name="storage_guided_clean">Manual cache clean</string>
     <string name="cache_clean_title">Manual cache clean</string>
@@ -517,11 +518,11 @@
 
     <string name="a11y_service_label">Auto cache cleaner</string>
     <string name="a11y_service_summary">Automates cache cleanup in Settings</string>
-    <string name="a11y_service_description">Automates the taps needed to clear other apps\' caches. Only runs when you start a cleanup from inside Oh Shoot — the service does nothing otherwise and never reads or stores any data.</string>
+    <string name="a11y_service_description">Automates the taps needed to clear other apps\' caches. Only runs when you start a cleanup from inside Oh Shoot , the service does nothing otherwise and never reads or stores any data.</string>
 
     <string name="a11y_onboarding_title">Auto clean is available</string>
     <string name="a11y_onboarding_subtitle">One-time setup, no computer needed</string>
-    <string name="a11y_onboarding_explain">Enable the "Auto cache cleaner" service in Accessibility settings. Oh Shoot will then navigate Settings on your behalf and clear each app\'s cache automatically — no taps needed. The service does nothing unless you start a cleanup from inside the app.</string>
+    <string name="a11y_onboarding_explain">Enable the "Auto cache cleaner" service in Accessibility settings. Oh Shoot will then navigate Settings on your behalf and clear each app\'s cache automatically , no taps needed. The service does nothing unless you start a cleanup from inside the app.</string>
     <string name="a11y_onboarding_action">Enable in Accessibility</string>
     <string name="a11y_onboarding_privacy">Privacy: the service only runs during a cleanup you start. It never reads screen content or stores anything. You can disable it any time in Settings → Accessibility.</string>
 
@@ -531,7 +532,7 @@
 
     <string name="storage_try_again_lower_threshold">Try with smaller apps (1 MB+)</string>
 
-    <string name="auto_clean_mass_failure">Auto clean didn\'t work on this device — most apps couldn\'t be cleared automatically. Try the guided clean below instead.</string>
+    <string name="auto_clean_mass_failure">Auto clean didn\'t work on this device , most apps couldn\'t be cleared automatically. Try the guided clean below instead.</string>
     <string name="storage_auto_clean_working">Working…</string>
     <string name="storage_auto_clean_cancel">Cancel auto clean</string>
 
@@ -546,7 +547,7 @@
     <string name="shizuku_body_not_running">Shizuku is installed but not started. Open the Shizuku app and start it via wireless debugging or ADB.</string>
     <string name="shizuku_body_permission_required">Shizuku is running. Grant this app permission to use it.</string>
     <string name="shizuku_body_ready">All enhanced features are active.</string>
-    <string name="shizuku_info_unlock_1">Force-stop apps reliably — the same force-stop Settings uses</string>
+    <string name="shizuku_info_unlock_1">Force-stop apps reliably , the same force-stop Settings uses</string>
 
     <string name="shizuku_action_install">Install Shizuku</string>
     <string name="shizuku_action_open">Open Shizuku</string>
@@ -558,7 +559,7 @@
 
     <string name="shizuku_info_unlock_2">Manage background apps properly, not just politely ask</string>
     <string name="shizuku_info_unlock_3">Change secure system settings without a computer</string>
-    <string name="shizuku_info_body_2">Shizuku is completely optional. Everything in this app works without it — Shizuku just makes the enhanced features faster and more reliable. You can disconnect at any time by stopping Shizuku in its own app.</string>
+    <string name="shizuku_info_body_2">Shizuku is completely optional. Everything in this app works without it , Shizuku just makes the enhanced features faster and more reliable. You can disconnect at any time by stopping Shizuku in its own app.</string>
 
 
     <!-- Enhanced Performance controls (Shizuku only) -->
