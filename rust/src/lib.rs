@@ -11,6 +11,7 @@ pub mod safety;
 pub mod storage;
 pub mod sorting;
 pub mod storage_breakdown;
+pub mod storage_scan;
 pub mod verification;
 
 use sha2::{Digest, Sha256};
