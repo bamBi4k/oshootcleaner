@@ -352,15 +352,15 @@ fun ThemeSwitch(
                 modifier = Modifier
                     .size(width = 36.dp, height = 20.dp)
                     .clip(RoundedCornerShape(0.dp))
-                    .background(theme.bgCrust)
-                    .then(theme.insetBevel())
+                    .background(if (checked) theme.buttonHover else theme.bgCrust)
+                    .then(if (checked) Modifier.vguiOutset(theme) else theme.insetBevel())
                     .padding(2.dp),
                 contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
             ) {
                 Box(
                     modifier = Modifier
                         .size(width = 12.dp, height = 14.dp)
-                        .background(theme.bgBase)
+                        .background(if (checked) theme.fontsLinks else theme.bgBase)
                         .vguiOutset(theme)
                 )
             }
