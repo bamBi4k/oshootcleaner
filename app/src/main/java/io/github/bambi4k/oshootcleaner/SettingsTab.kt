@@ -149,17 +149,16 @@ fun SettingsTab(
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val current = LanguageStore.choices
+                    .firstOrNull { it.tag == language }?.displayName
+                    ?: stringResource(R.string.settings_language_system)
                 Text(
-                    stringResource(R.string.settings_language),
-                    color = theme.fontsPrimary,
+                    current,
+                    color = theme.fontsSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
                 )
-                val current = LanguageStore.choices
-                    .firstOrNull { it.tag == language }?.displayName
-                    ?: stringResource(R.string.settings_language_system)
-                Text(current, color = theme.fontsSecondary, fontSize = 13.sp)
                 Spacer(Modifier.width(6.dp))
                 Icon(
                     Icons.Filled.KeyboardArrowDown,
