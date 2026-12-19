@@ -818,7 +818,7 @@ private fun PresetCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(84.dp)
+            .height(96.dp)
             .clip(shape)
             .background(theme.surfaceBrush())
             .then(theme.themedBevel(shape))
