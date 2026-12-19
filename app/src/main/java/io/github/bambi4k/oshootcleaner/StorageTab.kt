@@ -236,7 +236,7 @@ fun StorageTab(theme: ThemeSpec) {
             }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 20.dp else 28.dp))
         SectionLabel(stringResource(R.string.storage_breakdown), theme)
         Spacer(Modifier.height(8.dp))
 
@@ -285,7 +285,7 @@ fun StorageTab(theme: ThemeSpec) {
         }
 
         // --- Top apps by size ---
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 20.dp else 28.dp))
         SectionLabel(stringResource(R.string.storage_top_apps), theme)
         Spacer(Modifier.height(4.dp))
         Text(
@@ -308,7 +308,7 @@ fun StorageTab(theme: ThemeSpec) {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(theme.bgSurface)
-                        .padding(12.dp)
+                        .padding(if (theme.id == "vgui") 10.dp else 12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -316,7 +316,9 @@ fun StorageTab(theme: ThemeSpec) {
                             color = theme.fontsPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                         Text(
                             formatBytesGb(entry.totalBytes),
@@ -333,10 +335,12 @@ fun StorageTab(theme: ThemeSpec) {
                             formatBytesMbGb(entry.cacheBytes)
                         ),
                         color = theme.fontsSecondary,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(if (theme.id == "vgui") 6.dp else 8.dp))
             }
             if (appSizes.size > 8) {
                 TextButton(onClick = { showAllApps = !showAllApps }) {
@@ -352,7 +356,7 @@ fun StorageTab(theme: ThemeSpec) {
             }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 20.dp else 28.dp))
         SectionLabel(stringResource(R.string.storage_quick_tools), theme)
         Spacer(Modifier.height(8.dp))
 
