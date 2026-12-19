@@ -169,7 +169,7 @@ private fun WidgetRoot(
                         )
                     else context.getString(R.string.data_widget_no_plan_short),
                     fraction = usage.fraction,
-                    barColor = barColorFor(theme, usage),
+                    barColor = barColorFor(usage),
                     theme = theme,
                     tabHint = "DASHBOARD",
                     modifier = GlanceModifier.defaultWeight()
