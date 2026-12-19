@@ -135,7 +135,7 @@ fun SettingsTab(
         // =============================================================
         // Language section
         // =============================================================
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
         SectionLabel(stringResource(R.string.settings_language), theme)
         Spacer(Modifier.height(8.dp))
 
