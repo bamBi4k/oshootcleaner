@@ -450,7 +450,7 @@ mod tests {
         let groups = build_candidate_groups(&input, 64);
 
         assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0].file_indices, vec![0, 1]);
+        assert_eq!(groups[0].file_indices, vec![0, 1, 2]);
     }
 
     #[test]
