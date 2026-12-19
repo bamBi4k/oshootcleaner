@@ -14,7 +14,7 @@ cargo bench
 cargo build --release
 ```
 
-## Current alpha.7 scope
+## Current alpha.8 scope
 
 - Streaming SHA-256 with exact reported-length validation.
 - Head/tail candidate fingerprints. These are prefilters only; large-file matches require full SHA-256.
@@ -35,4 +35,4 @@ The Android host must still acquire MediaStore rows, content descriptors, usage 
 
 No unsafe Rust is used. Do not report a duplicate until the complete content hash matches and the stream length is unchanged. Candidate grouping only narrows work; it does not prove file equality.
 
-Version: 0.1.0-alpha.7
+Version: 0.1.0-alpha.8
