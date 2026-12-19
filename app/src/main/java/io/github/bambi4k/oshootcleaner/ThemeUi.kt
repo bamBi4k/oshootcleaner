@@ -121,15 +121,7 @@ fun StatCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            if (infoTitleRes != null && infoBodyRes != null) {
-                InfoGlyph(
-                    titleRes = infoTitleRes,
-                    bodyRes = infoBodyRes,
-                    theme = theme
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.weight(1f))
             Text(
                 valueText,
                 color = theme.fontsHeadings,
@@ -145,6 +137,14 @@ fun StatCard(
                     contentDescription = null,
                     tint = theme.fontsSecondary,
                     modifier = Modifier.size(18.dp)
+                )
+            }
+            if (infoTitleRes != null && infoBodyRes != null) {
+                Spacer(Modifier.width(6.dp))
+                InfoGlyph(
+                    titleRes = infoTitleRes,
+                    bodyRes = infoBodyRes,
+                    theme = theme
                 )
             }
         }
