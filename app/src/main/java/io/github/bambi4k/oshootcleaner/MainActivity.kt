@@ -400,7 +400,7 @@ class MainActivity : ComponentActivity() {
             check(result.groups.size == 1) {
                 "expected one unaffected verified group, got ${result.groups.size}"
             }
-            check(result.groups.single().fileIndices.sorted().contentEquals(intArrayOf(0, 1))) {
+            check(result.groups.single().fileIndices.sorted() == listOf(0, 1)) {
                 "unexpected partial native group: " +
                     result.groups.single().fileIndices.contentToString()
             }
