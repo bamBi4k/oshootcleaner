@@ -137,12 +137,13 @@ impl NativeDuplicateScanResult {
             return None;
         }
 
-        let mut values = Vec::new();
-        values.push(i64::from(self.contract_version));
-        values.push(i64::from(overall_status as i32));
-        values.push(i64::try_from(self.processed_operations).ok()?);
-        values.push(i64::try_from(self.total_operations).ok()?);
-        values.push(i64::try_from(self.groups.len()).ok()?);
+        let mut values = vec![
+            i64::from(self.contract_version),
+            i64::from(overall_status as i32),
+            i64::try_from(self.processed_operations).ok()?,
+            i64::try_from(self.total_operations).ok()?,
+            i64::try_from(self.groups.len()).ok()?,
+        ];
 
         for group in &self.groups {
             if group.file_indices.len() < 2 {
