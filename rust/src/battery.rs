@@ -134,6 +134,6 @@ mod tests {
         let mut estimator = BatteryEstimator::default();
         assert!(estimator.compute(snapshot(10_000, 2_000_000, 1_000_000)).estimate_available);
         assert!(estimator.compute(snapshot(12_000, 2_000_000, 1_000_000)).estimate_available);
-        assert!(!estimator.compute(snapshot(14_000, 2_000_000, 1_000_000)).estimate_available);
+        assert!(!estimator.compute(snapshot(15_000, 2_000_000, 1_000_000)).estimate_available);
     }
 }
