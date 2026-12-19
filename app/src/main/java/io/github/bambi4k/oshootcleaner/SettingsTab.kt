@@ -370,18 +370,30 @@ private fun ModeSegment(
     Box(
         modifier = modifier
             .clip(theme.cornerShape(10))
-            .background(if (selected) theme.buttonPrimaryBg else theme.bgCrust)
+            .background(
+                when {
+                    theme.id == "vgui" && selected -> theme.bgBase
+                    selected -> theme.buttonPrimaryBg
+                    else -> theme.bgCrust
+                }
+            )
             .selectable(
                 selected = selected,
                 onClick = onClick,
                 role = Role.RadioButton
             )
+            .then(if (theme.id == "vgui" && selected) Modifier.vguiOutset(theme) else Modifier)
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             label,
-            color = if (selected) theme.buttonPrimaryText else theme.fontsSecondary,
+            color = when {
+                theme.id == "vgui" && selected -> theme.fontsLinks
+                selected -> theme.buttonPrimaryText
+                theme.id == "vgui" -> theme.accentMauve
+                else -> theme.fontsSecondary
+            },
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp
         )
