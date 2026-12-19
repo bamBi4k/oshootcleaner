@@ -42,7 +42,7 @@ fn trim_separators(value: &str) -> &str {
 }
 
 fn strip_numeric_suffix(value: &str) -> &str {
-    let Some(open) = value.rfind(['(', '[']) else { return value };
+    let Some(open) = value.rfind(|c| c == '(' || c == '[') else { return value };
     let Some(close) = value.chars().last() else { return value };
     if !matches!((value.as_bytes().get(open), close), (Some(b'('), ')') | (Some(b'['), ']')) {
         return value;
@@ -55,17 +55,34 @@ fn strip_numeric_suffix(value: &str) -> &str {
 
 fn strip_copy_prefix(value: &str) -> &str {
     for word in COPY_WORDS {
-        if let Some(rest) = value.strip_prefix(word) {
-            let rest = rest.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
-            let rest = strip_leading_number(rest);
-            let rest = rest.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
-            for connector in OF_WORDS {
-                if let Some(after) = rest.strip_prefix(connector) {
-                    return after.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
+        let Some(after_word) = value.strip_prefix(word) else { continue };
+        let rest = if after_word.starts_with('(') {
+            let Some(close) = after_word.find(')') else { continue };
+            let digits = &after_word[1..close];
+            if digits.is_empty() || digits.len() > 3 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            let tail = &after_word[close + 1..];
+            if tail.is_empty() || !tail.starts_with(|c: char| c.is_whitespace() || "._-".contains(c)) {
+                continue;
+            }
+            tail.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c))
+        } else if after_word.starts_with(|c: char| c.is_whitespace() || "._-".contains(c)) {
+            after_word.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c))
+        } else {
+            continue;
+        };
+        let rest = strip_leading_number(rest)
+            .trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
+        for connector in OF_WORDS {
+            if let Some(after) = rest.strip_prefix(connector) {
+                if after.starts_with(|c: char| c.is_whitespace() || "._-".contains(c)) {
+                    let result = after.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
+                    if !result.is_empty() { return result; }
                 }
             }
-            if rest.len() != value.len() { return rest; }
         }
+        if !rest.is_empty() { return rest; }
     }
     value
 }
@@ -115,7 +132,7 @@ pub fn normalize_weak_stem(strong: &str) -> String {
         while i > 0 && bytes[i - 1].is_ascii_digit() { i -= 1; }
         let digits = bytes.len() - i;
         if (1..=2).contains(&digits) && i > 0 && matches!(bytes[i - 1], b'-' | b'_') && i > 1 {
-            return strong[..i - 1].trim_end_matches(['.', '_', '-', ' ']).to_owned();
+            return strong[..i - 1].trim_end_matches(|c| matches!(c, '.' | '_' | '-' | ' ')).to_owned();
         }
     }
     strong.to_owned()
@@ -142,7 +159,8 @@ pub fn build_candidate_groups(files: &[DuplicateInput], min_size_bytes: u64) -> 
 
     for (index, file) in files.iter().enumerate() {
         if file.size_bytes < min_size || file.name.is_empty() || file.name.starts_with('.') { continue; }
-        if seen.insert(file.canonical_key.clone(), index).is_some() { continue; }
+        if seen.contains_key(&file.canonical_key) { continue; }
+        seen.insert(file.canonical_key.clone(), index);
         let (stem, extension) = split_name(&file.name);
         let strong = normalize_strong_stem(&stem);
         let weak = normalize_weak_stem(&strong);
@@ -151,15 +169,13 @@ pub fn build_candidate_groups(files: &[DuplicateInput], min_size_bytes: u64) -> 
 
     let mut keys = HashMap::<String, usize>::with_capacity(entries.len());
     let mut groups: Vec<Vec<usize>> = Vec::with_capacity(entries.len());
-    let mut weak_meta = Vec::with_capacity(entries.len());
-    for (entry_pos, entry) in entries.iter().enumerate() {
+    for entry in entries.iter() {
         let key = format!("{}|{}|{}", entry.1, entry.4, entry.3);
         let group_pos = *keys.entry(key).or_insert_with(|| {
             groups.push(Vec::new());
             groups.len() - 1
         });
         groups[group_pos].push(entry_pos);
-        weak_meta.push(entry_pos);
     }
 
     // Weak suffixes such as "photo-1.jpg" join only if an unmarked "photo"
@@ -245,6 +261,14 @@ mod tests {
     fn ignores_hidden_and_too_small_files() {
         let input = vec![file("a", ".thumb.jpg", 500), file("b", "tiny.jpg", 20)];
         assert!(build_candidate_groups(&input, 64).is_empty());
+    }
+ 
+    #[test]
+    fn copy_word_must_be_a_real_prefix_marker() {
+        assert_eq!(normalize_strong_stem("copy holiday"), "holiday");
+        assert_eq!(normalize_strong_stem("copy (2) holiday"), "holiday");
+        assert_eq!(normalize_strong_stem("copycat"), "copycat");
+        assert_eq!(normalize_strong_stem("copyright"), "copyright");
     }
 
     #[test]
