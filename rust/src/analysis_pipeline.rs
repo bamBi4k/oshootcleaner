@@ -195,7 +195,7 @@ impl AnalysisPipelineResult {
                 input.duplicate_min_size_bytes,
             );
             let group_count = candidates.len();
-            let file_count = candidates
+            let file_count: usize = candidates
                 .iter()
                 .map(|group| group.file_indices.len())
                 .sum();
@@ -435,21 +435,22 @@ mod tests {
 
         let coordinator = ScanCoordinator::default();
         let session = coordinator.start();
-        AnalysisPipelineResult::run_into_snapshot(
-            base_input(),
-            &session,
-            &mut snapshot,
-            99,
-        )
-        .unwrap();
+        AnalysisPipelineResult::run_into_snapshot(base_input(), &session, &mut snapshot, 99)
+            .unwrap();
 
         assert_eq!(snapshot.generated_at_ms, 99);
-        assert_eq!(snapshot.large_files.status, AnalysisSection::<Vec<MediaFileRecord>>::complete(Vec::new()).status);
+        assert_eq!(
+            snapshot.large_files.status,
+            AnalysisSection::<Vec<MediaFileRecord>>::complete(Vec::new()).status
+        );
         assert_eq!(snapshot.downloads.data, Some(DownloadsInfo::default()));
         assert_eq!(snapshot.duplicates.data, Some(Vec::new()));
         assert_eq!(snapshot.cache.data.unwrap().app_cache_bytes, 123);
         assert_eq!(snapshot.unused_apps.data, Some(Vec::new()));
-        assert_eq!(snapshot.foreign_caches.data.as_ref().unwrap()[0].package_name, "existing.app");
+        assert_eq!(
+            snapshot.foreign_caches.data.as_ref().unwrap()[0].package_name,
+            "existing.app"
+        );
     }
 
     #[test]
@@ -462,30 +463,28 @@ mod tests {
             app_cache_bytes: 456,
             ..CacheInfo::default()
         });
-        snapshot.large_files = AnalysisSection::complete(vec![media(
-            "previous",
-            500,
-            MediaCategory::Image,
-        )]);
+        snapshot.large_files =
+            AnalysisSection::complete(vec![media("previous", 500, MediaCategory::Image)]);
 
         let coordinator = ScanCoordinator::default();
         let session = coordinator.start();
         session.request_cancel();
 
         assert_eq!(
-            AnalysisPipelineResult::run_into_snapshot(
-                base_input(),
-                &session,
-                &mut snapshot,
-                99,
-            ),
+            AnalysisPipelineResult::run_into_snapshot(base_input(), &session, &mut snapshot, 99,),
             Err(ScanError::Cancelled)
         );
 
         assert_eq!(snapshot.generated_at_ms, 10);
         assert_eq!(snapshot.cache.data.unwrap().app_cache_bytes, 456);
-        assert_eq!(snapshot.large_files.data.as_ref().unwrap()[0].uri, "previous");
-        assert_eq!(snapshot.downloads.status, crate::analysis_snapshot::SectionStatus::NotRun);
+        assert_eq!(
+            snapshot.large_files.data.as_ref().unwrap()[0].uri,
+            "previous"
+        );
+        assert_eq!(
+            snapshot.downloads.status,
+            crate::analysis_snapshot::SectionStatus::NotRun
+        );
     }
 
     #[test]
@@ -599,9 +598,11 @@ mod tests {
         );
 
         assert!(matches!(result, Err(ScanError::Cancelled)));
-        assert_eq!(snapshot.duplicates.status, AnalysisSection::complete(Vec::<VerifiedDuplicateGroup>::new()).status);
+        assert_eq!(
+            snapshot.duplicates.status,
+            AnalysisSection::complete(Vec::<VerifiedDuplicateGroup>::new()).status
+        );
         assert_eq!(snapshot.generated_at_ms, 99);
         assert_eq!(session.progress().status, ScanStatus::Cancelled);
     }
-
 }
