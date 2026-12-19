@@ -292,7 +292,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 160.dp)
+                    modifier = Modifier.widthIn(max = 132.dp)
                 )
             }
 
