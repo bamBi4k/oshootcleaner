@@ -1,6 +1,6 @@
 # Android integration architecture
 
-Status: Stage 2 JNI session lifecycle validated on a physical Android device; Stage 3 adapter parity in progress
+Status: Stages 1-2 complete; Stage 3 candidate grouping parity validated on a physical Android device; Stage 4 descriptor handoff is next
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
