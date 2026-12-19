@@ -815,7 +815,6 @@ private fun PresetCard(
 ) {
     val shape = theme.cornerShape(16)
     val effectiveAccent = if (theme.id == "vgui") theme.fontsLinks else accentColor
-    var showInfo by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -839,15 +838,31 @@ private fun PresetCard(
                 .background(effectiveAccent)
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                label,
-                color = theme.fontsHeadings,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    label,
+                    modifier = Modifier.weight(1f),
+                    color = theme.fontsHeadings,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.width(4.dp))
+                InfoGlyph(
+                    titleRes = R.string.perf_preset_info_title,
+                    bodyRes = when (label) {
+                        stringResource(R.string.perf_power_saver) -> R.string.perf_power_saver_desc
+                        stringResource(R.string.perf_balanced) -> R.string.perf_balanced_desc
+                        else -> R.string.perf_performance_desc
+                    },
+                    theme = theme
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 description,
@@ -858,32 +873,8 @@ private fun PresetCard(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Box(
-            modifier = Modifier
-                .clickable(onClick = { showInfo = true })
-                .padding(start = 8.dp)
-        ) {
-            Text(
-                "i",
-                color = theme.fontsLinks,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
     }
 
-    if (showInfo) {
-        AlertDialog(
-            onDismissRequest = { showInfo = false },
-            title = { Text(stringResource(R.string.perf_preset_info_title)) },
-            text = { Text(fullDescription) },
-            confirmButton = {
-                TextButton(onClick = { showInfo = false }) {
-                    Text(stringResource(R.string.perf_preset_info_action))
-                }
-            }
-        )
-    }
 }
 
 @Composable
