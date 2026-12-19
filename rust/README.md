@@ -14,11 +14,12 @@ cargo bench
 cargo build --release
 ```
 
-## Current alpha.10 scope
+## Current alpha.11 scope
 
 - Streaming SHA-256 with exact reported-length validation.
 - Head/tail candidate fingerprints. These are prefilters only; large-file matches require full SHA-256.
 - Duplicate candidate grouping with same-size and same-extension constraints, multilingual copy-marker normalization, weak numbered suffix handling, and stable ranking.
+- Exact duplicate verification: small files use their complete fingerprint; large files require matching full SHA-256 after matching head/tail fingerprints. Missing or unreadable hashes are excluded.
 - Sensitive package and excluded-path predicates.
 - Pure unused-app eligibility filtering over Android UsageStats snapshots.
 - Saturating storage-category aggregation.
@@ -35,4 +36,4 @@ The Android host must still acquire MediaStore rows, content descriptors, usage 
 
 No unsafe Rust is used. Do not report a duplicate until the complete content hash matches and the stream length is unchanged. Candidate grouping only narrows work; it does not prove file equality.
 
-Version: 0.1.0-alpha.10
+Version: 0.1.0-alpha.11
