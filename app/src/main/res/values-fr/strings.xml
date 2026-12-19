@@ -83,7 +83,7 @@
     <string name="confirm_dupes_title">Supprimer les doublons ?</string>
     <string name="confirm_dupes_message">UNE copie par groupe est conservée. %1$s seront libérés.</string>
     <string name="confirm_file_title">Supprimer le fichier ?</string>
-    <string name="confirm_file_message">" %1$s " (%2$s) sera définitivement supprimé.</string>
+    <string name="confirm_file_message">\" %1$s \" (%2$s) sera définitivement supprimé.</string>
 
     <string name="perf_title">Performance</string>
     <string name="perf_presets">Préréglages</string>
@@ -137,8 +137,8 @@
     <string name="battery_title">Batterie</string>
     <string name="battery_health">Santé : %1$s</string>
     <string name="battery_quick_settings">Réglages rapides</string>
-    <string name="battery_quick_settings_desc">La luminosité auto et les vibrations nécessitent " Modifier les paramètres système " (un seul interrupteur, sans ADB).</string>
-    <string name="battery_grant_modify">Accorder " Modifier les paramètres système "</string>
+    <string name="battery_quick_settings_desc">La luminosité auto et les vibrations nécessitent \" Modifier les paramètres système \" (un seul interrupteur, sans ADB).</string>
+    <string name="battery_grant_modify">Accorder \" Modifier les paramètres système \"</string>
     <string name="battery_auto_brightness">Luminosité auto</string>
     <string name="battery_auto_brightness_desc">Ajuster la luminosité selon la lumière ambiante</string>
     <string name="battery_haptic">Retour haptique</string>
@@ -340,9 +340,9 @@
     <string name="dash_charge_na">Compteur de charge indisponible</string>
 
 
-    <string name="perf_power_saver_desc" formatted="false">Luminosité 15 %, veille de l'écran après 15 s, vibrations haptiques, sons tactiles et vibration des appels désactivés, volume multimédia à 30 %. À faire manuellement : activer l'économie de batterie, choisir un taux de rafraîchissement bas et régler l'échelle d'animation sur 0,5x.</string>
-    <string name="perf_balanced_desc" formatted="false">Luminosité 50 %, veille de l'écran après 30 s, vibrations haptiques et vibration des appels activées, sons tactiles désactivés, volume multimédia à 60 %. À faire manuellement : désactiver l'économie de batterie, garder le taux de rafraîchissement par défaut et régler l'échelle d'animation sur 1x.</string>
-    <string name="perf_performance_desc" formatted="false">Luminosité 100 %, veille de l'écran après 10 min, vibrations haptiques, sons tactiles et vibration des appels activés, volume multimédia à 80 %. À faire manuellement : désactiver l'économie de batterie, choisir le taux de rafraîchissement maximal et désactiver les animations.</string>
+    <string name="perf_power_saver_desc" formatted="false">Luminosité 15 %, veille de l\'écran après 15 s, vibrations haptiques, sons tactiles et vibration des appels désactivés, volume multimédia à 30 %. À faire manuellement : activer l\'économie de batterie, choisir un taux de rafraîchissement bas et régler l\'échelle d\'animation sur 0,5x.</string>
+    <string name="perf_balanced_desc" formatted="false">Luminosité 50 %, veille de l\'écran après 30 s, vibrations haptiques et vibration des appels activées, sons tactiles désactivés, volume multimédia à 60 %. À faire manuellement : désactiver l\'économie de batterie, garder le taux de rafraîchissement par défaut et régler l\'échelle d\'animation sur 1x.</string>
+    <string name="perf_performance_desc" formatted="false">Luminosité 100 %, veille de l\'écran après 10 min, vibrations haptiques, sons tactiles et vibration des appels activés, volume multimédia à 80 %. À faire manuellement : désactiver l\'économie de batterie, choisir le taux de rafraîchissement maximal et désactiver les animations.</string>
 
     <string name="perf_action_brightness">Luminosité réglée à %1$d%%</string>
     <string name="perf_action_timeout">Délai d\'écran réglé à %1$s</string>
@@ -445,13 +445,13 @@
 
 
     <string name="info_got_it">Compris</string>
-    <string name="info_button_description">Plus d'informations</string>
+    <string name="info_button_description">Plus d\'informations</string>
     <string name="info_battery_time_title">À propos du temps de batterie</string>
     <string name="info_battery_time_body">Temps estimé avant que la batterie ne se vide, selon votre niveau de charge et votre consommation actuelle. L\'usage réel varie , lancer un jeu ou activer le GPS réduit ce temps ; l\'inactivité écran éteint l\'allonge.\n\nSur les appareils sans jauge de batterie fonctionnelle (dont la plupart des Samsung), cette estimation n\'est pas disponible et la carte affiche uniquement le temps depuis la dernière charge complète.</string>
     <string name="info_thermal_title">À propos du thermique</string>
     <string name="info_thermal_body">Android signale un \"état thermique\" selon la température du processeur et de la batterie. Quand le téléphone chauffe, Android ralentit les performances pour se protéger , c\'est ce que cette carte reflète.\n\nNormal : pas de bridage.\nLéger / Modéré / Sévère : Android réduit progressivement les performances.\nCritique et au-delà : le téléphone peut s\'éteindre pour refroidir.</string>
     <string name="info_network_title">À propos de l\'utilisation réseau</string>
-    <string name="info_network_body">Votre consommation de données mobiles pour le cycle de facturation en cours, comparée au plafond que vous avez défini. Le Wi-Fi est compté séparément et n\'affecte pas votre forfait.\n\nLa date de début du cycle compte , si elle est fausse, les chiffres ne correspondront pas à ceux de votre opérateur. Touchez " Modifier le forfait " pour la changer.</string>
+    <string name="info_network_body">Votre consommation de données mobiles pour le cycle de facturation en cours, comparée au plafond que vous avez défini. Le Wi-Fi est compté séparément et n\'affecte pas votre forfait.\n\nLa date de début du cycle compte , si elle est fausse, les chiffres ne correspondront pas à ceux de votre opérateur. Touchez \" Modifier le forfait \" pour la changer.</string>
     <string name="info_cpu_title">À propos de la charge CPU</string>
     <string name="info_cpu_body">Utilisation totale du CPU par toutes les apps. Depuis Android 8, cette donnée n\'est accessible qu\'aux apps système , c\'est pourquoi la plupart des téléphones l\'affichent comme indisponible. Nous utilisons une estimation approximative quand l\'appareil le permet.</string>
 
@@ -471,8 +471,8 @@
     <string name="cache_clean_title">Nettoyage manuel du cache</string>
     <string name="cache_clean_step">Étape %1$d sur %2$d</string>
     <string name="cache_clean_of_cache">de cache à nettoyer</string>
-    <string name="cache_clean_step1">Touchez " Ouvrir les infos de l\'app " ci-dessous.</string>
-    <string name="cache_clean_step2">Dans l\'écran système, touchez " Stockage et cache " puis " Vider le cache ".</string>
+    <string name="cache_clean_step1">Touchez \" Ouvrir les infos de l\'app \" ci-dessous.</string>
+    <string name="cache_clean_step2">Dans l\'écran système, touchez \" Stockage et cache \" puis \" Vider le cache \".</string>
     <string name="cache_clean_step3">Revenez ici. Nous passerons à l\'app suivante.</string>
     <string name="cache_clean_open_info">Ouvrir les infos de l\'app</string>
     <string name="cache_clean_open_again">Rouvrir</string>
@@ -496,7 +496,7 @@
 
     <string name="a11y_onboarding_title">Nettoyage automatique disponible</string>
     <string name="a11y_onboarding_subtitle">Configuration unique, sans ordinateur</string>
-    <string name="a11y_onboarding_explain">Activez le service " Nettoyeur de cache automatique " dans Accessibilité. Oh Shoot naviguera alors dans les Réglages à votre place et videra le cache de chaque app automatiquement , aucun toucher nécessaire. Le service ne fait rien tant que vous ne lancez pas un nettoyage depuis l\'app.</string>
+    <string name="a11y_onboarding_explain">Activez le service \" Nettoyeur de cache automatique \" dans Accessibilité. Oh Shoot naviguera alors dans les Réglages à votre place et videra le cache de chaque app automatiquement , aucun toucher nécessaire. Le service ne fait rien tant que vous ne lancez pas un nettoyage depuis l\'app.</string>
     <string name="a11y_onboarding_action">Activer dans Accessibilité</string>
     <string name="a11y_onboarding_privacy">Confidentialité : le service ne s\'exécute que pendant un nettoyage que vous lancez. Il ne lit jamais le contenu de l\'écran et ne stocke rien. Vous pouvez le désactiver à tout moment dans Réglages → Accessibilité.</string>
 
