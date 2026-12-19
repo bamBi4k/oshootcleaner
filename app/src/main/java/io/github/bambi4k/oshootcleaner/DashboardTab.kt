@@ -172,7 +172,7 @@ fun DashboardTab(theme: ThemeSpec) {
                     if (memory.lowMemory) "  ·  " + stringResource(R.string.dash_low_memory) else "",
             fraction = memory.usedFraction,
             theme = theme,
-            barColor = if (memory.lowMemory) theme.consoleError else theme.buttonPrimaryBg,
+            barColor = if (memory.lowMemory) ProgressPalette.danger else ProgressPalette.primary,
             onClick = { requestBoost() }
         )
         Spacer(Modifier.height(12.dp))
@@ -199,6 +199,7 @@ fun DashboardTab(theme: ThemeSpec) {
                     ),
                     fraction = battery.percent / 100f,
                     theme = theme,
+                    barColor = ProgressPalette.batteryLevel(battery.percent / 100f),
                     onClick = { openTab(context, "BATTERY") }
                 )
             }
@@ -208,10 +209,10 @@ fun DashboardTab(theme: ThemeSpec) {
                     ?.let { ((it - 20.0) / 40.0).toFloat().coerceIn(0f, 1f) }
                     ?: 0f
                 val temperatureColor = when {
-                    batteryTemperature == null -> theme.fontsSecondary
-                    batteryTemperature >= 45.0 -> theme.consoleError
-                    batteryTemperature >= 40.0 -> theme.consoleWarning
-                    else -> theme.accentGreen
+                    batteryTemperature == null -> ProgressPalette.neutral
+                    batteryTemperature >= 45.0 -> ProgressPalette.danger
+                    batteryTemperature >= 40.0 -> ProgressPalette.warning
+                    else -> ProgressPalette.success
                 }
                 StatCard(
                     title = stringResource(R.string.dash_temperature_short),
@@ -256,7 +257,11 @@ fun DashboardTab(theme: ThemeSpec) {
             subtitle = stringResource(R.string.dash_thermal_subtitle),
             fraction = thermalFraction,
             theme = theme,
-            barColor = if (thermalFraction >= 0.75f) theme.consoleError else theme.accentTeal,
+            barColor = when {
+                thermalFraction >= 1f -> ProgressPalette.danger
+                thermalFraction >= 0.75f -> ProgressPalette.warning
+                else -> ProgressPalette.success
+            },
             infoTitleRes = R.string.info_thermal_title,
             infoBodyRes = R.string.info_thermal_body
         )
@@ -271,9 +276,9 @@ fun DashboardTab(theme: ThemeSpec) {
             fraction = btFraction,
             theme = theme,
             barColor = when {
-                btFraction <= 0.15f -> theme.consoleError
-                btFraction <= 0.30f -> theme.consoleWarning
-                else -> theme.accentGreen
+                btFraction <= 0.15f -> ProgressPalette.danger
+                btFraction <= 0.30f -> ProgressPalette.warning
+                else -> ProgressPalette.success
             },
             onClick = { openTab(context, "BATTERY") },
             infoTitleRes = R.string.info_battery_time_title,
@@ -297,7 +302,7 @@ fun DashboardTab(theme: ThemeSpec) {
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
-                    color = theme.buttonPrimaryBg,
+                    color = ProgressPalette.primary,
                     strokeWidth = 2.dp
                 )
             }
@@ -508,10 +513,10 @@ private fun NetworkCard(
 ) {
     val fraction = usage.fraction
     val barColor = when {
-        !usage.hasCap -> theme.accentLavender
-        fraction >= 1f -> theme.consoleError
-        fraction >= 0.8f -> theme.consoleWarning
-        else -> theme.accentGreen
+        !usage.hasCap -> ProgressPalette.primary
+        fraction >= 1f -> ProgressPalette.danger
+        fraction >= 0.8f -> ProgressPalette.warning
+        else -> ProgressPalette.success
     }
 
     val cardShape = theme.cornerShape(16)
@@ -609,7 +614,7 @@ private fun NetworkCard(
                             R.string.network_remaining,
                             formatBytesMbGb(usage.remainingBytes)
                         ),
-                    color = if (usage.overCap) theme.consoleError else theme.fontsSecondary,
+                    color = if (usage.overCap) ProgressPalette.danger else theme.fontsSecondary,
                     fontSize = 11.sp,
                     modifier = Modifier.weight(1f)
                 )
