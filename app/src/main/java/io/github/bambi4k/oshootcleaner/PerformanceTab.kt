@@ -24,8 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -241,7 +239,7 @@ fun PerformanceTab(theme: ThemeSpec) {
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                Switch(
+                ThemeSwitch(
                     checked = dndOn,
                     onCheckedChange = { checked ->
                         val targetFilter = if (checked)
@@ -261,16 +259,7 @@ fun PerformanceTab(theme: ThemeSpec) {
                         }
                     },
                     enabled = true,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = theme.buttonPrimaryText,
-                        checkedTrackColor = theme.buttonPrimaryBg,
-                        uncheckedThumbColor = theme.fontsSecondary,
-                        uncheckedTrackColor = theme.bgCrust,
-                        disabledCheckedThumbColor = theme.fontsSecondary,
-                        disabledCheckedTrackColor = theme.bgCrust,
-                        disabledUncheckedThumbColor = theme.fontsSecondary.copy(alpha = 0.5f),
-                        disabledUncheckedTrackColor = theme.bgCrust
-                    )
+                    theme = theme
                 )
             }
         } else {
@@ -465,7 +454,7 @@ fun PerformanceTab(theme: ThemeSpec) {
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                Switch(
+                ThemeSwitch(
                     checked = dontKeepActivities == true,
                     onCheckedChange = { checked ->
                         scope.launch {
@@ -479,16 +468,7 @@ fun PerformanceTab(theme: ThemeSpec) {
                         }
                     },
                     enabled = shizukuReady,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = theme.buttonPrimaryText,
-                        checkedTrackColor = theme.buttonPrimaryBg,
-                        uncheckedThumbColor = theme.fontsSecondary,
-                        uncheckedTrackColor = theme.bgCrust,
-                        disabledCheckedThumbColor = theme.fontsSecondary,
-                        disabledCheckedTrackColor = theme.bgCrust,
-                        disabledUncheckedThumbColor = theme.fontsSecondary.copy(alpha = 0.5f),
-                        disabledUncheckedTrackColor = theme.bgCrust
-                    )
+                    theme = theme
                 )
             }
 
@@ -529,27 +509,12 @@ fun PerformanceTab(theme: ThemeSpec) {
                 enabled = shizukuReady,
                 theme = theme
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(theme.cornerShape(12))
-                        .background(
-                            if (shizukuReady) theme.buttonPrimaryBg
-                            else theme.buttonDisabledBg
-                        )
-                        .clickable(enabled = shizukuReady) {
-                            showKillConfirm = true
-                        }
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center
+                PrimaryButton(
+                    label = stringResource(R.string.perf_kill_all_button),
+                    theme = theme,
+                    enabled = shizukuReady
                 ) {
-                    Text(
-                        stringResource(R.string.perf_kill_all_button),
-                        color = if (shizukuReady) theme.buttonPrimaryText
-                        else theme.buttonDisabledText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    showKillConfirm = true
                 }
             }
 
@@ -565,35 +530,22 @@ fun PerformanceTab(theme: ThemeSpec) {
 
             // --- Restore defaults ---
             val restoreShape = theme.cornerShape(12)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(restoreShape)
-                    .background(theme.surfaceBrush())
-                    .then(theme.themedBevel(restoreShape))
-                    .clickable(enabled = shizukuReady) {
-                        scope.launch {
-                            val ok = withContext(Dispatchers.IO) {
-                                ShizukuPerformance.resetAll()
-                            }
-                            if (ok) {
-                                animationSpeed = ShizukuPerformance.AnimationSpeed.NORMAL
-                                processLimit = ShizukuPerformance.ProcessLimit.SYSTEM_DEFAULT
-                                dontKeepActivities = false
-                                enhancedStatus = context.getString(R.string.perf_reset_enhanced_done)
-                            }
-                        }
-                    }
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center
+            SecondaryButton(
+                label = stringResource(R.string.perf_reset_enhanced),
+                theme = theme,
+                enabled = shizukuReady
             ) {
-                Text(
-                    stringResource(R.string.perf_reset_enhanced),
-                    color = if (shizukuReady) theme.fontsLinks
-                    else theme.fontsSecondary.copy(alpha = 0.5f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        ShizukuPerformance.resetAll()
+                    }
+                    if (ok) {
+                        animationSpeed = ShizukuPerformance.AnimationSpeed.NORMAL
+                        processLimit = ShizukuPerformance.ProcessLimit.SYSTEM_DEFAULT
+                        dontKeepActivities = false
+                        enhancedStatus = context.getString(R.string.perf_reset_enhanced_done)
+                    }
+                }
             }
         }
 
@@ -732,6 +684,11 @@ private fun AnimSegment(
                     else -> theme.bgCrust
                 }
             )
+            .then(
+                if (theme.id == "vgui" && selected) Modifier.vguiOutset(theme)
+                else if (theme.id == "vgui") theme.insetBevel()
+                else Modifier
+            )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -740,7 +697,7 @@ private fun AnimSegment(
             label,
             color = when {
                 !enabled -> theme.fontsSecondary.copy(alpha = 0.4f)
-                selected -> theme.buttonPrimaryText
+                selected -> if (theme.id == "vgui") theme.fontsLinks else theme.buttonPrimaryText
                 else -> theme.fontsSecondary
             },
             fontSize = 11.sp,
@@ -857,6 +814,7 @@ private fun PresetCard(
     highlighted: Boolean = false
 ) {
     val shape = theme.cornerShape(16)
+    val effectiveAccent = if (theme.id == "vgui") theme.fontsLinks else accentColor
     var showInfo by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -867,7 +825,7 @@ private fun PresetCard(
             .then(theme.themedBevel(shape))
             .border(
                 width = if (highlighted) 2.dp else 0.dp,
-                color = accentColor,
+                color = effectiveAccent,
                 shape = shape
             )
             .clickable(onClick = onClick)
@@ -878,7 +836,7 @@ private fun PresetCard(
             modifier = Modifier
                 .width(4.dp)
                 .clip(theme.cornerShape(2))
-                .background(accentColor)
+                .background(effectiveAccent)
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -907,7 +865,7 @@ private fun PresetCard(
         ) {
             Text(
                 "i",
-                color = theme.fontsLinks,
+                color = if (theme.id == "vgui") theme.fontsLinks else theme.fontsLinks,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
