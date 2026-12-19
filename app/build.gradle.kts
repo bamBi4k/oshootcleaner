@@ -29,6 +29,7 @@ android {
     }
 
     defaultConfig {
+        buildConfigField("boolean", "RUST_ANDROID_ENABLED", buildRustAndroid.toString())
         // FIXED: must match namespace exactly for F-Droid.
         applicationId = "io.github.bambi4k.oshootcleaner"
         minSdk = 26
@@ -61,6 +62,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     composeOptions {
