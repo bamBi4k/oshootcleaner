@@ -52,6 +52,15 @@ fn execute_stage<T>(
     }
 }
 
+/// Output from the reader-backed duplicate pipeline, including recoverable
+/// per-file failures that the host can surface as a partial analysis section.
+#[derive(Debug)]
+pub struct LiveDuplicatePipelineResult<E> {
+    pub duplicate_candidate_group_count: usize,
+    pub duplicate_candidate_file_count: usize,
+    pub verification: crate::duplicate_verification::DuplicateVerificationResult<E>,
+}
+
 impl AnalysisPipelineResult {
     /// Runs all platform-independent analysis stages over one input snapshot.
     ///
@@ -73,6 +82,83 @@ impl AnalysisPipelineResult {
         session: &ScanSession,
     ) -> Result<Self, ScanError> {
         Self::run_inner(input, Some(session))
+    }
+
+    /// Runs the analysis pipeline using real readers for duplicate verification.
+    ///
+    /// Large-file and download sections are committed as soon as their stages
+    /// complete. Duplicate candidates are then fingerprinted from fresh
+    /// readers, and large fingerprint matches receive a second full-hash pass.
+    /// Recoverable per-file failures produce a Partial duplicates section;
+    /// cancellation leaves the previous duplicates section untouched.
+    ///
+    /// The reader factory must return a fresh seekable reader for each call.
+    /// The Android adapter remains responsible for bounded descriptor reads,
+    /// closing descriptors on cancellation, and rejecting stale run IDs
+    /// before publishing the snapshot.
+    pub fn run_into_snapshot_with_duplicate_reader<R, E, F>(
+        input: AnalysisPipelineInput,
+        session: &ScanSession,
+        snapshot: &mut crate::analysis_snapshot::AnalysisSnapshot,
+        generated_at_ms: u64,
+        open_reader: F,
+    ) -> Result<LiveDuplicatePipelineResult<E>, ScanError>
+    where
+        R: std::io::Read + std::io::Seek,
+        F: FnMut(usize) -> Result<R, E>,
+    {
+        use crate::analysis_snapshot::AnalysisSection;
+
+        let large_files = session.run_stage(ScanStage::LargeFiles, || {
+            filter_large_files(input.media_records, input.large_file_scope)
+        })?;
+        snapshot.large_files = AnalysisSection::complete(large_files);
+        snapshot.generated_at_ms = generated_at_ms;
+
+        let downloads = session.run_stage(ScanStage::Downloads, || {
+            summarize_downloads(input.download_rows)
+        })?;
+        snapshot.downloads = AnalysisSection::complete(downloads);
+        snapshot.generated_at_ms = generated_at_ms;
+
+        let (candidates, candidate_group_count, candidate_file_count) =
+            session.run_stage(ScanStage::DuplicateCandidates, || {
+                let candidates = build_candidate_groups(
+                    &input.duplicate_files,
+                    input.duplicate_min_size_bytes,
+                );
+                let group_count = candidates.len();
+                let file_count = candidates
+                    .iter()
+                    .map(|group| group.file_indices.len())
+                    .sum();
+                (candidates, group_count, file_count)
+            })?;
+
+        let verification = crate::duplicate_verification::verify_candidate_files(
+            session,
+            &input.duplicate_files,
+            &candidates,
+            open_reader,
+        )?;
+
+        session.finish()?;
+
+        snapshot.duplicates = if verification.failures.is_empty() {
+            AnalysisSection::complete(verification.groups.clone())
+        } else {
+            AnalysisSection::partial(
+                verification.groups.clone(),
+                verification.failed_file_count() as u64,
+            )
+        };
+        snapshot.generated_at_ms = generated_at_ms;
+
+        Ok(LiveDuplicatePipelineResult {
+            duplicate_candidate_group_count: candidate_group_count,
+            duplicate_candidate_file_count: candidate_file_count,
+            verification,
+        })
     }
 
     /// Runs the pipeline while committing each completed section directly
