@@ -171,7 +171,7 @@ fn candidate_file_order_keeps_camera_ahead_of_messenger_folders() {
 fn candidate_file_order_uses_kotlin_utf16_location_comparison() {
     let mut supplementary = file("supplementary", "photo.jpg", 4096);
     supplementary.location = "Pictures/\u{10000}".to_owned();
-    let mut bmp_private_use = file("bmp-private", "photo copy.jpg", 4096);
+    let mut bmp_private_use = file("bmp-private", "photo.jpg", 4096);
     bmp_private_use.location = "Pictures/\u{e000}".to_owned();
 
     let groups = build_candidate_groups(&[supplementary, bmp_private_use], 64);
