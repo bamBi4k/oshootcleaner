@@ -16,6 +16,7 @@ pub mod formatting;
 pub mod hashing;
 pub mod jni_contract;
 pub mod network;
+pub mod native_sessions;
 pub mod safety;
 pub mod scan_items;
 pub mod scan_lifecycle;
