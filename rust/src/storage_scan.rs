@@ -1,0 +1,260 @@
+//! Platform-independent processing for MediaStore-backed storage scans.
+//!
+//! The Android adapter owns MediaStore queries, permissions and URI access.
+//! This module filters, deduplicates and ranks the metadata returned by it.
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MediaCategory {
+    Image,
+    Video,
+    Audio,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MediaFileRecord {
+    /// Stable URI string supplied by the Android adapter.
+    pub uri: String,
+    pub name: String,
+    pub location: String,
+    pub size_bytes: u64,
+    pub modified_time_ms: u64,
+    pub category: MediaCategory,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LargeFileScope {
+    pub include_images: bool,
+    pub include_videos: bool,
+    pub include_audio: bool,
+    pub include_internal: bool,
+    pub include_sd_card: bool,
+    pub threshold_bytes: u64,
+}
+
+impl Default for LargeFileScope {
+    fn default() -> Self {
+        Self {
+            include_images: true,
+            include_videos: true,
+            include_audio: true,
+            include_internal: true,
+            include_sd_card: true,
+            threshold_bytes: 100 * 1024 * 1024,
+        }
+    }
+}
+
+#[inline]
+fn is_sd_card_location(location: &str) -> bool {
+    let normalized = location.to_lowercase().replace('\\', "/");
+    normalized.contains("/sdcard/") || normalized.contains("/external/")
+}
+
+/// Filters MediaStore records using the large-file scan scope, removes
+/// duplicate URIs and sorts largest-first. A record exactly at the threshold
+/// is included, matching the Kotlin SIZE >= threshold query.
+pub fn filter_large_files<I>(
+    records: I,
+    scope: LargeFileScope,
+) -> Vec<MediaFileRecord>
+where
+    I: IntoIterator<Item = MediaFileRecord>,
+{
+    if !scope.include_images && !scope.include_videos && !scope.include_audio {
+        return Vec::new();
+    }
+    if !scope.include_internal && !scope.include_sd_card {
+        return Vec::new();
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    let mut output = records
+        .into_iter()
+        .filter(|record| {
+            if record.size_bytes < scope.threshold_bytes || record.uri.is_empty() {
+                return false;
+            }
+
+            let category_enabled = match record.category {
+                MediaCategory::Image => scope.include_images,
+                MediaCategory::Video => scope.include_videos,
+                MediaCategory::Audio => scope.include_audio,
+            };
+            if !category_enabled {
+                return false;
+            }
+
+            let is_sd_card = is_sd_card_location(&record.location);
+            if (is_sd_card && !scope.include_sd_card)
+                || (!is_sd_card && !scope.include_internal)
+            {
+                return false;
+            }
+
+            seen.insert(record.uri.clone())
+        })
+        .collect::<Vec<_>>();
+
+    output.sort_by(|left, right| {
+        right
+            .size_bytes
+            .cmp(&left.size_bytes)
+            .then_with(|| left.uri.cmp(&right.uri))
+    });
+    output
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DownloadsInfo {
+    pub count: u64,
+    pub total_bytes: u64,
+    /// Milliseconds since Unix epoch; zero when no valid timestamp exists.
+    pub oldest_timestamp_ms: u64,
+}
+
+/// Aggregates download rows. Android MediaStore DATE_ADDED is in seconds;
+/// the adapter must convert it to milliseconds before passing it here.
+pub fn summarize_downloads<I>(rows: I) -> DownloadsInfo
+where
+    I: IntoIterator<Item = (u64, u64)>,
+{
+    let mut result = DownloadsInfo::default();
+    for (size_bytes, timestamp_ms) in rows {
+        result.count = result.count.saturating_add(1);
+        result.total_bytes = result.total_bytes.saturating_add(size_bytes);
+        if timestamp_ms > 0
+            && (result.oldest_timestamp_ms == 0
+                || timestamp_ms < result.oldest_timestamp_ms)
+        {
+            result.oldest_timestamp_ms = timestamp_ms;
+        }
+    }
+    result
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CacheInfo {
+    pub app_cache_bytes: u64,
+    pub app_cache_files: u64,
+    pub external_cache_bytes: u64,
+    pub external_cache_files: u64,
+}
+
+impl CacheInfo {
+    #[inline]
+    pub fn total_bytes(self) -> u64 {
+        self.app_cache_bytes
+            .saturating_add(self.external_cache_bytes)
+    }
+
+    #[inline]
+    pub fn total_files(self) -> u64 {
+        self.app_cache_files
+            .saturating_add(self.external_cache_files)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(uri: &str, size_bytes: u64, location: &str, category: MediaCategory) -> MediaFileRecord {
+        MediaFileRecord {
+            uri: uri.to_owned(),
+            name: format!("{uri}.bin"),
+            location: location.to_owned(),
+            size_bytes,
+            modified_time_ms: 123,
+            category,
+        }
+    }
+
+    #[test]
+    fn large_file_filter_applies_inclusive_threshold_and_descending_order() {
+        let scope = LargeFileScope {
+            threshold_bytes: 100,
+            ..LargeFileScope::default()
+        };
+        let files = filter_large_files(
+            [
+                record("small", 99, "/sdcard/DCIM/", MediaCategory::Image),
+                record("at-limit", 100, "/sdcard/DCIM/", MediaCategory::Image),
+                record("large", 200, "/sdcard/Movies/", MediaCategory::Video),
+            ],
+            scope,
+        );
+
+        assert_eq!(
+            files.iter().map(|file| file.uri.as_str()).collect::<Vec<_>>(),
+            ["large", "at-limit"]
+        );
+    }
+
+    #[test]
+    fn large_file_filter_respects_media_and_volume_scope() {
+        let scope = LargeFileScope {
+            include_images: true,
+            include_videos: false,
+            include_audio: false,
+            include_internal: false,
+            include_sd_card: true,
+            threshold_bytes: 1,
+        };
+        let files = filter_large_files(
+            [
+                record("sd-image", 10, "/sdcard/DCIM/", MediaCategory::Image),
+                record("internal-image", 20, "/data/media/0/DCIM/", MediaCategory::Image),
+                record("sd-video", 30, "/sdcard/Movies/", MediaCategory::Video),
+            ],
+            scope,
+        );
+
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].uri, "sd-image");
+    }
+
+    #[test]
+    fn duplicate_uris_are_emitted_once_and_empty_scopes_return_nothing() {
+        let file = record("same", 50, "/sdcard/DCIM/", MediaCategory::Image);
+        let files = filter_large_files([file.clone(), file], LargeFileScope {
+            threshold_bytes: 1,
+            ..LargeFileScope::default()
+        });
+        assert_eq!(files.len(), 1);
+
+        let empty = filter_large_files(
+            [record("x", 50, "/sdcard/DCIM/", MediaCategory::Image)],
+            LargeFileScope {
+                include_images: false,
+                include_videos: false,
+                include_audio: false,
+                ..LargeFileScope::default()
+            },
+        );
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn download_summary_uses_oldest_nonzero_timestamp_and_saturates() {
+        let summary = summarize_downloads([
+            (10, 3_000),
+            (u64::MAX, 2_000),
+            (5, 0),
+        ]);
+        assert_eq!(summary.count, 3);
+        assert_eq!(summary.total_bytes, u64::MAX);
+        assert_eq!(summary.oldest_timestamp_ms, 2_000);
+    }
+
+    #[test]
+    fn cache_totals_saturate() {
+        let cache = CacheInfo {
+            app_cache_bytes: u64::MAX,
+            app_cache_files: 2,
+            external_cache_bytes: 1,
+            external_cache_files: 3,
+        };
+        assert_eq!(cache.total_bytes(), u64::MAX);
+        assert_eq!(cache.total_files(), 5);
+    }
+}
