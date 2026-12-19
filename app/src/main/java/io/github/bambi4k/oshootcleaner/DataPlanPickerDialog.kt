@@ -47,8 +47,9 @@ fun DataPlanPickerDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(theme.bgBase)
+                .clip(theme.cornerShape(16))
+                .background(theme.bgSurface)
+                .then(theme.themedBevel(theme.cornerShape(16)))
                 .padding(20.dp)
         ) {
             Text(
@@ -87,14 +88,18 @@ fun DataPlanPickerDialog(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(theme.cornerShape(8))
                                 .background(
                                     if (selected) theme.buttonPrimaryBg else theme.bgSurface
                                 )
-                                .border(
-                                    if (selected) 0.dp else 1.dp,
-                                    theme.bevelBorder,
-                                    RoundedCornerShape(8.dp)
+                                .then(
+                                    if (theme.id == "vgui") {
+                                        if (selected) theme.vguiInset() else theme.vguiOutset()
+                                    } else Modifier.border(
+                                        if (selected) 0.dp else 1.dp,
+                                        theme.bevelBorder,
+                                        theme.cornerShape(8)
+                                    )
                                 )
                                 .clickable { capGb = gb }
                                 .padding(vertical = 10.dp),
@@ -175,9 +180,9 @@ fun DataPlanPickerDialog(
 private fun DayStepper(value: Int, onChange: (Int) -> Unit, theme: ThemeSpec) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(theme.cornerShape(8))
             .background(theme.bgSurface)
-            .border(1.dp, theme.bevelBorder, RoundedCornerShape(8.dp)),
+            .then(if (theme.id == "vgui") theme.vguiOutset() else Modifier.border(1.dp, theme.bevelBorder, theme.cornerShape(8))),
         verticalAlignment = Alignment.CenterVertically
     ) {
         TextButton(onClick = { onChange(value - 1) }) {
