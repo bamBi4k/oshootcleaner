@@ -125,11 +125,12 @@ class MainActivity : ComponentActivity() {
                 "expected CANCELLING status, got ${cancelling.status}"
             }
 
-            check(RustNativeBridge.destroySession(handle) == RustNativeBridge.STATUS_OK) {
+            val destroyedHandle = handle
+            check(RustNativeBridge.destroySession(destroyedHandle) == RustNativeBridge.STATUS_OK) {
                 "nativeDestroySession failed"
             }
             handle = 0L
-            check(RustNativeBridge.sessionProgress(handle) == null) {
+            check(RustNativeBridge.sessionProgress(destroyedHandle) == null) {
                 "destroyed native session unexpectedly remained accessible"
             }
             Log.i("RustNativeBridge", "JNI session lifecycle smoke test PASSED")
