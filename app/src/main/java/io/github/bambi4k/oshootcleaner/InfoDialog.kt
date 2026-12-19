@@ -20,6 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -36,18 +39,24 @@ fun InfoGlyph(
 ) {
     var open by remember { mutableStateOf(false) }
 
+    val buttonShape = theme.cornerShape(8)
+    val buttonLabel = stringResource(R.string.info_button_description)
+
     Box(
         modifier = Modifier
-            .clip(theme.cornerShape(6))
-            .clickable { open = true }
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .size(48.dp)
+            .clip(buttonShape)
+            .background(theme.buttonPrimaryBg.copy(alpha = 0.14f))
+            .then(theme.themedBevel(buttonShape))
+            .clickable(role = Role.Button) { open = true }
+            .semantics { contentDescription = buttonLabel },
         contentAlignment = Alignment.Center
     ) {
         Text(
-            "ⓘ",
-            color = theme.fontsSecondary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Normal
+            "i",
+            color = if (theme.id == "vgui") theme.fontsLinks else theme.buttonPrimaryBg,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold
         )
     }
 
