@@ -175,7 +175,7 @@ private fun WidgetRoot(context: Context, theme: ThemeSpec, stats: WidgetStats) {
                     value = stats.batteryTempC?.let { "%.1f°C".format(it) } ?: "—",
                     subtitle = context.getString(R.string.dash_battery_sensor),
                     fraction = stats.batteryTempC?.let { ((it - 20.0) / 40.0).toFloat().coerceIn(0f, 1f) } ?: 0f,
-                    barColor = tempBarColor(theme, stats.batteryTempC),
+                    barColor = tempBarColor(stats.batteryTempC),
                     theme = theme,
                     tabHint = "BATTERY",
                     modifier = GlanceModifier.defaultWeight()
@@ -310,7 +310,7 @@ private fun ProgressBar(
     }
 }
 
-private fun tempBarColor(theme: ThemeSpec, tempC: Double?): Color = when {
+private fun tempBarColor(tempC: Double?): Color = when {
     tempC == null -> ProgressPalette.neutral
     tempC >= 45.0 -> ProgressPalette.danger
     tempC >= 40.0 -> ProgressPalette.warning
