@@ -73,16 +73,17 @@ fun EasterEggDialog(
         reveal.animateTo(1f, tween(durationMillis = 1200, easing = LinearEasing))
     }
 
+    val dialogShape = theme.cornerShape(20)
     Dialog(onDismissRequest = onDismiss) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(dialogShape)
                 .background(
-                    Brush.verticalGradient(
-                        listOf(theme.bgSurface, theme.bgBase)
-                    )
+                    if (theme.id == "vgui") theme.surfaceBrush()
+                    else Brush.verticalGradient(listOf(theme.bgSurface, theme.bgBase))
                 )
+                .then(theme.themedBevel(dialogShape))
                 .padding(24.dp)
         ) {
             Column(
@@ -128,7 +129,7 @@ fun EasterEggDialog(
                     // Gold-bordered unlock notice
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(theme.cornerShape(12))
                             .background(theme.buttonPrimaryBg.copy(alpha = 0.15f))
                             .padding(14.dp)
                     ) {
