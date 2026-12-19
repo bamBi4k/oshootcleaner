@@ -1,6 +1,6 @@
 # Android integration architecture
 
-Status: Stage 1 contract defined
+Status: Stage 2 JNI session lifecycle implemented; local validation pending
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
@@ -8,16 +8,16 @@ Current core baseline: `0.1.0-alpha.25`
 
 Introduce the Rust core into the existing Android application incrementally, without replacing the Kotlin/Compose application or moving Android framework responsibilities into Rust. The first production vertical slice is duplicate scanning: Kotlin continues to query MediaStore and own permissions, while Rust performs candidate grouping, fingerprinting, full SHA-256 verification, and deterministic result assembly.
 
-This document is an implementation contract for the bridge work. It does not claim that JNI or an Android native build is already present.
+This document is an implementation contract for the bridge work. It does not claim that the complete duplicate-scanning JNI path is available.
 
 ## Current repository state
 
 - The Android application is a Kotlin/Compose app in `app/`.
-- Gradle currently configures only the Android and Kotlin plugins. There is no externalNativeBuild/CMake configuration and no Rust build task.
-- `rust/` is a platform-independent Rust library. Its Cargo library currently builds as the default Rust library type and has no JNI dependency.
+- Rust builds as an `rlib` and `cdylib`; the Android build remains opt-in.
+- `rust/` contains a platform-independent processing core and a narrowly isolated Android JNI adapter.
 - The Rust duplicate verifier accepts a host-provided reader factory (`Read + Seek`), so Android I/O can remain outside the core.
-- The Kotlin `DuplicateFinder` currently owns MediaStore enumeration, metadata filtering, name normalization, content hashing, and result construction. Its existing behavior is the parity reference until the Rust-backed path is proven.
-- The Rust scan lifecycle already supports run identity, ordered stages, progress, and thread-safe cancellation.
+- The Kotlin `DuplicateFinder` remains the production implementation and parity reference.
+- The Rust scan lifecycle supports run identity, ordered stages, progress, and thread-safe cancellation.
 
 ## Boundary and ownership rules
 
@@ -48,8 +48,6 @@ For each requested file operation, Rust calls a narrow Kotlin host callback with
 
 A fresh descriptor must be opened for each fingerprint/full-hash operation. Do not duplicate one descriptor and assume the duplicate has an independent seek position: duplicated POSIX descriptors can share the underlying open-file-description offset. The bridge must also handle providers that cannot supply a seekable descriptor as an ordinary per-file failure, not as an empty file or successful scan.
 
-The callback must return an explicit failure when the URI cannot be opened. It must never return a sentinel descriptor that Rust might accidentally treat as valid.
-
 ## First vertical slice: Rust-backed duplicate scan
 
 1. **Native build foundation**
@@ -64,7 +62,7 @@ The callback must return an explicit failure when the URI cannot be opened. It m
    - Native results include verified groups, indexed failures, processed operation counts, and scan status.
    - Kotlin owns a scan handle and can request cancellation from another thread.
    - JNI methods validate array lengths, indices, sizes, and handle state before invoking core logic.
-   - Native handles have explicit create/cancel/read-progress/destroy lifetimes. No raw Rust pointer is exposed as an unchecked Kotlin integer.
+   - Native handles are opaque non-zero integer capabilities, never raw Rust pointers.
 
 3. **Adapter parity tests**
    - Compare candidate groups and final verified groups against the current Kotlin implementation using the same synthetic metadata and byte streams.
@@ -86,7 +84,7 @@ The callback must return an explicit failure when the URI cannot be opened. It m
 - Do not store a `JNIEnv` in a Rust scan handle. JNI environment access is thread-local.
 - The synchronous native scan call runs on a Kotlin I/O dispatcher. Cancellation is a separate JNI call using a thread-safe native session handle.
 - Check cancellation between bounded reads and items. A single blocking provider read cannot be forcibly interrupted by the current core contract; descriptor closure and cancellation behavior must be tested on-device.
-- Avoid panics crossing FFI. Convert all expected failures to explicit result/status values and keep panic behavior contained at the bridge boundary.
+- Avoid panics crossing FFI. Convert expected failures to explicit result/status values and keep panic behavior contained at the bridge boundary.
 - Keep the existing crate's `unsafe` surface as small as possible and confined to descriptor ownership / FFI code.
 
 ## Out of scope for the first slice
@@ -112,7 +110,7 @@ Until these criteria pass, the existing Kotlin implementation remains the produc
 ## Stage 1: duplicate-scan contract (alpha.25)
 
 The platform-neutral DTO and validation layer is implemented in
-src/jni_contract.rs. It defines contract version 1; explicit integer values
+`src/jni_contract.rs`. It defines contract version 1; explicit integer values
 for status, lifecycle, stage, and failure-stage codes; immutable file metadata
 in original MediaStore encounter order; a versioned request envelope;
 progress, verified-group, per-file-failure, and result DTOs; and validation
@@ -120,11 +118,24 @@ for requests and original-index groups.
 
 These are owned Rust types, not JNI or C-layout structs. The Android adapter
 must explicitly convert Java arrays and strings and must not expose Rust enum
-layouts or pointers to Kotlin. Descriptor transfer, native session handles,
-and callable scan JNI methods remain later stages; this contract-only change
-introduces no descriptor ownership semantics.
+layouts or pointers to Kotlin. Descriptor transfer and actual scan execution
+remain future stages.
 
-The existing JNI bridge version remains 1 because its externally visible
-method signature and behavior have not changed. The duplicate-scan DTO
-contract has its own version and can evolve independently before scan methods
-are exposed.
+## Stage 2: native session lifecycle
+
+Implemented in `src/native_sessions.rs` and exposed through
+`src/android_jni.rs`. The process-wide registry uses opaque non-zero
+`Long` handles backed by reference-counted Rust sessions. Kotlin can create,
+cancel, read progress, and destroy a session.
+
+The progress JNI method returns a fixed seven-element `LongArray`:
+`[runId, status, stage, completedStages, totalStages, processedOperations,
+totalOperations]`. Status and stage values are stable integer codes defined
+in `jni_contract.rs`; a null result indicates an invalid handle or JNI array
+allocation/conversion failure. Cancel keeps the handle valid; destroy removes
+it and requests cooperative cancellation. No descriptor handoff or scan
+execution is included in this stage.
+
+The Android adapter uses the `jni` crate for safe JNI array construction.
+The existing bridge version remains 1 because the lifecycle API is additive
+and does not change the existing version method's behavior.

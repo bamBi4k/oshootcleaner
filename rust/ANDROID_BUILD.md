@@ -45,24 +45,24 @@ To opt the Rust build into the normal Android pre-build lifecycle:
 Without `-PbuildRustAndroid=true`, Gradle does not invoke cargo-ndk. The
 existing Kotlin-only APK build remains unchanged.
 
-## JNI smoke-test entry point
+## JNI smoke test and session lifecycle
 
 The Kotlin wrapper is `RustNativeBridge`. It loads
-`ohshootcleaner_core` and exposes `isBridgeCompatible()`, which compares the
-native bridge version with the Kotlin contract version.
+`ohshootcleaner_core`, exposes `isBridgeCompatible()`, and wraps native
+session creation, cancellation, progress snapshots, and destruction.
 
-The wrapper is deliberately not called by production code yet. Once the
-shared library has been built and packaged, a debug-only test can call it to
-verify that the APK loads the correct ABI and resolves the JNI symbol.
+Progress is returned as a seven-element `LongArray` in this order:
+`[runId, status, stage, completedStages, totalStages, processedOperations,
+totalOperations]`. A null progress result means the handle is invalid or JNI
+could not create the array. Status and stage codes are defined in
+`rust/src/jni_contract.rs`.
+
+The lifecycle API is scaffolding only. It does not yet execute duplicate
+scanning or transfer file descriptors. The production Kotlin scan path remains
+unchanged.
 
 ## Scope
 
-This is build and bridge scaffolding only. Duplicate scanning, MediaStore
-access, descriptor ownership, cancellation handles, and result DTOs are not
-connected to JNI in this step.
-
-## Contract-only milestone
-
-The native duplicate-scan DTO contract is in rust/src/jni_contract.rs.
-This stage adds no JNI scan entry points and no descriptor handoff. The
-existing nativeBridgeVersion() smoke-test method remains unchanged.
+This milestone adds native session lifecycle calls only. MediaStore access,
+descriptor ownership, duplicate scan execution, and result DTO conversion are
+not connected to JNI yet.
