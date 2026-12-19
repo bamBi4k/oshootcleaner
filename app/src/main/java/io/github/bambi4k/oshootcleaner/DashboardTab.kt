@@ -349,7 +349,7 @@ fun DashboardTab(theme: ThemeSpec) {
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
-                    color = theme.buttonPrimaryBg,
+                    color = ProgressPalette.primary,
                     strokeWidth = 2.dp
                 )
             }
