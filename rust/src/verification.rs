@@ -61,7 +61,7 @@ pub fn verify_candidate_groups(
             fingerprint_buckets[position].1.push(file_index);
         }
 
-        for (fingerprint, fingerprint_matches) in fingerprint_buckets {
+        for (_, fingerprint_matches) in fingerprint_buckets {
             if fingerprint_matches.len() < 2 {
                 continue;
             }
@@ -249,16 +249,18 @@ mod tests {
     }
 
     #[test]
-    fn identical_content_from_separate_candidates_is_consolidated() {
+    fn identical_content_from_separate_candidates_remains_separate() {
         let candidates = [candidate(vec![0, 1], 4096), candidate(vec![2, 3], 4096)];
         let fingerprints = hashes(&["same", "same", "same", "same"]);
         let full_hashes = vec![None; 4];
 
         let groups = verify_candidate_groups(&candidates, &fingerprints, &full_hashes);
 
-        assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0].file_indices, vec![0, 1, 2, 3]);
-        assert_eq!(groups[0].wasted_bytes, 12_288);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].file_indices, vec![0, 1]);
+        assert_eq!(groups[1].file_indices, vec![2, 3]);
+        assert_eq!(groups[0].wasted_bytes, 4096);
+        assert_eq!(groups[1].wasted_bytes, 4096);
     }
 
     #[test]
@@ -270,7 +272,7 @@ mod tests {
         let groups = verify_candidate_groups(&candidates, &fingerprints, &full_hashes);
 
         assert_eq!(groups.len(), 2);
-        assert_eq!(groups[0].file_indices, vec![0, 1]);
-        assert_eq!(groups[1].file_indices, vec![4, 5]);
+        assert_eq!(groups[0].file_indices, vec![4, 5]);
+        assert_eq!(groups[1].file_indices, vec![0, 1]);
     }
 }

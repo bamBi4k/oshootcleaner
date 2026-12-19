@@ -487,9 +487,11 @@ mod tests {
             })
             .unwrap();
 
-        assert_eq!(result.groups.len(), 1);
-        assert_eq!(result.groups[0].file_indices, vec![0, 1, 2, 3]);
-        assert_eq!(result.groups[0].wasted_bytes, 12_288);
+        assert_eq!(result.groups.len(), 2);
+        assert_eq!(result.groups[0].file_indices, vec![0, 1]);
+        assert_eq!(result.groups[1].file_indices, vec![2, 3]);
+        assert_eq!(result.groups[0].wasted_bytes, 4096);
+        assert_eq!(result.groups[1].wasted_bytes, 4096);
         assert_eq!(result.failures.len(), 1);
         assert_eq!(result.failures[0].file_index, 999);
         assert_eq!(result.processed_files, 4);
