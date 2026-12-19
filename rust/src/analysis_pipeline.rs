@@ -75,6 +75,60 @@ impl AnalysisPipelineResult {
         Self::run_inner(input, Some(session))
     }
 
+    /// Runs the pipeline while committing each completed section directly
+    /// into an existing snapshot.
+    ///
+    /// Sections outside this pipeline (cache, unused apps and foreign caches)
+    /// are preserved. If cancellation occurs, sections completed before the
+    /// cancellation remain updated, while the active and later sections keep
+    /// their previous values. The host must still reject stale run IDs before
+    /// publishing or persisting the snapshot.
+    pub fn run_into_snapshot(
+        input: AnalysisPipelineInput,
+        session: &ScanSession,
+        snapshot: &mut crate::analysis_snapshot::AnalysisSnapshot,
+        generated_at_ms: u64,
+    ) -> Result<(), ScanError> {
+        use crate::analysis_snapshot::AnalysisSection;
+
+        let large_files = session.run_stage(ScanStage::LargeFiles, || {
+            filter_large_files(input.media_records, input.large_file_scope)
+        })?;
+        snapshot.large_files = AnalysisSection::complete(large_files);
+        snapshot.generated_at_ms = generated_at_ms;
+
+        let downloads = session.run_stage(ScanStage::Downloads, || {
+            summarize_downloads(input.download_rows)
+        })?;
+        snapshot.downloads = AnalysisSection::complete(downloads);
+        snapshot.generated_at_ms = generated_at_ms;
+
+        let (candidates, _, _) = session.run_stage(ScanStage::DuplicateCandidates, || {
+            let candidates = build_candidate_groups(
+                &input.duplicate_files,
+                input.duplicate_min_size_bytes,
+            );
+            let group_count = candidates.len();
+            let file_count = candidates
+                .iter()
+                .map(|group| group.file_indices.len())
+                .sum();
+            (candidates, group_count, file_count)
+        })?;
+
+        let duplicate_groups = session.run_stage(ScanStage::DuplicateVerification, || {
+            verify_candidate_groups(
+                &candidates,
+                &input.duplicate_fingerprints,
+                &input.duplicate_full_hashes,
+            )
+        })?;
+        snapshot.duplicates = AnalysisSection::complete(duplicate_groups);
+        snapshot.generated_at_ms = generated_at_ms;
+
+        session.finish()
+    }
+
     fn run_inner(
         input: AnalysisPipelineInput,
         session: Option<&ScanSession>,
