@@ -96,6 +96,59 @@ enum class AppTab(val labelRes: Int, val icon: ImageVector) {
 
 class MainActivity : ComponentActivity() {
 
+    /**
+     * Exercises the native handle lifecycle only in opt-in Rust-enabled APKs.
+     * This is a bridge smoke test, not a production scan.
+     */
+    private fun runRustSessionLifecycleSmokeTest() {
+        var handle = 0L
+        try {
+            handle = RustNativeBridge.createSession()
+            check(handle > 0L) { "nativeCreateSession returned an invalid handle" }
+
+            val initial = checkNotNull(RustNativeBridge.sessionProgress(handle)) {
+                "nativeSessionProgress returned null for a new session"
+            }
+            check(initial.status == 1) { "expected RUNNING status, got ${initial.status}" }
+            check(initial.stage == 0) { "expected NONE stage, got ${initial.stage}" }
+            check(initial.totalStages == 4L) {
+                "expected four scan stages, got ${initial.totalStages}"
+            }
+
+            check(RustNativeBridge.cancelSession(handle) == RustNativeBridge.STATUS_OK) {
+                "nativeCancelSession failed"
+            }
+            val cancelling = checkNotNull(RustNativeBridge.sessionProgress(handle)) {
+                "progress unavailable after cancellation request"
+            }
+            check(cancelling.status == 2) {
+                "expected CANCELLING status, got ${cancelling.status}"
+            }
+
+            check(RustNativeBridge.destroySession(handle) == RustNativeBridge.STATUS_OK) {
+                "nativeDestroySession failed"
+            }
+            handle = 0L
+            check(RustNativeBridge.sessionProgress(handle) == null) {
+                "destroyed native session unexpectedly remained accessible"
+            }
+            Log.i("RustNativeBridge", "JNI session lifecycle smoke test PASSED")
+        } catch (error: Throwable) {
+            Log.e("RustNativeBridge", "JNI session lifecycle smoke test FAILED", error)
+            if (handle > 0L) {
+                val destroyStatus = runCatching {
+                    RustNativeBridge.destroySession(handle)
+                }.getOrDefault(RustNativeBridge.STATUS_INTERNAL_ERROR)
+                if (destroyStatus != RustNativeBridge.STATUS_OK) {
+                    Log.e(
+                        "RustNativeBridge",
+                        "Failed to clean up smoke-test session: status=$destroyStatus"
+                    )
+                }
+            }
+        }
+    }
+
     override fun attachBaseContext(newBase: Context) {
         val tag = LanguageStore.get(newBase)
         if (tag == LanguageStore.SYSTEM) {
@@ -122,6 +175,7 @@ class MainActivity : ComponentActivity() {
                 val version = RustNativeBridge.nativeBridgeVersion()
                 if (version == RustNativeBridge.EXPECTED_BRIDGE_VERSION) {
                     Log.i("RustNativeBridge", "JNI smoke test PASSED: bridge version=$version")
+                    runRustSessionLifecycleSmokeTest()
                 } else {
                     Log.e(
                         "RustNativeBridge",
