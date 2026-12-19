@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -160,6 +161,7 @@ fun PrimaryButton(
     label: String,
     theme: ThemeSpec,
     enabled: Boolean = true,
+    leadingIcon: ImageVector? = null,
     onClick: () -> Unit
 ) {
     val shape = theme.cornerShape(14)
@@ -186,16 +188,30 @@ fun PrimaryButton(
             .padding(vertical = if (isVgui) 12.dp else 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            color = textColor,
-            fontWeight = FontWeight.Normal,
-            fontSize = if (isVgui) 13.sp else 15.sp,
-            letterSpacing = if (isVgui) 0.4.sp else 0.3.sp,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = textColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                text = label,
+                color = textColor,
+                fontWeight = FontWeight.Normal,
+                fontSize = if (isVgui) 13.sp else 15.sp,
+                letterSpacing = if (isVgui) 0.4.sp else 0.3.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
