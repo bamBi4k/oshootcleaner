@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -113,6 +114,24 @@ class MainActivity : ComponentActivity() {
             installSplashScreen()
         }
         super.onCreate(savedInstanceState)
+
+        // Run the native bridge smoke test only in APKs built with
+        // -PbuildRustAndroid=true. Ordinary debug builds never load the .so.
+        if (BuildConfig.RUST_ANDROID_ENABLED) {
+            try {
+                val version = RustNativeBridge.nativeBridgeVersion()
+                if (version == RustNativeBridge.EXPECTED_BRIDGE_VERSION) {
+                    Log.i("RustNativeBridge", "JNI smoke test PASSED: bridge version=$version")
+                } else {
+                    Log.e(
+                        "RustNativeBridge",
+                        "JNI smoke test FAILED: expected=${RustNativeBridge.EXPECTED_BRIDGE_VERSION}, actual=$version"
+                    )
+                }
+            } catch (error: Throwable) {
+                Log.e("RustNativeBridge", "JNI smoke test FAILED while loading or calling native library", error)
+            }
+        }
         // Register Shizuku's listeners with the system. Must run before
         // anything else touches ShizukuManager.
         ShizukuManager.init()
