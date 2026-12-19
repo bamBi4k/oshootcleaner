@@ -6,6 +6,7 @@ pub mod applications;
 pub mod battery;
 pub mod duplicates;
 pub mod formatting;
+pub mod foreign_cache;
 pub mod network;
 pub mod safety;
 pub mod storage;
