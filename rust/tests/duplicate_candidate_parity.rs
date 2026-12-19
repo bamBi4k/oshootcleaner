@@ -1,4 +1,6 @@
-use ohshootcleaner_core::duplicates::{build_candidate_groups, normalize_strong_stem, DuplicateInput};
+use ohshootcleaner_core::duplicates::{
+    build_candidate_groups, normalize_strong_stem, DuplicateInput,
+};
 
 fn file(key: &str, name: &str, size_bytes: u64) -> DuplicateInput {
     DuplicateInput {
