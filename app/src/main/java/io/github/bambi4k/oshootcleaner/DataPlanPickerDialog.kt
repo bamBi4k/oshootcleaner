@@ -182,7 +182,7 @@ private fun DayStepper(value: Int, onChange: (Int) -> Unit, theme: ThemeSpec) {
         modifier = Modifier
             .clip(theme.cornerShape(8))
             .background(theme.bgSurface)
-            .then(if (theme.id == "vgui") theme.vguiOutset() else Modifier.border(1.dp, theme.bevelBorder, theme.cornerShape(8))),
+            .then(if (theme.id == "vgui") Modifier.vguiOutset(theme) else Modifier.border(1.dp, theme.bevelBorder, theme.cornerShape(8))),
         verticalAlignment = Alignment.CenterVertically
     ) {
         TextButton(onClick = { onChange(value - 1) }) {
