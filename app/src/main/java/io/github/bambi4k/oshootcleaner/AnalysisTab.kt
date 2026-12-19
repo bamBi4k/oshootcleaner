@@ -476,7 +476,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                     filteredForeign.isNotEmpty()
 
             if (query.isNotBlank() && !anyMatches) {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 Text(
                     stringResource(R.string.analysis_no_matches),
                     color = theme.fontsSecondary,
@@ -487,7 +487,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                         .background(theme.bgSurface)
                         .padding(16.dp)
                 )
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 PrimaryButton(
                     label = stringResource(R.string.analysis_rescan),
                     theme = theme,
@@ -500,7 +500,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 return@Column
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
             SectionLabel(stringResource(R.string.analysis_own_cache), theme)
             Spacer(Modifier.height(8.dp))
             AnalyzerRow(
@@ -521,7 +521,7 @@ fun AnalysisTab(theme: ThemeSpec) {
             )
 
             if (filteredForeign.isNotEmpty()) {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_foreign_caches), theme)
                 Spacer(Modifier.height(8.dp))
                 filteredForeign.forEach { fc ->
@@ -547,7 +547,7 @@ fun AnalysisTab(theme: ThemeSpec) {
             }
 
             if (filteredDupeGroups.isNotEmpty()) {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_duplicates), theme)
                 Spacer(Modifier.height(8.dp))
 
@@ -614,7 +614,7 @@ fun AnalysisTab(theme: ThemeSpec) {
             }
 
             if (filteredBig.isNotEmpty()) {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_big_files), theme)
                 Spacer(Modifier.height(8.dp))
                 filteredBig.take(30).forEach { f ->
@@ -675,7 +675,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
             SectionLabel(stringResource(R.string.analysis_downloads), theme)
             Spacer(Modifier.height(8.dp))
             AnalyzerRow(
@@ -690,7 +690,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 onAction = { CleanupManager.openDownloads(context) }
             )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
             SectionLabel(stringResource(R.string.analysis_unused_apps), theme)
             Spacer(Modifier.height(8.dp))
 
@@ -754,7 +754,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
             PrimaryButton(
                 label = stringResource(R.string.analysis_rescan),
                 theme = theme,
