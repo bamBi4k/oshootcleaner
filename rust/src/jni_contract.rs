@@ -327,11 +327,7 @@ mod tests {
 
         assert_eq!(
             result.encode(NativeStatusCode::Ok),
-            Some(vec![
-                1, 0, 6, 7, 1,
-                4096, 8192, 3, 2, 5, 8,
-                1, 7, 2, 5,
-            ])
+            Some(vec![1, 0, 6, 7, 1, 4096, 8192, 3, 2, 5, 8, 1, 7, 2, 5,])
         );
     }
 
