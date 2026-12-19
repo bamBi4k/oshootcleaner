@@ -2,7 +2,10 @@
 //! Android framework access remains in the Kotlin host.
 
 pub mod analysis;
+pub mod battery;
 pub mod duplicates;
+pub mod formatting;
+pub mod network;
 pub mod safety;
 pub mod storage;
 

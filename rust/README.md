@@ -14,7 +14,7 @@ cargo bench
 cargo build --release
 ```
 
-## Current alpha.4 scope
+## Current alpha.5 scope
 
 - Streaming SHA-256 with exact reported-length validation.
 - Head/tail candidate fingerprints. These are prefilters only; large-file matches require full SHA-256.
@@ -22,6 +22,10 @@ cargo build --release
 - Sensitive package and excluded-path predicates.
 - Pure unused-app eligibility filtering over Android UsageStats snapshots.
 - Saturating storage-category aggregation.
+- Battery fuel-gauge estimator and time-weighted smoothing.
+- Data-plan usage calculations and safe filename formatting.
+
+The pipeline benchmark exercises candidate grouping with 1k, 10k and 50k synthetic MediaStore-like rows.
 
 The Android host must still acquire MediaStore rows, content descriptors, usage snapshots, package metadata and permissions. Do not treat an unavailable permission or failed query as an empty successful scan.
 
@@ -29,4 +33,4 @@ The Android host must still acquire MediaStore rows, content descriptors, usage 
 
 No unsafe Rust is used. Do not report a duplicate until the complete content hash matches and the stream length is unchanged. Candidate grouping only narrows work; it does not prove file equality.
 
-Version: 0.1.0-alpha.4
+Version: 0.1.0-alpha.5
