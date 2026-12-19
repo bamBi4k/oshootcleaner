@@ -128,7 +128,7 @@ impl AnalysisPipelineResult {
                     input.duplicate_min_size_bytes,
                 );
                 let group_count = candidates.len();
-                let file_count = candidates
+                let file_count: usize = candidates
                     .iter()
                     .map(|group| group.file_indices.len())
                     .sum();
@@ -599,7 +599,7 @@ mod tests {
         );
 
         assert!(matches!(result, Err(ScanError::Cancelled)));
-        assert_eq!(snapshot.duplicates.status, AnalysisSection::complete(Vec::new()).status);
+        assert_eq!(snapshot.duplicates.status, AnalysisSection::complete(Vec::<VerifiedDuplicateGroup>::new()).status);
         assert_eq!(snapshot.generated_at_ms, 99);
         assert_eq!(session.progress().status, ScanStatus::Cancelled);
     }
