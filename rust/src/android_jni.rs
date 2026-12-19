@@ -122,10 +122,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     array.into_raw()
 }
 
-fn read_string_array(
-    env: &mut JNIEnv<'_>,
-    raw_array: JObjectArrayRaw,
-) -> Result<Vec<String>, ()> {
+fn read_string_array(env: &mut JNIEnv<'_>, raw_array: JObjectArrayRaw) -> Result<Vec<String>, ()> {
     if raw_array.is_null() {
         return Err(());
     }
@@ -146,7 +143,10 @@ fn read_string_array(
     Ok(values)
 }
 
-fn read_long_array(env: &mut JNIEnv<'_>, raw_array: jni::sys::jlongArray) -> Result<Vec<jlong>, ()> {
+fn read_long_array(
+    env: &mut JNIEnv<'_>,
+    raw_array: jni::sys::jlongArray,
+) -> Result<Vec<jlong>, ()> {
     if raw_array.is_null() {
         return Err(());
     }
@@ -240,7 +240,8 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         let values = candidate_result_values(&groups).ok_or(())?;
         let array_length = i32::try_from(values.len()).map_err(|_| ())?;
         let array = env.new_long_array(array_length).map_err(|_| ())?;
-        env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &values)
+            .map_err(|_| ())?;
         Ok::<JLongArrayRaw, ()>(array.into_raw())
     }));
 
