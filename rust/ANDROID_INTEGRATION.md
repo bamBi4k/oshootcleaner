@@ -188,4 +188,4 @@ rows using the bounded descriptor lookup, and submit the resulting immutable
 snapshot in original encounter order. Rust owns candidate grouping and
 content verification. Remaining work is to exercise the complete host-to-core
 metadata contract, expand content/failure/cancellation parity fixtures, and
-implement the descriptor-backed Android adapter.
+implement the descriptor-backed Android adapter. The initial Unix descriptor-ownership primitive is now in src/owned_fd.rs: it adopts a detached descriptor into an owning File, rejects negative descriptors, and documents the exclusive-transfer contract. It does not yet expose a JNI method or run hashing; those remain the next implementation steps.

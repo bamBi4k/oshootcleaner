@@ -16,6 +16,8 @@ pub mod formatting;
 pub mod hashing;
 pub mod jni_contract;
 pub mod native_sessions;
+#[cfg(unix)]
+pub mod owned_fd;
 pub mod network;
 pub mod safety;
 pub mod scan_items;
