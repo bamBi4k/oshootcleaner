@@ -167,7 +167,7 @@ pub fn build_candidate_groups(files: &[DuplicateInput], min_size_bytes: u64) -> 
         let (stem, extension) = split_name(&file.name);
         let strong = normalize_strong_stem(&stem);
         let weak = normalize_weak_stem(&strong);
-        entries.push((index, file.size_bytes, stem, extension, strong, weak, file.name.to_lowercase(), location_rank(&file.location)));
+        entries.push((index, file.size_bytes, stem, extension, strong, weak, location_rank(&file.location)));
     }
 
     let mut keys = HashMap::<String, usize>::with_capacity(entries.len());
@@ -204,8 +204,8 @@ pub fn build_candidate_groups(files: &[DuplicateInput], min_size_bytes: u64) -> 
         ordered.sort_by(|&a, &b| {
             let ea = &entries[a];
             let eb = &entries[b];
-            (ea.5 != ea.4, ea.7, files[ea.0].modified_time_ms, ea.0)
-                .cmp(&(eb.5 != eb.4, eb.7, files[eb.0].modified_time_ms, eb.0))
+            (ea.5 != ea.4, ea.6, files[ea.0].modified_time_ms, ea.0)
+                .cmp(&(eb.5 != eb.4, eb.6, files[eb.0].modified_time_ms, eb.0))
         });
         let first = &entries[ordered[0]];
         output.push(CandidateGroup {
