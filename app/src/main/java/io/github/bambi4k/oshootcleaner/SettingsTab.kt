@@ -416,7 +416,7 @@ private fun FlavorCard(
             .background(flavor.bgBase)
             .border(
                 width = if (isSelected) 2.dp else 0.dp,
-                color = flavor.buttonPrimaryBg,
+                color = if (isSelected && flavor.id == "vgui") flavor.fontsLinks else flavor.buttonPrimaryBg,
                 shape = shape
             )
             .selectable(
@@ -439,7 +439,7 @@ private fun FlavorCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(flavor.cornerShape(3))
                     .background(flavor.fontsHeadings)
             )
             Spacer(Modifier.height(4.dp))
@@ -447,7 +447,7 @@ private fun FlavorCard(
                 modifier = Modifier
                     .fillMaxWidth(0.6f)
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(flavor.cornerShape(3))
                     .background(flavor.fontsSecondary)
             )
             Spacer(Modifier.height(6.dp))
