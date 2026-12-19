@@ -153,3 +153,16 @@ fn candidate_file_order_matches_kotlin_messenger_priority_before_dcim() {
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].file_indices, vec![1, 0]);
 }
+
+#[test]
+fn candidate_file_order_keeps_camera_ahead_of_messenger_folders() {
+    let mut messenger = file("messenger", "photo copy.jpg", 4096);
+    messenger.location = "DCIM/WhatsApp/Images".to_owned();
+    let mut camera = file("camera", "photo (2).jpg", 4096);
+    camera.location = "DCIM/Camera".to_owned();
+
+    let groups = build_candidate_groups(&[messenger, camera], 64);
+
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].file_indices, vec![1, 0]);
+}

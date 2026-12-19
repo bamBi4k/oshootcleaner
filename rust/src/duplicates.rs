@@ -243,10 +243,10 @@ fn location_rank(location: &str) -> u8 {
         "/{}/",
         location.to_lowercase().replace('\\', "/").trim_matches('/')
     );
-    if p.contains("/whatsapp") || p.contains("/telegram") || p.contains("/signal") {
-        9
-    } else if p.contains("/dcim/camera/") {
+    if p.contains("/dcim/camera/") {
         0
+    } else if p.contains("/whatsapp") || p.contains("/telegram") || p.contains("/signal") {
+        9
     } else if p.contains("/dcim/") {
         1
     } else if p.contains("/pictures/") {
