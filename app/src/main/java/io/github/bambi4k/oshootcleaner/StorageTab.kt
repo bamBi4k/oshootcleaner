@@ -12,11 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -271,7 +275,8 @@ fun StorageTab(theme: ThemeSpec) {
                 PermissionNote(
                     stringResource(R.string.storage_grant_usage),
                     stringResource(R.string.storage_grant_usage_btn),
-                    theme
+                    theme,
+                    opensSystemSettings = true
                 ) { StorageBreakdownManager.requestUsageAccess(context) }
             }
             if (!bd.hasMediaAccess) {
@@ -323,7 +328,8 @@ fun StorageTab(theme: ThemeSpec) {
             PermissionNote(
                 stringResource(R.string.storage_top_apps_needs_usage),
                 stringResource(R.string.storage_grant_usage_btn),
-                theme
+                theme,
+                opensSystemSettings = true
             ) { StorageBreakdownManager.requestUsageAccess(context) }
         } else if (appSizes.isEmpty()) {
             Text(
@@ -392,11 +398,6 @@ fun StorageTab(theme: ThemeSpec) {
         Spacer(Modifier.height(8.dp))
 
         ActionRow(
-            stringResource(R.string.storage_clear_all_cache),
-            theme,
-            opensSystemSettings = true
-        ) { CleanupManager.openSystemStorageSettings(context) }
-        ActionRow(
             stringResource(R.string.storage_manage_apps),
             theme,
             opensSystemSettings = true
@@ -435,7 +436,13 @@ fun StorageTab(theme: ThemeSpec) {
 }
 
 @Composable
-private fun PermissionNote(text: String, actionLabel: String, theme: ThemeSpec, onClick: () -> Unit) {
+private fun PermissionNote(
+    text: String,
+    actionLabel: String,
+    theme: ThemeSpec,
+    opensSystemSettings: Boolean = false,
+    onClick: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -445,6 +452,14 @@ private fun PermissionNote(text: String, actionLabel: String, theme: ThemeSpec, 
     ) {
         Text(text, color = theme.fontsSecondary, fontSize = 12.sp)
         TextButton(onClick = onClick) {
+            if (opensSystemSettings) {
+                Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = null,
+                    tint = theme.fontsLinks,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
             Text(actionLabel, color = theme.fontsLinks, fontSize = 12.sp)
         }
     }
