@@ -121,7 +121,7 @@ fun StatCard(
                 Text(
                     title.uppercase(),
                     color = theme.fontsSecondary,
-                    fontSize = if (compactHeader) 10.sp else 11.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = if (compactHeader) 0.35.sp else 1.sp,
                     modifier = Modifier.weight(if (compactHeader) 0.42f else 0.44f),
@@ -133,7 +133,7 @@ fun StatCard(
                 Text(
                     valueText,
                     color = theme.fontsHeadings,
-                    fontSize = if (compactHeader) 13.sp else 15.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(if (compactHeader) 0.58f else 0.56f),
                     maxLines = 2,
