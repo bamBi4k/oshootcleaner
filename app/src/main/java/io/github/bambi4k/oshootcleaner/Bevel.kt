@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -32,62 +30,19 @@ fun Modifier.borderOnly(theme: ThemeSpec, shape: RoundedCornerShape): Modifier =
     this.border(1.dp, theme.bevelBorder, shape)
 
 /**
- * VGUI OUTSET border — the classic 3D "raised" look.
- *
- * Matches this CSS from guh.txt:
- *   border-color: var(--border-light) var(--border-dark)
- *                 var(--border-dark)  var(--border-light);
- *
- * Order: top, right, bottom, left.
- * So: top & left = #8C9284, right & bottom = #292C21.
+ * Diagnostic A/B variant: replace the four-edge custom draw pass with a
+ * single native Compose border. This preserves a clear card boundary while
+ * removing the per-surface drawWithContent callback.
  */
-fun Modifier.vguiOutset(theme: ThemeSpec): Modifier = this
-    .drawWithContent {
-        drawContent()
-
-        val w = size.width
-        val h = size.height
-        val light = theme.bevelHighlight  // #8C9284
-        val dark = theme.bevelShadow      // #292C21
-
-        // Top — LIGHT
-        drawLine(light, Offset(0f, 0f), Offset(w, 0f), 1f)
-        // Left — LIGHT
-        drawLine(light, Offset(0f, 0f), Offset(0f, h), 1f)
-        // Right — DARK
-        drawLine(dark, Offset(w - 1f, 0f), Offset(w - 1f, h), 1f)
-        // Bottom — DARK
-        drawLine(dark, Offset(0f, h - 1f), Offset(w, h - 1f), 1f)
-    }
+fun Modifier.vguiOutset(theme: ThemeSpec): Modifier =
+    this.border(1.dp, theme.bevelBorder)
 
 /**
- * VGUI INSET border — the "pressed" or "content well" look.
- *
- * Matches this CSS from guh.txt:
- *   border-color: var(--border-dark) var(--border-light)
- *                 var(--border-light) var(--border-dark);
- *
- * Order: top, right, bottom, left.
- * So: top & left = #292C21, right & bottom = #8C9284.
+ * Diagnostic A/B variant for inset surfaces. A uniform native border keeps
+ * the surface boundary visible without the custom four-edge draw pass.
  */
-fun Modifier.vguiInset(theme: ThemeSpec): Modifier = this
-    .drawWithContent {
-        drawContent()
-
-        val w = size.width
-        val h = size.height
-        val light = theme.bevelHighlight  // #8C9284
-        val dark = theme.bevelShadow      // #292C21
-
-        // Top — DARK
-        drawLine(dark, Offset(0f, 0f), Offset(w, 0f), 1f)
-        // Left — DARK
-        drawLine(dark, Offset(0f, 0f), Offset(0f, h), 1f)
-        // Right — LIGHT
-        drawLine(light, Offset(w - 1f, 0f), Offset(w - 1f, h), 1f)
-        // Bottom — LIGHT
-        drawLine(light, Offset(0f, h - 1f), Offset(w, h - 1f), 1f)
-    }
+fun Modifier.vguiInset(theme: ThemeSpec): Modifier =
+    this.border(1.dp, theme.bevelBorder)
 
 /**
  * Theme-aware bevel dispatcher — always uses OUTSET for cards/buttons.
