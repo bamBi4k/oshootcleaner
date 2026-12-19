@@ -1,6 +1,6 @@
 # Android integration architecture
 
-Status: Stages 1-3 validated; Stage 4 deterministic content, provider-failure, and cancellation fixtures implemented; physical-device validation in progress
+Status: Stages 1-3 validated; deterministic Stage 4 large/small content verification passed on-device; provider-failure and cancellation fixtures added and awaiting device validation
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
@@ -261,9 +261,9 @@ diagnostic and compares the completed native groups against Kotlin's groups.
 Kotlin remains authoritative regardless of parity. This intentionally performs
 additional reads during parity testing and is not a production-path switch.
 
-Not yet validated: desktop Cargo checks after this integration, Android Kotlin/
-JNI compilation, provider behavior on a physical device, large-file second-open
-hashing, cancellation during a live provider read, and final content parity.
+Remaining validation: provider-failure and cancellation fixtures are now implemented
+but have not yet been run on-device. Cancellation during a blocking provider read
+also remains unverified. Kotlin remains the authoritative production path.
 
 
 ### Stage 4 initial real-device content parity
@@ -287,11 +287,11 @@ from the MediaStore-backed URI provider, execute the Rust verification
 pipeline, and match Kotlin's verified result for the observed candidate group.
 A repeated scan produced the same parity result.
 
-This is an initial real-device validation, not full Stage 4 acceptance. The
-current fixture does not establish that a candidate exceeded the 128 KiB
-fingerprint threshold, so the second-open full SHA-256 path still needs an
-explicit device fixture. Provider failure, short-read, cancellation during
-active hashing, and multi-group mixed-content parity also remain to be tested.
+This validates the real MediaStore descriptor path for the observed candidate
+set. The deterministic JNI fixture below separately covers the large-file
+second-open full SHA-256 path and multi-group mixed-content parity. Provider
+failure and cancellation fixtures are described below and still require a fresh
+on-device run. Cancellation during a blocking provider read remains unverified.
 Kotlin continues to own the published scan result.
 
 ### Deterministic Android JNI content-verification fixtures
@@ -316,8 +316,14 @@ block.
 
 The fixture runs only when the APK is built with
 `-PbuildRustAndroid=true`. It does not modify production scan results or
-MediaStore content. On-device validation is pending; a successful Gradle build
-alone does not count as fixture validation.
+MediaStore content. On 2026-12-19, the physical-device startup log confirmed:
+
+```text
+JNI deterministic content verification fixtures PASSED: largeFullHash=true, falseMatchesRejected=true, groups=2, operations=11
+```
+
+This confirms the large-file full-hash path, rejection of sampled-fingerprint
+false matches, two-group result assembly, and the expected operation count.
 
 
 ### Stage 4 provider-failure and cancellation fixtures
