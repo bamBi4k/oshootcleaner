@@ -352,10 +352,172 @@ object ThemeCatalog {
         accentLavender = Color(0xFFC4B5FF)
     )
 
+
+    private fun paletteTheme(
+        base: ThemeSpec,
+        id: String,
+        name: String,
+        bg: Color,
+        mantle: Color,
+        crust: Color,
+        surface: Color,
+        overlay: Color,
+        text: Color,
+        secondary: Color,
+        heading: Color,
+        accent: Color,
+        accentSoft: Color,
+        code: Color,
+        success: Color,
+        warning: Color,
+        danger: Color,
+        info: Color,
+        borderLight: Color,
+        borderDark: Color
+    ) = base.copy(
+        id = id,
+        displayName = name,
+        fontsPrimary = text,
+        fontsSecondary = secondary,
+        fontsHeadings = heading,
+        fontsLinks = accent,
+        fontsCode = code,
+        bgBase = bg,
+        bgMantle = mantle,
+        bgCrust = crust,
+        bgSurface = surface,
+        bgOverlay = overlay,
+        buttonBg = overlay,
+        buttonText = text,
+        buttonPrimaryBg = accent,
+        buttonPrimaryText = if (base.mode == ThemeMode.DAY) Color(0xFFFFFFFF) else crust,
+        buttonHover = accentSoft,
+        buttonActive = accentSoft,
+        buttonDisabledBg = surface,
+        buttonDisabledText = secondary.copy(alpha = 0.55f),
+        bevelHighlight = borderLight,
+        bevelShadow = borderDark,
+        bevelBorder = borderLight.copy(alpha = 0.55f),
+        consoleBg = mantle,
+        consoleText = text,
+        consolePrompt = accent,
+        consoleError = danger,
+        consoleWarning = warning,
+        consoleSuccess = success,
+        consoleInfo = info,
+        accentMauve = accentSoft,
+        accentPink = code,
+        accentPeach = warning,
+        accentYellow = warning,
+        accentGreen = success,
+        accentTeal = info,
+        accentSky = info,
+        accentLavender = accentSoft
+    )
+
+    // Dark palettes
+    val indigoHour = paletteTheme(
+        monoDark, "indigo_hour", "Indigo Hour",
+        Color(0xFF17172F), Color(0xFF111326), Color(0xFF090B19), Color(0xFF222347), Color(0xFF343866),
+        Color(0xFFE3E5FF), Color(0xFFA9AED8), Color(0xFFF7F5FF), Color(0xFFA9A7FF), Color(0xFF7777D8),
+        Color(0xFFFF9BCB), Color(0xFF73D6B2), Color(0xFFF2C879), Color(0xFFF27C91), Color(0xFF8ED4F0),
+        Color(0xFF555887), Color(0xFF080A17)
+    )
+    val harborDawn = paletteTheme(
+        monoDark, "harbor_dawn", "Harbor Dawn",
+        Color(0xFF142B3A), Color(0xFF102331), Color(0xFF091720), Color(0xFF1D3C4D), Color(0xFF31596A),
+        Color(0xFFDCEEF4), Color(0xFFA2C1CC), Color(0xFFF1FAFC), Color(0xFF76C8D6), Color(0xFF4A9EAE),
+        Color(0xFFFFB58E), Color(0xFF79D4B0), Color(0xFFEBC77E), Color(0xFFE77E83), Color(0xFF9ADCEB),
+        Color(0xFF547C89), Color(0xFF07151D)
+    )
+    val lowTide = paletteTheme(
+        monoDark, "low_tide", "Low Tide",
+        Color(0xFF102B35), Color(0xFF0B222B), Color(0xFF06161D), Color(0xFF183D49), Color(0xFF285A65),
+        Color(0xFFD9F0EF), Color(0xFF9CBFBE), Color(0xFFF2FFFC), Color(0xFF69C7C0), Color(0xFF3C9998),
+        Color(0xFFFFC08F), Color(0xFF7BD6AD), Color(0xFFE7C77D), Color(0xFFE87979), Color(0xFF8DD9E3),
+        Color(0xFF4B7880), Color(0xFF06171D)
+    )
+    val kyotoDusk = paletteTheme(
+        monoDark, "kyoto_dusk", "Kyoto Dusk",
+        Color(0xFF20283D), Color(0xFF192033), Color(0xFF101522), Color(0xFF2C3852), Color(0xFF45536F),
+        Color(0xFFE8E6F2), Color(0xFFB8B8CC), Color(0xFFFFF8F0), Color(0xFFE5AD78), Color(0xFFB97D69),
+        Color(0xFFD9A6B2), Color(0xFF91C6A7), Color(0xFFE8C77F), Color(0xFFE78383), Color(0xFF91C9D8),
+        Color(0xFF65728B), Color(0xFF0D1320)
+    )
+    val cedarSmoke = paletteTheme(
+        monoDark, "cedar_smoke", "Cedar Smoke",
+        Color(0xFF292522), Color(0xFF211D1A), Color(0xFF151210), Color(0xFF38312B), Color(0xFF51473D),
+        Color(0xFFECE4D9), Color(0xFFC0B2A2), Color(0xFFFFF8EE), Color(0xFFD5A77A), Color(0xFFAA7955),
+        Color(0xFFE6B7A1), Color(0xFF9CC69A), Color(0xFFE6C47E), Color(0xFFE17D70), Color(0xFF9FC6C2),
+        Color(0xFF75685B), Color(0xFF100D0B)
+    )
+    val kelpForest = paletteTheme(
+        monoDark, "kelp_forest", "Kelp Forest",
+        Color(0xFF102B25), Color(0xFF0B211C), Color(0xFF061611), Color(0xFF1A3B31), Color(0xFF2E5847),
+        Color(0xFFDCEDE2), Color(0xFFA1C1AC), Color(0xFFF4FFF6), Color(0xFF8CCB91), Color(0xFF579C72),
+        Color(0xFFE1B78E), Color(0xFF8CCB91), Color(0xFFE7C77D), Color(0xFFE47D79), Color(0xFF79C8B5),
+        Color(0xFF547A65), Color(0xFF06140F)
+    )
+    val redHorizon = paletteTheme(
+        monoDark, "red_horizon", "Red Horizon",
+        Color(0xFF301B29), Color(0xFF261521), Color(0xFF160C14), Color(0xFF472433), Color(0xFF663748),
+        Color(0xFFF3E0E6), Color(0xFFC9A7B2), Color(0xFFFFF4F4), Color(0xFFFF7185), Color(0xFFC94D65),
+        Color(0xFFFFB18D), Color(0xFF91C99B), Color(0xFFEBC47B), Color(0xFFFF7185), Color(0xFF9CCBDD),
+        Color(0xFF875466), Color(0xFF130810)
+    )
+    val shrineGate = paletteTheme(
+        monoDark, "shrine_gate", "Shrine Gate",
+        Color(0xFF2C1720), Color(0xFF23121A), Color(0xFF140A10), Color(0xFF40212B), Color(0xFF5C303A),
+        Color(0xFFF3E7DC), Color(0xFFC9B2A5), Color(0xFFFFF8E9), Color(0xFFE6B85C), Color(0xFFB9873D),
+        Color(0xFFD99A9A), Color(0xFF9BC69A), Color(0xFFE6B85C), Color(0xFFE47B79), Color(0xFF8EC7C6),
+        Color(0xFF79515A), Color(0xFF12080D)
+    )
+    val moonHaze = paletteTheme(
+        monoDark, "moon_haze", "Moon Haze",
+        Color(0xFF252A39), Color(0xFF1C202D), Color(0xFF11151F), Color(0xFF343B4E), Color(0xFF4A5368),
+        Color(0xFFE6EAF2), Color(0xFFB4BECE), Color(0xFFF8FAFF), Color(0xFFB3C4E2), Color(0xFF8197BB),
+        Color(0xFFE0B5C4), Color(0xFF9DCBB9), Color(0xFFE8CC91), Color(0xFFE7828B), Color(0xFF9DCFE0),
+        Color(0xFF68758B), Color(0xFF0D111A)
+    )
+
+    // Day palettes
+    val fujiMorning = paletteTheme(
+        latte, "fuji_morning", "Fuji Morning",
+        Color(0xFFF4E8E2), Color(0xFFE9DAD7), Color(0xFFD8C5C6), Color(0xFFFFF7F1), Color(0xFFE4CFD0),
+        Color(0xFF51434A), Color(0xFF806D75), Color(0xFF342A31), Color(0xFFB76D85), Color(0xFF94516B),
+        Color(0xFF9C617A), Color(0xFF548B6A), Color(0xFFB47A40), Color(0xFFB85A65), Color(0xFF668DA8),
+        Color(0xFFC9AEB1), Color(0xFFB7A0A5)
+    )
+    val persimmonHaze = paletteTheme(
+        latte, "persimmon_haze", "Persimmon Haze",
+        Color(0xFFF5E5DC), Color(0xFFEAD5C8), Color(0xFFD9BDAE), Color(0xFFFFF7F0), Color(0xFFE9C7B5),
+        Color(0xFF573F37), Color(0xFF84675C), Color(0xFF382720), Color(0xFFC75F3D), Color(0xFF9E492F),
+        Color(0xFF9B5E4D), Color(0xFF58865C), Color(0xFFB37A36), Color(0xFFB94C45), Color(0xFF668DA8),
+        Color(0xFFCBAA98), Color(0xFFB79A8A)
+    )
+    val snowCountry = paletteTheme(
+        latte, "snow_country", "Snow Country",
+        Color(0xFFE9EEF2), Color(0xFFDDE5EB), Color(0xFFC9D4DE), Color(0xFFF8FBFD), Color(0xFFD8E1E9),
+        Color(0xFF3C4B59), Color(0xFF667988), Color(0xFF263744), Color(0xFF4F86B5), Color(0xFF38658F),
+        Color(0xFF8A6D83), Color(0xFF4D8A70), Color(0xFFB08342), Color(0xFFB85B62), Color(0xFF4F86B5),
+        Color(0xFFB6C5D0), Color(0xFFA0B1BE)
+    )
+    val tottoriDunes = paletteTheme(
+        latte, "tottori_dunes", "Tottori Dunes",
+        Color(0xFFF1E9D7), Color(0xFFE7DCC5), Color(0xFFD6C7A8), Color(0xFFFFF9EA), Color(0xFFE6D6B8),
+        Color(0xFF514637), Color(0xFF7B6D58), Color(0xFF342B20), Color(0xFFB78B42), Color(0xFF8E6A2F),
+        Color(0xFF9C7159), Color(0xFF66845A), Color(0xFFB78B42), Color(0xFFB85B52), Color(0xFF648A96),
+        Color(0xFFC8B99A), Color(0xFFB3A17D)
+    )
+
     // Order = display order in the picker.
-    val darkFlavors = listOf(frappe, macchiato, mocha, monoDark, vgui, auroraField, alphaFounder)
-    val lightFlavors = listOf(latte, monoLight)
-    val all = listOf(latte, monoLight, frappe, macchiato, mocha, monoDark, vgui, auroraField, alphaFounder)
+    val darkFlavors = listOf(
+        frappe, macchiato, mocha, monoDark, vgui, auroraField, alphaFounder,
+        indigoHour, harborDawn, lowTide, kyotoDusk, cedarSmoke, kelpForest,
+        redHorizon, shrineGate, moonHaze
+    )
+    val lightFlavors = listOf(latte, monoLight, fujiMorning, persimmonHaze, snowCountry, tottoriDunes)
+    val all = lightFlavors + darkFlavors
     val default = monoDark
 
     fun byId(id: String): ThemeSpec = all.find { it.id == id } ?: default
