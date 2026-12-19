@@ -357,8 +357,12 @@ object ShizukuManager {
         val targets = installedApps.asSequence()
             .filter { app ->
                 val packageName = app.packageName
+                val appLabel = runCatching {
+                    pm.getApplicationLabel(app).toString()
+                }.getOrDefault(packageName)
                 packageName != self &&
                     !SensitivePackages.isSensitive(packageName) &&
+                    !SensitivePackages.isSensitive(appLabel) &&
                     (app.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 &&
                     (app.flags and android.content.pm.ApplicationInfo.FLAG_STOPPED) == 0 &&
                     app.enabled &&
