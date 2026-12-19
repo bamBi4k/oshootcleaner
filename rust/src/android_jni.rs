@@ -329,9 +329,10 @@ fn decode_candidate_groups(values: &[jlong], file_count: usize) -> Result<Vec<Ca
         }
 
         let mut file_indices = Vec::with_capacity(index_count);
+        let mut seen_indices = std::collections::HashSet::with_capacity(index_count);
         for &raw_index in &values[cursor..cursor + index_count] {
             let index = usize::try_from(raw_index).map_err(|_| ())?;
-            if index >= file_count || file_indices.contains(&index) {
+            if index >= file_count || !seen_indices.insert(index) {
                 return Err(());
             }
             file_indices.push(index);

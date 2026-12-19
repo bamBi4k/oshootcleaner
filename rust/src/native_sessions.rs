@@ -161,6 +161,26 @@ mod tests {
     }
 
     #[test]
+    fn verification_session_starts_at_the_duplicate_verification_stage() {
+        let registry = NativeSessionRegistry::default();
+        let handle = registry.create_verification_session();
+        let session = registry.session(handle).unwrap();
+
+        let progress = session.progress();
+        assert_eq!(progress.completed_stages, 3);
+        assert_eq!(progress.total_stages, 4);
+
+        session
+            .run_stage(ScanStage::DuplicateVerification, || ())
+            .unwrap();
+        session.finish().unwrap();
+        assert_eq!(
+            registry.progress(handle).unwrap().status,
+            NativeScanStatus::Completed
+        );
+    }
+
+    #[test]
     fn cancellation_is_visible_and_handle_remains_valid_until_destroyed() {
         let registry = NativeSessionRegistry::default();
         let handle = registry.create_session();
