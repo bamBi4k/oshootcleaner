@@ -1,6 +1,6 @@
 # Android integration architecture
 
-Status: Stages 1-2 complete; Stage 3 non-empty candidate grouping parity validated on a physical Android device; Stage 4 descriptor fingerprint smoke test validated; verifier JNI integration is next
+Status: Stages 1-3 validated; Stage 4 JNI content-verification adapter implemented and awaiting desktop/Android build and device validation
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
@@ -8,7 +8,7 @@ Current core baseline: `0.1.0-alpha.25`
 
 Introduce the Rust core into the existing Android application incrementally, without replacing the Kotlin/Compose application or moving Android framework responsibilities into Rust. The first production vertical slice is duplicate scanning: Kotlin continues to query MediaStore and own permissions, while Rust performs candidate grouping, fingerprinting, full SHA-256 verification, and deterministic result assembly.
 
-This document is an implementation contract for the bridge work. It does not claim that the complete duplicate-scanning JNI path is available.
+This document is an implementation contract for the bridge work. The descriptor-backed verifier is implemented, but its build and real-device parity are not yet validated.
 
 ## Current repository state
 
@@ -17,7 +17,7 @@ This document is an implementation contract for the bridge work. It does not cla
 - `rust/` contains a platform-independent processing core and a narrowly isolated Android JNI adapter.
 - The Rust duplicate verifier accepts a host-provided reader factory (`Read + Seek`), so Android I/O can remain outside the core.
 - The opt-in JNI bridge now exposes metadata-only candidate grouping and runs a synthetic candidate smoke test at app startup.
-- The Kotlin `DuplicateFinder` remains the production implementation and parity reference. The first synchronous JNI metadata-candidate method is now available for opt-in parity testing; it does not open files or replace the production path.
+- The Kotlin `DuplicateFinder` remains the production implementation and parity reference. Opt-in JNI metadata grouping and descriptor-backed content verification are now wired as diagnostics; Kotlin results remain authoritative and are always retained.
 - The Rust scan lifecycle supports run identity, ordered stages, progress, and thread-safe cancellation.
 
 ## Boundary and ownership rules
@@ -234,3 +234,33 @@ passed in the same launch. The detached descriptor test proves the narrow
 ownership and fingerprint path for a seekable local file. It does not yet
 exercise provider non-seekability, cancellation during hashing, or the
 `verify_candidate_files` pipeline.
+
+
+## Stage 4: JNI content verification implementation
+
+The Rust JNI adapter now exposes a dedicated verification-session constructor
+and `nativeVerifyDuplicateCandidates`. Kotlin submits the original file-size
+array, candidate groups encoded as primitive `LongArray` values, and a narrow
+`RustNativeDescriptorProvider` callback. The native verifier invokes
+`openDetachedDescriptor(index)` for every fingerprint operation and again for
+each large-file full-hash operation. Kotlin opens the URI through
+`ContentResolver`, detaches the descriptor, and transfers ownership; Rust
+adopts it into `File`, which closes it on every exit path.
+
+The verification session begins at the duplicate-verification stage because
+MediaStore enumeration, eligibility filtering, and candidate preparation have
+already completed in Kotlin. Rust owns the stage's progress and cancellation
+checkpoints. The encoded result carries verified groups, operation counts,
+and per-file failures. Any open, read, seek, or metadata failure marks the
+native result incomplete. The Kotlin adapter discards that entire native
+result and continues with its existing verifier; it never merges partial
+native groups with Kotlin output.
+
+In Rust-enabled builds, `DuplicateFinder` now runs this native path as a
+diagnostic and compares the completed native groups against Kotlin's groups.
+Kotlin remains authoritative regardless of parity. This intentionally performs
+additional reads during parity testing and is not a production-path switch.
+
+Not yet validated: desktop Cargo checks after this integration, Android Kotlin/
+JNI compilation, provider behavior on a physical device, large-file second-open
+hashing, cancellation during a live provider read, and final content parity.
