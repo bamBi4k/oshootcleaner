@@ -340,15 +340,11 @@ fun CleanerApp() {
 
                         val selectedTint = if (theme.id == "vgui") theme.fontsLinks else theme.buttonPrimaryBg
                         val idleTint = if (theme.id == "vgui") theme.accentMauve else theme.fontsSecondary
-                        val iconTint by animateColorAsState(
+                        // Icon and label share the same tint, so animate it once.
+                        val tabTint by animateColorAsState(
                             targetValue = if (selected) selectedTint else idleTint,
                             animationSpec = tween(durationMillis = 180),
-                            label = "tabIconTint"
-                        )
-                        val textColor by animateColorAsState(
-                            targetValue = if (selected) selectedTint else idleTint,
-                            animationSpec = tween(durationMillis = 180),
-                            label = "tabTextColor"
+                            label = "tabTint"
                         )
 
                         Column(
@@ -378,13 +374,13 @@ fun CleanerApp() {
                             Icon(
                                 tab.icon,
                                 contentDescription = label,
-                                tint = iconTint,
+                                tint = tabTint,
                                 modifier = Modifier.size(21.dp)
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = label,
-                                color = textColor,
+                                color = tabTint,
                                 fontSize = 9.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
