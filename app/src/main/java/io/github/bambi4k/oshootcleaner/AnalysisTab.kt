@@ -66,10 +66,16 @@ fun AnalysisTab(theme: ThemeSpec) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    var dupeScope by remember { mutableStateOf(DuplicateScope.load(context)) }
     var isScanning by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0f) }
     var progressLabel by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf<AnalysisResult?>(null) }
+    var result by remember {
+        mutableStateOf(
+            if (AnalysisPrefs.isStale(context)) null
+            else AnalysisResultCache.get(dupeScope)
+        )
+    }
     var pendingDelete by remember { mutableStateOf<PendingDeletion?>(null) }
     var previewFile by remember { mutableStateOf<BigFile?>(null) }
 
@@ -90,7 +96,6 @@ fun AnalysisTab(theme: ThemeSpec) {
         }
     }
 
-    var dupeScope by remember { mutableStateOf(DuplicateScope.load(context)) }
     var scopePickerOpen by remember { mutableStateOf(false) }
 
     var selectedUris by remember { mutableStateOf(setOf<Uri>()) }
@@ -128,6 +133,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                     }
                 }
                 result = newResult
+                AnalysisResultCache.put(scopeSnapshot, newResult)
                 AnalysisPrefs.setLastScanNow(context)
                 lastScanMs = System.currentTimeMillis()
                 isStale = false
