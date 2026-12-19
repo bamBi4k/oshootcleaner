@@ -80,3 +80,20 @@ The Rust normalizer was adjusted to match the Kotlin suffix rules found during
 source comparison. This is a staged parity suite, not a live Kotlin-vs-Rust
 execution harness; Android row eligibility and final result presentation still
 need their own fixtures and adapter contract checks.
+
+### Content-verification parity fixtures
+
+The shared hashing contract uses the Kotlin 128 KiB boundary exactly:
+files at or below 128 KiB use a full SHA-256 fingerprint; larger files use
+SHA-256(head 64 KiB + 0x01 + tail 64 KiB), then require a full SHA-256 match
+before reporting duplicates. Integration fixtures cover the exact boundary,
+the first byte above it, the head/separator/tail digest layout, and the
+important distinction that a matching large-file fingerprint does not waive
+the full-stream byte-count check.
+
+The Android reader adapter must preserve the Kotlin fallback behavior: try a
+readable filesystem path when available, but fall back to opening the MediaStore
+URI if the path is unavailable, unreadable, stale, or fails verification.
+Each open must provide a fresh reader. The Rust core reports open/read/length
+failures per file and continues other candidates; cancellation aborts the
+verification stage without publishing its in-flight result.
