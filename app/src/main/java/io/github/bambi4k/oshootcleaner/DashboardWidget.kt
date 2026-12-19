@@ -156,7 +156,7 @@ private fun WidgetRoot(context: Context, theme: ThemeSpec, stats: WidgetStats) {
                         formatBytesGb(stats.storageTotal)
                     ),
                     fraction = stats.storageFraction,
-                    barColor = ProgressPalette.storageCache,
+                    barColor = ProgressPalette.primary,
                     theme = theme,
                     tabHint = "STORAGE",
                     modifier = GlanceModifier.defaultWeight()
