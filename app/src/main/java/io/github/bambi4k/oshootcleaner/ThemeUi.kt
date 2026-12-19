@@ -105,7 +105,7 @@ fun StatCard(
             )
             .padding(if (theme.id == "vgui") 14.dp else 16.dp)
     ) {
-        // ---- Title row: title | info glyph | value | chevron ----
+        // ---- Title row: title | value | navigation | info ----
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
