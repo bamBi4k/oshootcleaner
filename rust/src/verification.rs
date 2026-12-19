@@ -33,10 +33,11 @@ pub fn verify_candidate_groups(
     fingerprints: &[Option<String>],
     full_hashes: &[Option<String>],
 ) -> Vec<VerifiedDuplicateGroup> {
-    // The digest is either the exact small-file SHA-256 fingerprint or the
-    // full SHA-256 value for a large file. Size is part of the identity.
-    let mut verified_buckets = HashMap::<(u64, &str), Vec<usize>>::new();
+    let mut verified = Vec::new();
 
+    // Kotlin verifies each filename candidate independently. Preserve that
+    // boundary even when two different candidate groups happen to contain
+    // identical bytes.
     for candidate in candidates {
         let mut candidate_seen = HashSet::with_capacity(candidate.file_indices.len());
         let mut fingerprint_buckets: Vec<(&str, Vec<usize>)> = Vec::new();
@@ -57,7 +58,6 @@ pub fn verify_candidate_groups(
                     fingerprint_buckets.push((fingerprint.as_str(), Vec::new()));
                     fingerprint_buckets.len() - 1
                 });
-
             fingerprint_buckets[position].1.push(file_index);
         }
 
@@ -67,10 +67,7 @@ pub fn verify_candidate_groups(
             }
 
             if candidate.size_bytes <= FINGERPRINT_FULL_THRESHOLD {
-                verified_buckets
-                    .entry((candidate.size_bytes, fingerprint))
-                    .or_default()
-                    .extend(fingerprint_matches);
+                push_group(&mut verified, fingerprint_matches, candidate.size_bytes);
                 continue;
             }
 
@@ -88,39 +85,23 @@ pub fn verify_candidate_groups(
                         full_hash_buckets.push((full_hash.as_str(), Vec::new()));
                         full_hash_buckets.len() - 1
                     });
-
                 full_hash_buckets[position].1.push(file_index);
             }
 
-            for (full_hash, full_matches) in full_hash_buckets {
+            for (_, full_matches) in full_hash_buckets {
                 if full_matches.len() >= 2 {
-                    verified_buckets
-                        .entry((candidate.size_bytes, full_hash))
-                        .or_default()
-                        .extend(full_matches);
+                    push_group(&mut verified, full_matches, candidate.size_bytes);
                 }
             }
         }
     }
 
-    let mut verified = Vec::with_capacity(verified_buckets.len());
-
-    for ((size_bytes, _), mut file_indices) in verified_buckets {
-        file_indices.sort_unstable();
-        file_indices.dedup();
-
-        if file_indices.len() >= 2 {
-            push_group(&mut verified, file_indices, size_bytes);
-        }
-    }
-
-    // Include indices as the final tie-breaker so output ordering does not
-    // depend on randomized HashMap iteration order.
+    // Stable sorting mirrors Kotlin's sortedWith: equal wasted-byte and size
+    // ranks retain the candidate/fingerprint encounter order above.
     verified.sort_by(|a, b| {
         b.wasted_bytes
             .cmp(&a.wasted_bytes)
             .then_with(|| b.size_bytes.cmp(&a.size_bytes))
-            .then_with(|| a.file_indices.cmp(&b.file_indices))
     });
 
     verified
@@ -212,16 +193,46 @@ mod tests {
     }
 
     #[test]
-    fn overlapping_candidates_merge_into_one_verified_group() {
+    fn overlapping_candidates_preserve_kotlin_candidate_boundaries() {
         let candidates = [candidate(vec![0, 1], 4096), candidate(vec![1, 2], 4096)];
         let fingerprints = hashes(&["same", "same", "same"]);
         let full_hashes = vec![None; 3];
 
         let groups = verify_candidate_groups(&candidates, &fingerprints, &full_hashes);
 
-        assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0].file_indices, vec![0, 1, 2]);
-        assert_eq!(groups[0].wasted_bytes, 8192);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].file_indices, vec![0, 1]);
+        assert_eq!(groups[1].file_indices, vec![1, 2]);
+        assert_eq!(groups[0].wasted_bytes, 4096);
+        assert_eq!(groups[1].wasted_bytes, 4096);
+    }
+
+    #[test]
+    fn identical_content_from_separate_candidates_remains_separate() {
+        let candidates = [candidate(vec![0, 1], 4096), candidate(vec![2, 3], 4096)];
+        let fingerprints = hashes(&["same", "same", "same", "same"]);
+        let full_hashes = vec![None; 4];
+
+        let groups = verify_candidate_groups(&candidates, &fingerprints, &full_hashes);
+
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].file_indices, vec![0, 1]);
+        assert_eq!(groups[1].file_indices, vec![2, 3]);
+        assert_eq!(groups[0].wasted_bytes, 4096);
+        assert_eq!(groups[1].wasted_bytes, 4096);
+    }
+
+    #[test]
+    fn equal_rank_groups_preserve_candidate_encounter_order() {
+        let candidates = [candidate(vec![4, 5], 4096), candidate(vec![0, 1], 4096)];
+        let fingerprints = hashes(&["a", "a", "unused", "unused", "b", "b"]);
+        let full_hashes = vec![None; 6];
+
+        let groups = verify_candidate_groups(&candidates, &fingerprints, &full_hashes);
+
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].file_indices, vec![4, 5]);
+        assert_eq!(groups[1].file_indices, vec![0, 1]);
     }
 
     #[test]

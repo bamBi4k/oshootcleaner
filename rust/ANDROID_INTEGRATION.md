@@ -34,7 +34,7 @@ Kotlin owns:
 Rust owns:
 - Pure metadata candidate grouping.
 - Fingerprinting and full SHA-256 verification.
-- Duplicate consolidation and deterministic ordering.
+- Candidate-scoped duplicate result assembly and deterministic ordering.
 - Per-file verification failure accounting.
 - Scan-stage progress and cooperative cancellation within Rust work.
 
