@@ -165,7 +165,7 @@ private fun CurrentTargetView(
                     .fillMaxHeight()
                     .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
                     .clip(theme.cornerShape(3))
-                    .background(theme.buttonPrimaryBg)
+                    .background(ProgressPalette.primary)
             )
         }
 
