@@ -16,7 +16,10 @@ The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP 
 - Background: WorkManager jobs, accessibility service, foreground scan service, Quick Settings tile and three widget families.
 - Safety: sensitive package exclusions, no false duplicate positives, permission-aware unavailable states, and no false claims about system cache deletion.
 
-## Rust ownership in alpha.6
+## Rust ownership in alpha.7
+
+- Battery fuel-gauge calculations, data-plan math, storage breakdown arithmetic, and analysis sorting/search are implemented as pure Rust helpers.
+- Rust remains a library core only. The Android app still uses Kotlin and has not yet been connected through JNI.
 
 The duplicate candidate normalizer is tested against marker boundaries to avoid stripping ordinary words such as `copycat`. Candidate buckets remain pre-verification only.
 

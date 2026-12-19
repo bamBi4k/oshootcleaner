@@ -14,7 +14,7 @@ cargo bench
 cargo build --release
 ```
 
-## Current alpha.6 scope
+## Current alpha.7 scope
 
 - Streaming SHA-256 with exact reported-length validation.
 - Head/tail candidate fingerprints. These are prefilters only; large-file matches require full SHA-256.
@@ -27,10 +27,12 @@ cargo build --release
 
 The pipeline benchmark exercises candidate grouping with 1k, 10k and 50k synthetic MediaStore-like rows.
 
+This is not yet a full Rust rewrite or a JNI-integrated Android build. The current Android app remains Kotlin and must be kept intact until subsystem parity and integration are proven.
+
 The Android host must still acquire MediaStore rows, content descriptors, usage snapshots, package metadata and permissions. Do not treat an unavailable permission or failed query as an empty successful scan.
 
 ## Safety and parity
 
 No unsafe Rust is used. Do not report a duplicate until the complete content hash matches and the stream length is unchanged. Candidate grouping only narrows work; it does not prove file equality.
 
-Version: 0.1.0-alpha.6
+Version: 0.1.0-alpha.7
