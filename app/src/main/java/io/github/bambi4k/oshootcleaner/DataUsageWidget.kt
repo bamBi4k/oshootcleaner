@@ -115,7 +115,7 @@ private fun WidgetRoot(
                         )
                     else context.getString(R.string.data_widget_no_plan_short),
                     fraction = if (usage.hasCap) usage.fraction else 0f,
-                    barColor = barColorFor(theme, usage),
+                    barColor = barColorFor(usage),
                     theme = theme,
                     tabHint = "DASHBOARD",
                     modifier = GlanceModifier.defaultWeight()
@@ -295,7 +295,7 @@ private fun ProgressBar(
     }
 }
 
-private fun barColorFor(theme: ThemeSpec, usage: DataPlanUsage): Color = when {
+private fun barColorFor(usage: DataPlanUsage): Color = when {
     usage.overCap -> ProgressPalette.danger
     usage.fraction >= 0.8f -> ProgressPalette.warning
     else -> ProgressPalette.success
