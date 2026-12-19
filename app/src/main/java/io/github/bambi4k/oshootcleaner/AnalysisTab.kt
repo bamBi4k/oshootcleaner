@@ -411,7 +411,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                             .fillMaxHeight()
                             .fillMaxWidth(progress.coerceIn(0f, 1f))
                             .clip(RoundedCornerShape(3.dp))
-                            .background(theme.buttonPrimaryBg)
+                            .background(ProgressPalette.primary)
                     )
                 }
             }
