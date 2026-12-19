@@ -1,8 +1,8 @@
 //! Coordinated, platform-independent analysis processing.
 //!
-//! Android supplies MediaStore metadata and file hashes. This module
-//! orchestrates the existing pure-Rust processors without performing Android
-//! queries or file I/O.
+//! Android supplies MediaStore metadata and, for the reader-backed path, a
+//! fresh seekable reader for each file index. This module orchestrates pure-Rust
+//! processing without performing Android queries or acquiring descriptors.
 
 use crate::duplicates::{build_candidate_groups, DuplicateInput};
 use crate::scan_lifecycle::{ScanError, ScanSession, ScanStage};
@@ -14,9 +14,9 @@ use crate::verification::{verify_candidate_groups, VerifiedDuplicateGroup};
 
 /// Inputs collected by the Android host for one analysis run.
 ///
-/// Hash vectors are indexed by the same original index as `duplicate_files`.
-/// Fingerprints for small files must be complete SHA-256 hashes. Large files
-/// require a complete SHA-256 in `full_hashes` after fingerprint matching.
+/// The pre-hashed compatibility methods use hash vectors indexed by the same
+/// original index as `duplicate_files`. The reader-backed snapshot method
+/// ignores these vectors and obtains hashes directly from its reader factory.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AnalysisPipelineInput {
     pub media_records: Vec<MediaFileRecord>,
