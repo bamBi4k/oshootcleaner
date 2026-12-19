@@ -94,7 +94,7 @@ fun DataPlanPickerDialog(
                                 )
                                 .then(
                                     if (theme.id == "vgui") {
-                                        if (selected) theme.vguiInset() else theme.vguiOutset()
+                                        if (selected) Modifier.vguiInset(theme) else Modifier.vguiOutset(theme)
                                     } else Modifier.border(
                                         if (selected) 0.dp else 1.dp,
                                         theme.bevelBorder,
