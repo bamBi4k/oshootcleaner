@@ -1,11 +1,11 @@
 //! Exact duplicate verification after candidate fingerprinting.
 //!
-//! The Android adapter performs I/O and supplies hashes indexed by the
-//! original MediaStore snapshot. Small files are already fully hashed by the
-//! fingerprint stage. Large files are accepted only when their full SHA-256
-//! values match.
+//! Small files use their full-content fingerprint. Large files require a
+//! matching full SHA-256 hash. Verified identities are consolidated across
+//! overlapping candidate groups so a file cannot appear in multiple output
+//! groups for the same content.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::duplicates::CandidateGroup;
 use crate::FINGERPRINT_FULL_THRESHOLD;
@@ -21,8 +21,11 @@ pub struct VerifiedDuplicateGroup {
 
 /// Converts candidate groups into verified groups.
 ///
-/// fingerprints and full_hashes are indexed by the original file index.
-/// Missing hashes, such as unreadable or changed files, are safely ignored.
+/// Hash arrays are indexed by the original file index. Missing hashes are
+/// ignored. Duplicate indices within a candidate are ignored. Verified
+/// content identities are merged across candidates, including overlapping
+/// candidates.
+///
 /// For files larger than the fingerprint window, a matching fingerprint is
 /// never sufficient: a matching full hash is mandatory.
 pub fn verify_candidate_groups(
@@ -30,32 +33,44 @@ pub fn verify_candidate_groups(
     fingerprints: &[Option<String>],
     full_hashes: &[Option<String>],
 ) -> Vec<VerifiedDuplicateGroup> {
-    let mut verified = Vec::new();
+    // The digest is either the exact small-file SHA-256 fingerprint or the
+    // full SHA-256 value for a large file. Size is part of the identity.
+    let mut verified_buckets = HashMap::<(u64, &str), Vec<usize>>::new();
 
     for candidate in candidates {
+        let mut candidate_seen = HashSet::with_capacity(candidate.file_indices.len());
         let mut fingerprint_buckets: Vec<(&str, Vec<usize>)> = Vec::new();
         let mut fingerprint_positions = HashMap::<&str, usize>::new();
 
         for &file_index in &candidate.file_indices {
+            if !candidate_seen.insert(file_index) {
+                continue;
+            }
+
             let Some(Some(fingerprint)) = fingerprints.get(file_index) else {
                 continue;
             };
+
             let position = *fingerprint_positions
                 .entry(fingerprint.as_str())
                 .or_insert_with(|| {
                     fingerprint_buckets.push((fingerprint.as_str(), Vec::new()));
                     fingerprint_buckets.len() - 1
                 });
+
             fingerprint_buckets[position].1.push(file_index);
         }
 
-        for (_, fingerprint_matches) in fingerprint_buckets {
+        for (fingerprint, fingerprint_matches) in fingerprint_buckets {
             if fingerprint_matches.len() < 2 {
                 continue;
             }
 
             if candidate.size_bytes <= FINGERPRINT_FULL_THRESHOLD {
-                push_group(&mut verified, fingerprint_matches, candidate.size_bytes);
+                verified_buckets
+                    .entry((candidate.size_bytes, fingerprint))
+                    .or_default()
+                    .extend(fingerprint_matches);
                 continue;
             }
 
@@ -66,28 +81,48 @@ pub fn verify_candidate_groups(
                 let Some(Some(full_hash)) = full_hashes.get(file_index) else {
                     continue;
                 };
+
                 let position = *full_hash_positions
                     .entry(full_hash.as_str())
                     .or_insert_with(|| {
                         full_hash_buckets.push((full_hash.as_str(), Vec::new()));
                         full_hash_buckets.len() - 1
                     });
+
                 full_hash_buckets[position].1.push(file_index);
             }
 
-            for (_, full_matches) in full_hash_buckets {
+            for (full_hash, full_matches) in full_hash_buckets {
                 if full_matches.len() >= 2 {
-                    push_group(&mut verified, full_matches, candidate.size_bytes);
+                    verified_buckets
+                        .entry((candidate.size_bytes, full_hash))
+                        .or_default()
+                        .extend(full_matches);
                 }
             }
         }
     }
 
+    let mut verified = Vec::with_capacity(verified_buckets.len());
+
+    for ((size_bytes, _), mut file_indices) in verified_buckets {
+        file_indices.sort_unstable();
+        file_indices.dedup();
+
+        if file_indices.len() >= 2 {
+            push_group(&mut verified, file_indices, size_bytes);
+        }
+    }
+
+    // Include indices as the final tie-breaker so output ordering does not
+    // depend on randomized HashMap iteration order.
     verified.sort_by(|a, b| {
         b.wasted_bytes
             .cmp(&a.wasted_bytes)
             .then_with(|| b.size_bytes.cmp(&a.size_bytes))
+            .then_with(|| a.file_indices.cmp(&b.file_indices))
     });
+
     verified
 }
 
@@ -174,5 +209,57 @@ mod tests {
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].wasted_bytes, 160);
         assert_eq!(groups[1].wasted_bytes, 100);
+    }
+
+    #[test]
+    fn overlapping_candidates_merge_into_one_verified_group() {
+        let candidates = [candidate(vec![0, 1], 4096), candidate(vec![1, 2], 4096)];
+        let fingerprints = hashes(&["same", "same", "same"]);
+        let full_hashes = vec![None; 3];
+
+        let groups = verify_candidate_groups(&candidates, &fingerprints, &full_hashes);
+
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].file_indices, vec![0, 1, 2]);
+        assert_eq!(groups[0].wasted_bytes, 8192);
+    }
+
+    #[test]
+    fn repeated_indices_do_not_inflate_duplicate_counts() {
+        let candidates = [candidate(vec![0, 0, 1, 1, 0], 4096)];
+        let fingerprints = hashes(&["same", "same"]);
+        let full_hashes = vec![None; 2];
+
+        let groups = verify_candidate_groups(&candidates, &fingerprints, &full_hashes);
+
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].file_indices, vec![0, 1]);
+        assert_eq!(groups[0].wasted_bytes, 4096);
+    }
+
+    #[test]
+    fn identical_content_from_separate_candidates_is_consolidated() {
+        let candidates = [candidate(vec![0, 1], 4096), candidate(vec![2, 3], 4096)];
+        let fingerprints = hashes(&["same", "same", "same", "same"]);
+        let full_hashes = vec![None; 4];
+
+        let groups = verify_candidate_groups(&candidates, &fingerprints, &full_hashes);
+
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].file_indices, vec![0, 1, 2, 3]);
+        assert_eq!(groups[0].wasted_bytes, 12_288);
+    }
+
+    #[test]
+    fn equal_rank_groups_have_deterministic_index_order() {
+        let candidates = [candidate(vec![4, 5], 4096), candidate(vec![0, 1], 4096)];
+        let fingerprints = hashes(&["a", "a", "unused", "unused", "b", "b"]);
+        let full_hashes = vec![None; 6];
+
+        let groups = verify_candidate_groups(&candidates, &fingerprints, &full_hashes);
+
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].file_indices, vec![0, 1]);
+        assert_eq!(groups[1].file_indices, vec![4, 5]);
     }
 }
