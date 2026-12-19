@@ -16,16 +16,18 @@ The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP 
 - Background: WorkManager jobs, accessibility service, foreground scan service, Quick Settings tile and three widget families.
 - Safety: sensitive package exclusions, no false duplicate positives, permission-aware unavailable states, and no false claims about system cache deletion.
 
-## Rust ownership in alpha.14
+## Rust ownership in alpha.15
 
 - Battery fuel-gauge calculations, data-plan math, storage breakdown arithmetic, and analysis sorting/search are implemented as pure Rust helpers.
 - App inventory processing classifies launcher/system apps, combines supplied StorageStats snapshots, excludes self/missing/zero-stat entries, and deterministically ranks by footprint.
 - Storage scan processing filters large-file metadata by threshold, media category and explicit storage-volume identity; removes duplicate URIs; ranks by size; and summarizes download/cache totals.
 - Foreign-app cache analysis applies the Kotlin 50 MiB default threshold, excludes the current app, includes system and user apps, reports permission/API availability separately from empty results, counts unavailable per-package stats, and deterministically sorts results.
+- Analysis snapshot assembly now represents cache, large files, downloads, verified duplicates, unused apps and foreign caches as independent sections. Each section distinguishes not-run, complete, partial, permission-denied, unsupported and failed states; partial data can be retained after a failure.
+- A successful empty result is explicitly different from an unavailable result. The snapshot reports whether all sections completed and how many sections returned usable data.
 - Storage volume classification is explicit. Display paths are presentation data only; the Android adapter must map MediaStore volume identity to internal, removable, or unknown.
 - Rust remains a library core only. The Android app still uses Kotlin and has not yet been connected through JNI.
 
-The duplicate candidate normalizer is tested against marker boundaries to avoid stripping ordinary words such as `copycat`. Candidate buckets remain pre-verification only.
+The duplicate candidate normalizer is tested against marker boundaries to avoid stripping ordinary words such as copycat. Candidate buckets remain pre-verification only.
 
 - Duplicate candidate preparation: exact-size/name/extension buckets, localized copy-marker normalization, weak numeric suffix joining, deterministic ranking and result ordering.
 - Exact duplicate verification: small files use their complete fingerprint; large files require matching full SHA-256 after matching head/tail fingerprints.
