@@ -43,9 +43,10 @@ pub fn process_items<I, T, O, E, F>(
 ) -> Result<ItemBatchResult<O, E>, ScanError>
 where
     I: IntoIterator<Item = T>,
+    I::IntoIter: ExactSizeIterator,
     F: FnMut(T) -> Result<O, E>,
 {
-    let items: Vec<T> = items.into_iter().collect();
+    let items = items.into_iter();
     let total_items = items.len() as u64;
 
     let batch = session.run_stage(stage, || {
