@@ -147,6 +147,7 @@ fun SettingsTab(
                     .fillMaxWidth()
                     .clip(theme.cornerShape(12))
                     .background(theme.bgSurface)
+                    .then(theme.themedBevel(theme.cornerShape(12)))
                     .clickable { languageMenuOpen = true }
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
