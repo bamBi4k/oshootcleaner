@@ -632,7 +632,8 @@ fun PerformanceTab(theme: ThemeSpec) {
         Spacer(Modifier.height(10.dp))
         ActionRow(
             stringResource(R.string.perf_open_dev_options),
-            theme
+            theme,
+            opensSystemSettings = true
         ) { CleanupManager.openDeveloperOptions(context) }
 
         Spacer(Modifier.height(32.dp))
