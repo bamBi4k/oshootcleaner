@@ -205,7 +205,7 @@ fun SettingsTab(
         // =============================================================
         // Auto-clean section
         // =============================================================
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
         SectionLabel(stringResource(R.string.auto_clean_title), theme)
         Spacer(Modifier.height(4.dp))
         Text(
