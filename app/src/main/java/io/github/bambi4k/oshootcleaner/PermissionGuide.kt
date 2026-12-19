@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +48,7 @@ private data class GuideStep(
     val whyRes: Int,
     val isGranted: (Context) -> Boolean,
     val openScreen: (Context) -> Unit,
+    val opensSystemSettings: Boolean = true
 )
 
 private fun steps(): List<GuideStep> = listOf(
@@ -119,7 +124,8 @@ private fun steps(): List<GuideStep> = listOf(
         titleRes = R.string.perm_media_title,
         whyRes = R.string.perm_media_why,
         isGranted = { StorageBreakdownManager.hasMediaAccess(it) },
-        openScreen = { _ -> /* handled via runtime launcher in the caller */ }
+        openScreen = { _ -> /* handled via runtime launcher in the caller */ },
+        opensSystemSettings = false
     ),
 )
 
@@ -235,6 +241,14 @@ fun PermissionGuideDialog(
                             step.openScreen(context)
                         }
                     }) {
+                        if (step.opensSystemSettings) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = null,
+                                tint = theme.buttonPrimaryBg,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                         Text(
                             stringResource(R.string.perm_guide_open),
                             color = theme.buttonPrimaryBg,
