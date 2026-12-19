@@ -500,4 +500,108 @@ mod tests {
         );
         assert_eq!(session.progress().status, ScanStatus::Cancelled);
     }
+
+    #[test]
+    fn reader_backed_pipeline_verifies_files_and_commits_duplicate_section() {
+        use crate::analysis_snapshot::{AnalysisSnapshot, SectionStatus};
+        use std::io::Cursor;
+
+        let mut input = base_input();
+        input.duplicate_files = vec![
+            duplicate("a", "holiday.jpg", 4096),
+            duplicate("b", "holiday copy.jpg", 4096),
+        ];
+        let bytes = vec![0x42; 4096];
+        let mut snapshot = AnalysisSnapshot::empty(10);
+        let session = ScanCoordinator::default().start();
+
+        let result = AnalysisPipelineResult::run_into_snapshot_with_duplicate_reader(
+            input,
+            &session,
+            &mut snapshot,
+            99,
+            |_| Ok::<_, ()>(Cursor::new(bytes.clone())),
+        )
+        .unwrap();
+
+        assert_eq!(result.duplicate_candidate_group_count, 1);
+        assert_eq!(result.duplicate_candidate_file_count, 2);
+        assert_eq!(result.verification.groups.len(), 1);
+        assert_eq!(result.verification.groups[0].file_indices, vec![0, 1]);
+        assert_eq!(snapshot.duplicates.status, SectionStatus::Complete);
+        assert_eq!(snapshot.duplicates.data.as_ref().unwrap().len(), 1);
+        assert_eq!(snapshot.generated_at_ms, 99);
+        assert_eq!(session.progress().status, ScanStatus::Completed);
+    }
+
+    #[test]
+    fn reader_backed_pipeline_marks_recoverable_file_errors_as_partial() {
+        use crate::analysis_snapshot::{AnalysisSnapshot, SectionStatus};
+        use std::io::Cursor;
+
+        let mut input = base_input();
+        input.duplicate_files = vec![
+            duplicate("a", "holiday.jpg", 4096),
+            duplicate("b", "holiday copy.jpg", 4096),
+        ];
+        let bytes = vec![0x42; 4096];
+        let mut snapshot = AnalysisSnapshot::empty(10);
+        let session = ScanCoordinator::default().start();
+
+        let result = AnalysisPipelineResult::run_into_snapshot_with_duplicate_reader(
+            input,
+            &session,
+            &mut snapshot,
+            99,
+            |index| {
+                if index == 1 {
+                    Err("content descriptor unavailable")
+                } else {
+                    Ok(Cursor::new(bytes.clone()))
+                }
+            },
+        )
+        .unwrap();
+
+        assert_eq!(result.verification.failed_file_count(), 1);
+        assert_eq!(
+            snapshot.duplicates.status,
+            SectionStatus::Partial { failed_items: 1 }
+        );
+        assert_eq!(snapshot.duplicates.data, Some(Vec::new()));
+        assert_eq!(session.progress().status, ScanStatus::Completed);
+    }
+
+    #[test]
+    fn cancelled_reader_backed_pipeline_preserves_previous_duplicate_section() {
+        use crate::analysis_snapshot::{AnalysisSection, AnalysisSnapshot};
+        use std::io::Cursor;
+
+        let mut input = base_input();
+        input.duplicate_files = vec![
+            duplicate("a", "holiday.jpg", 4096),
+            duplicate("b", "holiday copy.jpg", 4096),
+        ];
+        let mut snapshot = AnalysisSnapshot::empty(10);
+        snapshot.duplicates = AnalysisSection::complete(Vec::new());
+        let session = ScanCoordinator::default().start();
+        let worker = session.clone();
+
+        let result = AnalysisPipelineResult::run_into_snapshot_with_duplicate_reader(
+            input,
+            &session,
+            &mut snapshot,
+            99,
+            move |_| {
+                worker.request_cancel();
+                Ok::<_, ()>(Cursor::new(vec![0x42; 4096]))
+            },
+        );
+
+        assert_eq!(result, Err(ScanError::Cancelled));
+        assert_eq!(snapshot.duplicates.status, AnalysisSection::complete(Vec::new()).status);
+        assert_eq!(snapshot.generated_at_ms, 99);
+        assert_eq!(session.progress().status, ScanStatus::Cancelled);
+    }
+
 }
