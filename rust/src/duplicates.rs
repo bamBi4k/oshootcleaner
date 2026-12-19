@@ -277,7 +277,7 @@ pub fn build_candidate_groups(
     let mut entries = Vec::with_capacity(files.len());
 
     for (index, file) in files.iter().enumerate() {
-        if file.size_bytes < min_size || file.name.is_empty() || file.name.starts_with('.') {
+        if file.size_bytes < min_size || file.name.trim().is_empty() || file.name.starts_with('.') {
             continue;
         }
         if seen.contains_key(&file.canonical_key) {

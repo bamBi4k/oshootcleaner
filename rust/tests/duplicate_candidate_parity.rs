@@ -180,3 +180,19 @@ fn candidate_file_order_uses_kotlin_utf16_location_comparison() {
     // Kotlin String.compareTo compares UTF-16 code units: D800 sorts before E000.
     assert_eq!(groups[0].file_indices, vec![0, 1]);
 }
+
+#[test]
+fn candidate_grouping_rejects_blank_and_hidden_names() {
+    let files = vec![
+        file("blank-a", "   ", 4096),
+        file("blank-b", "\t\n", 4096),
+        file("hidden", ".photo.jpg", 4096),
+        file("valid-a", "photo.jpg", 4096),
+        file("valid-b", "photo copy.jpg", 4096),
+    ];
+
+    let groups = build_candidate_groups(&files, 64);
+
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].file_indices, vec![3, 4]);
+}
