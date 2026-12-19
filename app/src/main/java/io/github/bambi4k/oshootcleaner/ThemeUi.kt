@@ -330,6 +330,55 @@ fun ActionRow(
 }
 
 @Composable
+fun ThemeSwitch(
+    checked: Boolean,
+    enabled: Boolean = true,
+    theme: ThemeSpec,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    if (theme.id == "vgui") {
+        Box(
+            modifier = Modifier
+                .size(width = 36.dp, height = 20.dp)
+                .clip(RoundedCornerShape(0.dp))
+                .background(theme.bgCrust)
+                .then(theme.insetBevel())
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = androidx.compose.ui.semantics.Role.Switch,
+                    onValueChange = onCheckedChange
+                )
+                .padding(2.dp),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 12.dp, height = 14.dp)
+                    .background(theme.bgBase)
+                    .vguiOutset(theme)
+            )
+        }
+    } else {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = theme.buttonPrimaryText,
+                checkedTrackColor = theme.buttonPrimaryBg,
+                uncheckedThumbColor = theme.fontsSecondary,
+                uncheckedTrackColor = theme.bgCrust,
+                disabledCheckedThumbColor = theme.fontsSecondary,
+                disabledCheckedTrackColor = theme.bgCrust,
+                disabledUncheckedThumbColor = theme.fontsSecondary.copy(alpha = 0.5f),
+                disabledUncheckedTrackColor = theme.bgCrust
+            )
+        )
+    }
+}
+
+@Composable
 fun ToggleRow(
     label: String,
     description: String,
@@ -365,46 +414,12 @@ fun ToggleRow(
             )
         }
         Spacer(Modifier.width(12.dp))
-        if (theme.id == "vgui") {
-            Box(
-                modifier = Modifier
-                    .size(width = 36.dp, height = 20.dp)
-                    .clip(RoundedCornerShape(0.dp))
-                    .background(theme.bgCrust)
-                    .then(theme.insetBevel())
-                    .toggleable(
-                        value = checked,
-                        enabled = enabled,
-                        role = androidx.compose.ui.semantics.Role.Switch,
-                        onValueChange = onToggle
-                    )
-                    .padding(2.dp),
-                contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 12.dp, height = 14.dp)
-                        .background(theme.bgBase)
-                        .vguiOutset(theme)
-                )
-            }
-        } else {
-            Switch(
-                checked = checked,
-                onCheckedChange = onToggle,
-                enabled = enabled,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = theme.buttonPrimaryText,
-                    checkedTrackColor = theme.buttonPrimaryBg,
-                    uncheckedThumbColor = theme.fontsSecondary,
-                    uncheckedTrackColor = theme.bgCrust,
-                    disabledCheckedThumbColor = theme.fontsSecondary,
-                    disabledCheckedTrackColor = theme.bgCrust,
-                    disabledUncheckedThumbColor = theme.fontsSecondary.copy(alpha = 0.5f),
-                    disabledUncheckedTrackColor = theme.bgCrust
-                )
-            )
-        }
+        ThemeSwitch(
+            checked = checked,
+            enabled = enabled,
+            theme = theme,
+            onCheckedChange = onToggle
+        )
     }
     Spacer(Modifier.height(8.dp))
 }
