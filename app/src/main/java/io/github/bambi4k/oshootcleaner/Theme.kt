@@ -250,6 +250,55 @@ object ThemeCatalog {
         accentLavender = Color(0xFF8C9284)   // --border-light
     )
 
+    // Aurora Field: deep evergreen surfaces with soft mint and aurora-cyan accents.
+    val auroraField = ThemeSpec(
+        id = "aurora_field",
+        displayName = "Aurora Field",
+        mode = ThemeMode.DARK,
+
+        fontsPrimary = Color(0xFFD8EEE6),
+        fontsSecondary = Color(0xFF9BBDB2),
+        fontsHeadings = Color(0xFFF0FFF8),
+        fontsLinks = Color(0xFF8FE5C5),
+        fontsCode = Color(0xFF9BE9E0),
+
+        bgBase = Color(0xFF102B29),
+        bgMantle = Color(0xFF0B211F),
+        bgCrust = Color(0xFF071816),
+        bgSurface = Color(0xFF193A36),
+        bgOverlay = Color(0xFF28534B),
+
+        buttonBg = Color(0xFF28534B),
+        buttonText = Color(0xFFD8EEE6),
+        buttonPrimaryBg = Color(0xFF8FE5C5),
+        buttonPrimaryText = Color(0xFF09211C),
+        buttonHover = Color(0xFFB4F2D9),
+        buttonActive = Color(0xFF63CFA8),
+        buttonDisabledBg = Color(0xFF193A36),
+        buttonDisabledText = Color(0xFF66877D),
+
+        bevelHighlight = Color(0xFF47766A),
+        bevelShadow = Color(0xFF071816),
+        bevelBorder = Color(0xFF28534B),
+
+        consoleBg = Color(0xFF071816),
+        consoleText = Color(0xFFD8EEE6),
+        consolePrompt = Color(0xFF8FE5C5),
+        consoleError = Color(0xFFFF7B82),
+        consoleWarning = Color(0xFFEACB83),
+        consoleSuccess = Color(0xFF8FE5C5),
+        consoleInfo = Color(0xFF9BE9E0),
+
+        accentMauve = Color(0xFFC5B4E8),
+        accentPink = Color(0xFFF0AFCB),
+        accentPeach = Color(0xFFE7B18D),
+        accentYellow = Color(0xFFEAD58D),
+        accentGreen = Color(0xFF8FE5C5),
+        accentTeal = Color(0xFF70D7C8),
+        accentSky = Color(0xFF8BCFE8),
+        accentLavender = Color(0xFFB8C5F0)
+    )
+
     // ====================================================================
     // ALPHA FOUNDER — exclusive theme, unlocked only by finding the easter
     // egg. Do not remove from ThemeCatalog.all; the picker filters by
@@ -304,9 +353,9 @@ object ThemeCatalog {
     )
 
     // Order = display order in the picker.
-    val darkFlavors = listOf(frappe, macchiato, mocha, monoDark, vgui, alphaFounder)
+    val darkFlavors = listOf(frappe, macchiato, mocha, monoDark, vgui, auroraField, alphaFounder)
     val lightFlavors = listOf(latte, monoLight)
-    val all = listOf(latte, monoLight, frappe, macchiato, mocha, monoDark, vgui, alphaFounder)
+    val all = listOf(latte, monoLight, frappe, macchiato, mocha, monoDark, vgui, auroraField, alphaFounder)
     val default = monoDark
 
     fun byId(id: String): ThemeSpec = all.find { it.id == id } ?: default
