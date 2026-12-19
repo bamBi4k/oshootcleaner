@@ -1,6 +1,6 @@
 # Android integration architecture
 
-Status: Stages 1-3 validated; Stage 4 JNI content-verification adapter build-validated and initial real-device parity passed
+Status: Stages 1-3 validated; Stage 4 deterministic content, provider-failure, and cancellation fixtures implemented; physical-device validation in progress
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
@@ -318,3 +318,13 @@ The fixture runs only when the APK is built with
 `-PbuildRustAndroid=true`. It does not modify production scan results or
 MediaStore content. On-device validation is pending; a successful Gradle build
 alone does not count as fixture validation.
+
+
+### Stage 4 provider-failure and cancellation fixtures
+
+Two additional opt-in startup fixtures now exercise JNI failure semantics:
+
+- **Provider failure:** two independent candidate groups are submitted. One group contains readable identical files; the other has one descriptor request deliberately rejected by the Kotlin callback. The result must report `IO_FAILURE`, exactly one failed file, retain only the unaffected verified group, and report all four attempted fingerprint operations. The native session lifecycle may complete, but the result must remain incomplete so the Kotlin adapter rejects it as a publishable result and retains its fallback.
+- **Cancellation:** the descriptor callback requests cancellation on the active native session and then returns an unavailable descriptor. The next Rust progress checkpoint must observe cancellation, the JNI call must return no result, and session progress must show `CANCELLED` with the three Kotlin-owned stages still completed.
+
+These fixtures do not interrupt a blocking provider read. They validate cancellation propagation at the descriptor-acquisition/checkpoint boundary. Cancellation during a live provider read remains a separate device-level reliability test.
