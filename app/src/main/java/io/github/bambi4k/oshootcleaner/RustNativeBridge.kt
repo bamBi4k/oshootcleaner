@@ -107,6 +107,8 @@ internal object RustNativeBridge {
         }
 
         val groupCount = encoded[0].toInt()
+        // Each group needs at least four encoded values: size, count, two indices.
+        if (groupCount > (encoded.size - 1) / 4) return null
         val groups = ArrayList<RustNativeCandidateGroup>(groupCount)
         var cursor = 1
         repeat(groupCount) {
