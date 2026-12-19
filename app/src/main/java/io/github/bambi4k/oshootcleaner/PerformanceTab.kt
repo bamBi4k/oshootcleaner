@@ -134,7 +134,7 @@ fun PerformanceTab(theme: ThemeSpec) {
         PresetCard(
             label = stringResource(R.string.perf_power_saver),
             description = stringResource(R.string.perf_power_saver_short),
-            fullDescription = stringResource(R.string.perf_power_saver_desc),
+            infoBodyRes = R.string.perf_power_saver_desc,
             accentColor = theme.accentGreen,
             theme = theme,
             onClick = { runPreset(PresetManager.Preset.POWER_SAVING); lastAppliedPreset = PresetManager.Preset.POWER_SAVING },
@@ -145,7 +145,7 @@ fun PerformanceTab(theme: ThemeSpec) {
         PresetCard(
             label = stringResource(R.string.perf_balanced),
             description = stringResource(R.string.perf_balanced_short),
-            fullDescription = stringResource(R.string.perf_balanced_desc),
+            infoBodyRes = R.string.perf_balanced_desc,
             accentColor = theme.accentSky,
             theme = theme,
             onClick = { runPreset(PresetManager.Preset.BALANCED); lastAppliedPreset = PresetManager.Preset.BALANCED },
@@ -156,7 +156,7 @@ fun PerformanceTab(theme: ThemeSpec) {
         PresetCard(
             label = stringResource(R.string.perf_performance),
             description = stringResource(R.string.perf_performance_short),
-            fullDescription = stringResource(R.string.perf_performance_desc),
+            infoBodyRes = R.string.perf_performance_desc,
             accentColor = theme.consoleWarning,
             theme = theme,
             onClick = { runPreset(PresetManager.Preset.PERFORMANCE); lastAppliedPreset = PresetManager.Preset.PERFORMANCE },
@@ -807,7 +807,7 @@ private fun processLimitLabel(limit: ShizukuPerformance.ProcessLimit): String = 
 private fun PresetCard(
     label: String,
     description: String,
-    fullDescription: String,
+    infoBodyRes: Int,
     accentColor: androidx.compose.ui.graphics.Color,
     theme: ThemeSpec,
     onClick: () -> Unit,
@@ -855,11 +855,7 @@ private fun PresetCard(
                 Spacer(Modifier.width(4.dp))
                 InfoGlyph(
                     titleRes = R.string.perf_preset_info_title,
-                    bodyRes = when (label) {
-                        stringResource(R.string.perf_power_saver) -> R.string.perf_power_saver_desc
-                        stringResource(R.string.perf_balanced) -> R.string.perf_balanced_desc
-                        else -> R.string.perf_performance_desc
-                    },
+                    bodyRes = infoBodyRes,
                     theme = theme
                 )
             }
