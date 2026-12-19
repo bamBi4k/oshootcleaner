@@ -487,7 +487,7 @@ private fun FlavorCard(
                 ) {
                     Text(
                         "✓",
-                        color = flavor.buttonPrimaryText,
+                        color = if (flavor.id == "vgui") flavor.bgBase else flavor.buttonPrimaryText,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
