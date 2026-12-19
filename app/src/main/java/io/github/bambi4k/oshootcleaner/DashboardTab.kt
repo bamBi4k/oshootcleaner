@@ -498,8 +498,8 @@ private fun buildShizukuBoostSummary(
     if (boost.cacheCleared > 0) {
         parts += context.getString(R.string.boost_evicted, boost.cacheCleared)
     }
-    if (boost.forceStopped > 0) {
-        parts += "${boost.forceStopped} apps restarted"
+    if (boost.processed > 0) {
+        parts += "${boost.processed} background apps processed"
     }
     parts += context.getString(R.string.boost_duration, durationText)
     return parts.joinToString("  ·  ")
