@@ -149,7 +149,7 @@ fun PerformanceTab(theme: ThemeSpec) {
             onClick = { runPreset(PresetManager.Preset.BALANCED); lastAppliedPreset = PresetManager.Preset.BALANCED },
             highlighted = lastAppliedPreset == PresetManager.Preset.BALANCED
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 8.dp else 12.dp))
 
         PresetCard(
             label = stringResource(R.string.perf_performance),
