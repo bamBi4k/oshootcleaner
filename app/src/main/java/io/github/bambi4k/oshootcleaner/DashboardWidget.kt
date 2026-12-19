@@ -140,7 +140,7 @@ private fun WidgetRoot(context: Context, theme: ThemeSpec, stats: WidgetStats) {
                         formatBytesMbGb(stats.memTotal)
                     ),
                     fraction = stats.memFraction,
-                    barColor = theme.accentSky,
+                    barColor = ProgressPalette.primary,
                     theme = theme,
                     tabHint = "DASHBOARD",
                     modifier = GlanceModifier.defaultWeight()
@@ -156,7 +156,7 @@ private fun WidgetRoot(context: Context, theme: ThemeSpec, stats: WidgetStats) {
                         formatBytesGb(stats.storageTotal)
                     ),
                     fraction = stats.storageFraction,
-                    barColor = theme.accentPeach,
+                    barColor = ProgressPalette.storageCache,
                     theme = theme,
                     tabHint = "STORAGE",
                     modifier = GlanceModifier.defaultWeight()
@@ -174,7 +174,7 @@ private fun WidgetRoot(context: Context, theme: ThemeSpec, stats: WidgetStats) {
                     title = context.getString(R.string.dash_battery_temp),
                     value = stats.batteryTempC?.let { "%.1f°C".format(it) } ?: "—",
                     subtitle = context.getString(R.string.dash_battery_sensor),
-                    fraction = stats.batteryTempC?.let { (it / 45.0).toFloat() } ?: 0f,
+                    fraction = stats.batteryTempC?.let { ((it - 20.0) / 40.0).toFloat().coerceIn(0f, 1f) } ?: 0f,
                     barColor = tempBarColor(theme, stats.batteryTempC),
                     theme = theme,
                     tabHint = "BATTERY",
@@ -189,7 +189,7 @@ private fun WidgetRoot(context: Context, theme: ThemeSpec, stats: WidgetStats) {
                     // Free space: invert the fraction so a mostly-full disk shows
                     // a mostly-empty bar — visually reads as "you have room".
                     fraction = 1f - stats.storageFraction,
-                    barColor = theme.accentGreen,
+                    barColor = ProgressPalette.success,
                     theme = theme,
                     tabHint = "STORAGE",
                     modifier = GlanceModifier.defaultWeight()
@@ -311,8 +311,8 @@ private fun ProgressBar(
 }
 
 private fun tempBarColor(theme: ThemeSpec, tempC: Double?): Color = when {
-    tempC == null -> theme.accentTeal
-    tempC >= 42.0 -> theme.consoleError
-    tempC >= 38.0 -> theme.consoleWarning
-    else -> theme.accentTeal
+    tempC == null -> ProgressPalette.neutral
+    tempC >= 45.0 -> ProgressPalette.danger
+    tempC >= 40.0 -> ProgressPalette.warning
+    else -> ProgressPalette.success
 }
