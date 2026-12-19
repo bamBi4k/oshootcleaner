@@ -89,13 +89,14 @@ fun ShizukuBoostConfirmDialog(
 
             Spacer(Modifier.height(10.dp))
 
-            Bullet("Force-stop background apps so they restart fresh", theme)
-            Bullet("Takes about 12 seconds for 30 apps", theme)
+            Bullet("Trim eligible background app processes", theme)
+            Bullet("Foreground apps and services are left running", theme)
+            Bullet("System and sensitive apps are excluded", theme)
 
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = "Your data and logins are not touched — only caches. You can turn this off any time by stopping Shizuku in its own app.",
+                text = "App data, files and logins are not cleared. Android decides which background processes are safe to stop.",
                 color = theme.fontsSecondary,
                 fontSize = 11.sp,
                 lineHeight = 16.sp
