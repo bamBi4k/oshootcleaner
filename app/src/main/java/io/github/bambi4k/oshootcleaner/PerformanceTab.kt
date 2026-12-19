@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -784,11 +787,11 @@ private fun EnhancedProcessLimitRow(
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                Text(
-                    "›",
-                    color = theme.fontsSecondary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Light
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = theme.fontsSecondary,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Spacer(Modifier.height(8.dp))
