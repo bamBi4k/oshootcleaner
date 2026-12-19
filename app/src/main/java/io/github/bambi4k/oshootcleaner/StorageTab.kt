@@ -47,6 +47,7 @@ fun StorageTab(theme: ThemeSpec) {
     var storage by remember { mutableStateOf(SystemStats.storage()) }
     var breakdown by remember { mutableStateOf<StorageBreakdown?>(null) }
     var appSizes by remember { mutableStateOf<List<AppSizeEntry>>(emptyList()) }
+    var appSizesLoaded by remember { mutableStateOf(false) }
     var showAllApps by remember { mutableStateOf(false) }
 
     // Guided cache clean session state
@@ -57,13 +58,16 @@ fun StorageTab(theme: ThemeSpec) {
     LaunchedEffect(Unit) {
         breakdown = withContext(Dispatchers.IO) { StorageCache.get(context) }
         appSizes = withContext(Dispatchers.IO) { AppSizeScanner.scanAll(context) }
+        appSizesLoaded = true
     }
 
     OnResumeEffect {
         scope.launch {
+            appSizesLoaded = false
             StorageCache.invalidate()
             breakdown = withContext(Dispatchers.IO) { StorageCache.get(context) }
             appSizes = withContext(Dispatchers.IO) { AppSizeScanner.scanAll(context) }
+            appSizesLoaded = true
             storage = SystemStats.storage()
         }
     }
@@ -99,9 +103,11 @@ fun StorageTab(theme: ThemeSpec) {
                 TextButton(onClick = {
                     CacheCleanAutomation.resetFinished()
                     scope.launch {
+                        appSizesLoaded = false
                         StorageCache.invalidate()
                         breakdown = withContext(Dispatchers.IO) { StorageCache.get(context) }
                         appSizes = withContext(Dispatchers.IO) { AppSizeScanner.scanAll(context) }
+                        appSizesLoaded = true
                         storage = SystemStats.storage()
                     }
                 }) {
@@ -294,12 +300,37 @@ fun StorageTab(theme: ThemeSpec) {
         )
         Spacer(Modifier.height(8.dp))
 
-        if (appSizes.isEmpty()) {
+        if (!appSizesLoaded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+            ) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = theme.buttonPrimaryBg,
+                    strokeWidth = 2.dp
+                )
+                Text(
+                    stringResource(R.string.storage_scanning),
+                    color = theme.fontsSecondary,
+                    fontSize = 12.sp
+                )
+            }
+        } else if (appSizes.isEmpty() && !StorageBreakdownManager.hasUsageAccess(context)) {
             PermissionNote(
                 stringResource(R.string.storage_top_apps_needs_usage),
                 stringResource(R.string.storage_grant_usage_btn),
                 theme
             ) { StorageBreakdownManager.requestUsageAccess(context) }
+        } else if (appSizes.isEmpty()) {
+            Text(
+                stringResource(R.string.unavailable),
+                color = theme.fontsSecondary,
+                fontSize = 12.sp
+            )
         } else {
             val visible = if (showAllApps) appSizes else appSizes.take(8)
             visible.forEach { entry ->
@@ -390,10 +421,12 @@ fun StorageTab(theme: ThemeSpec) {
             theme = theme,
             onDismiss = {
                 scope.launch {
+                    appSizesLoaded = false
                     StorageCache.invalidate()
                     breakdown = withContext(Dispatchers.IO) { StorageCache.get(context) }
                     storage = SystemStats.storage()
                     appSizes = withContext(Dispatchers.IO) { AppSizeScanner.scanAll(context) }
+                    appSizesLoaded = true
                 }
                 cacheCleanSession = null
             }
