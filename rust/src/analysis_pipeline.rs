@@ -330,6 +330,79 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_pipeline_updates_only_its_owned_sections() {
+        use crate::analysis_snapshot::{AnalysisSection, AnalysisSnapshot};
+        use crate::foreign_cache::ForeignCacheEntry;
+        use crate::storage_scan::CacheInfo;
+
+        let mut snapshot = AnalysisSnapshot::empty(10);
+        snapshot.cache = AnalysisSection::complete(CacheInfo {
+            app_cache_bytes: 123,
+            ..CacheInfo::default()
+        });
+        snapshot.unused_apps = AnalysisSection::complete(Vec::new());
+        snapshot.foreign_caches = AnalysisSection::complete(vec![ForeignCacheEntry {
+            package_name: "existing.app".to_owned(),
+            label: "Existing".to_owned(),
+            cache_bytes: 50,
+        }]);
+
+        let coordinator = ScanCoordinator::default();
+        let session = coordinator.start();
+        AnalysisPipelineResult::run_into_snapshot(
+            base_input(),
+            &session,
+            &mut snapshot,
+            99,
+        )
+        .unwrap();
+
+        assert_eq!(snapshot.generated_at_ms, 99);
+        assert_eq!(snapshot.large_files.status, AnalysisSection::<Vec<MediaFileRecord>>::complete(Vec::new()).status);
+        assert_eq!(snapshot.downloads.data, Some(DownloadsInfo::default()));
+        assert_eq!(snapshot.duplicates.data, Some(Vec::new()));
+        assert_eq!(snapshot.cache.data.unwrap().app_cache_bytes, 123);
+        assert_eq!(snapshot.unused_apps.data, Some(Vec::new()));
+        assert_eq!(snapshot.foreign_caches.data.as_ref().unwrap()[0].package_name, "existing.app");
+    }
+
+    #[test]
+    fn cancelled_snapshot_pipeline_preserves_existing_sections() {
+        use crate::analysis_snapshot::{AnalysisSection, AnalysisSnapshot};
+        use crate::storage_scan::CacheInfo;
+
+        let mut snapshot = AnalysisSnapshot::empty(10);
+        snapshot.cache = AnalysisSection::complete(CacheInfo {
+            app_cache_bytes: 456,
+            ..CacheInfo::default()
+        });
+        snapshot.large_files = AnalysisSection::complete(vec![media(
+            "previous",
+            500,
+            MediaCategory::Image,
+        )]);
+
+        let coordinator = ScanCoordinator::default();
+        let session = coordinator.start();
+        session.request_cancel();
+
+        assert_eq!(
+            AnalysisPipelineResult::run_into_snapshot(
+                base_input(),
+                &session,
+                &mut snapshot,
+                99,
+            ),
+            Err(ScanError::Cancelled)
+        );
+
+        assert_eq!(snapshot.generated_at_ms, 10);
+        assert_eq!(snapshot.cache.data.unwrap().app_cache_bytes, 456);
+        assert_eq!(snapshot.large_files.data.as_ref().unwrap()[0].uri, "previous");
+        assert_eq!(snapshot.downloads.status, crate::analysis_snapshot::SectionStatus::NotRun);
+    }
+
+    #[test]
     fn cancelled_pipeline_does_not_publish_a_result() {
         let coordinator = ScanCoordinator::default();
         let session = coordinator.start();
