@@ -379,7 +379,7 @@ pub fn build_candidate_groups(
             let ea = &entries[a];
             let eb = &entries[b];
             (
-                ea.5 != ea.4,
+                ea.5 != ea.2,
                 ea.6,
                 files[ea.0].modified_time_ms,
                 ea.2.chars().count(),
