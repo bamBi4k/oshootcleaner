@@ -90,7 +90,8 @@ fun StatCard(
     barColor: Color = ProgressPalette.primary,
     onClick: (() -> Unit)? = null,
     infoTitleRes: Int? = null,
-    infoBodyRes: Int? = null
+    infoBodyRes: Int? = null,
+    compactHeader: Boolean = false
 ) {
     val shape = theme.cornerShape(16)
     Column(
@@ -105,46 +106,57 @@ fun StatCard(
             )
             .padding(if (theme.id == "vgui") 14.dp else 16.dp)
     ) {
-        // ---- Title row: title | value | navigation | info ----
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                title.uppercase(),
-                color = theme.fontsSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.weight(1f, fill = false),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(Modifier.weight(1f))
-            Text(
-                valueText,
-                color = theme.fontsHeadings,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (onClick != null) {
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Filled.ChevronRight,
-                    contentDescription = null,
-                    tint = theme.fontsSecondary,
-                    modifier = Modifier.size(18.dp)
+        // Keep the info control anchored to the card's upper-right corner.
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (infoTitleRes != null && infoBodyRes != null) {
+                            Modifier.padding(end = 26.dp)
+                        } else Modifier
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    title.uppercase(),
+                    color = theme.fontsSecondary,
+                    fontSize = if (compactHeader) 10.sp else 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = if (compactHeader) 0.35.sp else 1.sp,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
+
+                Spacer(Modifier.weight(1f))
+                Text(
+                    valueText,
+                    color = theme.fontsHeadings,
+                    fontSize = if (compactHeader) 13.sp else 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (onClick != null) {
+                    Spacer(Modifier.width(if (compactHeader) 3.dp else 6.dp))
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = theme.fontsSecondary,
+                        modifier = Modifier.size(if (compactHeader) 16.dp else 18.dp)
+                    )
+                }
             }
+
             if (infoTitleRes != null && infoBodyRes != null) {
-                Spacer(Modifier.width(6.dp))
                 InfoGlyph(
                     titleRes = infoTitleRes,
                     bodyRes = infoBodyRes,
-                    theme = theme
+                    theme = theme,
+                    modifier = Modifier.align(Alignment.TopEnd)
                 )
             }
         }
