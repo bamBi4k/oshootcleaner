@@ -53,8 +53,32 @@ pub struct NativeFileMetadata {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NativeDuplicateScanRequest {
     pub contract_version: u32,
+    /// Files remain in original Kotlin/MediaStore encounter order. Every
+    /// returned Rust index refers to this exact vector.
     pub files: Vec<NativeFileMetadata>,
     pub minimum_size_bytes: u64,
+}
+
+impl NativeDuplicateScanRequest {
+    /// Converts the owned bridge metadata into the platform-neutral candidate
+    /// input without changing order or synthesizing filesystem paths.
+    ///
+    /// Kotlin supplies `relative_path` as the same display-location value
+    /// used by DuplicateFinder's location ranking (including the volume prefix
+    /// on Android Q and newer). The host separately retains each URI keyed by
+    /// the corresponding original index for descriptor callbacks.
+    pub fn duplicate_inputs(&self) -> Vec<crate::duplicates::DuplicateInput> {
+        self.files
+            .iter()
+            .map(|file| crate::duplicates::DuplicateInput {
+                canonical_key: file.canonical_key.clone(),
+                name: file.display_name.clone(),
+                size_bytes: file.size_bytes,
+                location: file.relative_path.clone(),
+                modified_time_ms: file.modified_time_ms,
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -167,6 +191,28 @@ mod tests {
             }],
             minimum_size_bytes: 64,
         }
+    }
+
+    #[test]
+    fn request_conversion_preserves_original_indices_and_metadata() {
+        let mut value = request();
+        value.files.push(NativeFileMetadata {
+            canonical_key: "content://media/external/images/media/2".into(),
+            display_name: "photo copy.jpg".into(),
+            relative_path: "external_primary/DCIM/Camera".into(),
+            size_bytes: 4096,
+            modified_time_ms: 1_700_000_000_123,
+        });
+
+        let inputs = value.duplicate_inputs();
+
+        assert_eq!(inputs.len(), 2);
+        assert_eq!(inputs[0].canonical_key, value.files[0].canonical_key);
+        assert_eq!(inputs[0].name, "photo.jpg");
+        assert_eq!(inputs[0].location, "DCIM/Camera/");
+        assert_eq!(inputs[1].name, "photo copy.jpg");
+        assert_eq!(inputs[1].location, "external_primary/DCIM/Camera");
+        assert_eq!(inputs[1].modified_time_ms, 1_700_000_000_123);
     }
 
     #[test]

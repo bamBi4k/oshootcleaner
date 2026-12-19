@@ -57,7 +57,7 @@ A fresh descriptor must be opened for each fingerprint/full-hash operation. Do n
    - Do not change the app's default duplicate-scanning path yet.
 
 2. **Narrow JNI contract**
-   - Kotlin submits immutable file metadata and candidate groups.
+   - Kotlin submits immutable, already-eligible file metadata in original MediaStore encounter order. Rust converts the versioned DTOs into candidate inputs and performs candidate grouping; Kotlin retains the URI-to-original-index mapping for later descriptor callbacks.
    - Rust requests a fresh descriptor by original file index through a host callback.
    - Native results include verified groups, indexed failures, processed operation counts, and scan status.
    - Kotlin owns a scan handle and can request cancellation from another thread.
@@ -110,7 +110,9 @@ Until these criteria pass, the existing Kotlin implementation remains the produc
 ## Stage 1: duplicate-scan contract (alpha.25)
 
 The platform-neutral DTO and validation layer is implemented in
-`src/jni_contract.rs`. It defines contract version 1; explicit integer values
+`src/jni_contract.rs`. The request now has an explicit conversion into Rust
+candidate inputs that preserves original indices and maps Kotlin's location
+ranking value without constructing filesystem paths. It defines contract version 1; explicit integer values
 for status, lifecycle, stage, and failure-stage codes; immutable file metadata
 in original MediaStore encounter order; a versioned request envelope;
 progress, verified-group, per-file-failure, and result DTOs; and validation
