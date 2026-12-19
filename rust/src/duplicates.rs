@@ -204,8 +204,8 @@ pub fn build_candidate_groups(files: &[DuplicateInput], min_size_bytes: u64) -> 
         ordered.sort_by(|&a, &b| {
             let ea = &entries[a];
             let eb = &entries[b];
-            (ea.5 != ea.4, ea.7, files[ea.0].modified_time_ms, ea.6.len(), &ea.6, &files[ea.0].location)
-                .cmp(&(eb.5 != eb.4, eb.7, files[eb.0].modified_time_ms, eb.6.len(), &eb.6, &files[eb.0].location))
+            (ea.5 != ea.4, ea.7, files[ea.0].modified_time_ms, ea.0)
+                .cmp(&(eb.5 != eb.4, eb.7, files[eb.0].modified_time_ms, eb.0))
         });
         let first = &entries[ordered[0]];
         output.push(CandidateGroup {
