@@ -122,7 +122,22 @@ object DuplicateFinder {
         val unique = entries.distinctBy { it.canonicalKey }
         resolveZeroSizes(context, unique)
         val sized = unique.filter { it.file.sizeBytes >= minSize }
-        if (sized.size < 2) return emptyList()
+        if (BuildConfig.RUST_ANDROID_ENABLED) {
+            android.util.Log.i(
+                "RustNativeBridge",
+                "Real MediaStore candidate snapshot: files=" +
+                    sized.size + ", minSizeBytes=" + minSize
+            )
+        }
+        if (sized.size < 2) {
+            if (BuildConfig.RUST_ANDROID_ENABLED) {
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    "Skipping real MediaStore candidate parity: fewer than 2 eligible files"
+                )
+            }
+            return emptyList()
+        }
 
         // Group by (size + normalized base name).
         val strongMap = LinkedHashMap<String, MutableList<Entry>>()
