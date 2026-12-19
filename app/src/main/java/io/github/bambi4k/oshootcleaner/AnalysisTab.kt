@@ -48,6 +48,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -282,7 +286,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    scopeSummary(dupeScope),
+                    scopeSummary(context, dupeScope),
                     color = theme.fontsSecondary,
                     fontSize = 12.sp
                 )
@@ -367,7 +371,22 @@ fun AnalysisTab(theme: ThemeSpec) {
                     .background(theme.bgSurface)
                     .padding(16.dp)
             ) {
-                Text(progressLabel, color = theme.fontsSecondary, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        progressLabel,
+                        color = theme.fontsSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                        color = theme.fontsPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
@@ -375,6 +394,13 @@ fun AnalysisTab(theme: ThemeSpec) {
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .background(theme.bgCrust)
+                        .semantics {
+                            contentDescription = progressLabel
+                            progressBarRangeInfo = ProgressBarRangeInfo(
+                                progress.coerceIn(0f, 1f),
+                                0f..1f
+                            )
+                        }
                 ) {
                     Box(
                         modifier = Modifier
@@ -1283,15 +1309,16 @@ private fun MinSizeRow(value: Long, theme: ThemeSpec, onChange: (Long) -> Unit) 
     }
 }
 
-private fun scopeSummary(scope: DuplicateScope): String {
+private fun scopeSummary(context: Context, scope: DuplicateScope): String {
     val parts = mutableListOf<String>()
-    if (scope.includeImages) parts += "img"
-    if (scope.includeVideos) parts += "vid"
-    if (scope.includeAudio) parts += "aud"
-    if (scope.includeDownloads) parts += "dl"
-    if (scope.includeInternal) parts += "int"
-    if (scope.includeSdCard) parts += "ext"
-    return if (parts.isEmpty()) "none" else parts.joinToString("+")
+    if (scope.includeImages) parts += context.getString(R.string.analysis_scope_images)
+    if (scope.includeVideos) parts += context.getString(R.string.analysis_scope_videos)
+    if (scope.includeAudio) parts += context.getString(R.string.analysis_scope_audio)
+    if (scope.includeDownloads) parts += context.getString(R.string.analysis_scope_downloads)
+    if (scope.includeInternal) parts += context.getString(R.string.analysis_scope_internal)
+    if (scope.includeSdCard) parts += context.getString(R.string.analysis_scope_sdcard)
+    return if (parts.isEmpty()) context.getString(R.string.unavailable)
+    else parts.joinToString(" · ")
 }
 
 private suspend fun scanEverything(
