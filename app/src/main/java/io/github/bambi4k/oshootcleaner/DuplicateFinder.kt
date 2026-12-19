@@ -142,6 +142,13 @@ object DuplicateFinder {
 
         // Candidate groups; verify content.
         val candidateGroups = strongMap.values.filter { it.size >= 2 }
+
+        // Opt-in parity diagnostics compare the real, Kotlin-filtered MediaStore
+        // snapshot with Rust. The Kotlin groups remain authoritative.
+        if (BuildConfig.RUST_ANDROID_ENABLED) {
+            logNativeCandidateParity(sized, candidateGroups, minSize)
+        }
+
         val verifiedGroups = verifyContent(context, candidateGroups)
 
         val groups = mutableListOf<DuplicateGroup>()
@@ -156,6 +163,76 @@ object DuplicateFinder {
         )
     }
 
+    /**
+     * Compares Rust candidate groups with the existing Kotlin grouping using
+     * the same filtered MediaStore snapshot. This is diagnostic only: Kotlin
+     * groups continue into content verification and remain authoritative.
+     */
+    private fun logNativeCandidateParity(
+        entries: List<Entry>,
+        kotlinGroups: List<List<Entry>>,
+        minSize: Long
+    ) {
+        try {
+            val nativeGroups = RustNativeBridge.buildDuplicateCandidates(
+                canonicalKeys = entries.map { it.canonicalKey }.toTypedArray(),
+                displayNames = entries.map { it.file.name }.toTypedArray(),
+                locations = entries.map { it.file.location }.toTypedArray(),
+                sizes = entries.map { it.file.sizeBytes }.toLongArray(),
+                modifiedTimes = entries.map { it.file.modifiedTime }.toLongArray(),
+                minimumSizeBytes = minSize
+            )
+            if (nativeGroups == null) {
+                android.util.Log.e(
+                    "RustNativeBridge",
+                    "Real MediaStore candidate parity FAILED: native bridge returned null"
+                )
+                return
+            }
+
+            val indexByCanonicalKey = entries.mapIndexed { index, entry ->
+                entry.canonicalKey to index
+            }.toMap()
+
+            fun signature(sizeBytes: Long, indices: List<Int>): String =
+                sizeBytes.toString() + ":" + indices.sorted().joinToString(",")
+
+            val kotlinSignatures = kotlinGroups.map { group ->
+                signature(
+                    group.first().file.sizeBytes,
+                    group.mapNotNull { indexByCanonicalKey[it.canonicalKey] }
+                )
+            }.sorted()
+            val nativeSignatures = nativeGroups.map { group ->
+                signature(group.sizeBytes, group.fileIndices.toList())
+            }.sorted()
+
+            if (kotlinSignatures == nativeSignatures) {
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    "Real MediaStore candidate parity PASSED: files=" +
+                        entries.size + ", groups=" + nativeGroups.size
+                )
+            } else {
+                val kotlinOnly = kotlinSignatures.toSet() - nativeSignatures.toSet()
+                val nativeOnly = nativeSignatures.toSet() - kotlinSignatures.toSet()
+                android.util.Log.e(
+                    "RustNativeBridge",
+                    "Real MediaStore candidate parity FAILED: files=" +
+                        entries.size + ", kotlinGroups=" + kotlinSignatures.size +
+                        ", rustGroups=" + nativeSignatures.size +
+                        ", kotlinOnly=" + kotlinOnly.take(5) +
+                        ", rustOnly=" + nativeOnly.take(5)
+                )
+            }
+        } catch (error: Throwable) {
+            android.util.Log.e(
+                "RustNativeBridge",
+                "Real MediaStore candidate parity FAILED with exception",
+                error
+            )
+        }
+    }
     /**
      * Content verification for same-size/same-name candidate groups.
      *   - ≤ 128 KB: full SHA-256 = exact.
