@@ -138,7 +138,7 @@ fun PerformanceTab(theme: ThemeSpec) {
             onClick = { runPreset(PresetManager.Preset.POWER_SAVING); lastAppliedPreset = PresetManager.Preset.POWER_SAVING },
             highlighted = lastAppliedPreset == PresetManager.Preset.POWER_SAVING
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 8.dp else 12.dp))
 
         PresetCard(
             label = stringResource(R.string.perf_balanced),
@@ -201,7 +201,7 @@ fun PerformanceTab(theme: ThemeSpec) {
                     .clip(toggleShape)
                     .background(theme.surfaceBrush())
                     .then(theme.themedBevel(toggleShape))
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = 14.dp, vertical = if (theme.id == "vgui") 10.dp else 12.dp)
                     .clickable {
                         val targetFilter = if (dndOn)
                             NotificationManager.INTERRUPTION_FILTER_ALL
@@ -362,7 +362,7 @@ fun PerformanceTab(theme: ThemeSpec) {
         // ENHANCED MODE
         // =================================================================
 
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 24.dp else 32.dp))
         SectionLabel(stringResource(R.string.perf_enhanced_title), theme)
         Spacer(Modifier.height(4.dp))
         Text(
@@ -621,7 +621,7 @@ fun PerformanceTab(theme: ThemeSpec) {
         // =================================================================
 
         // --- Developer tools ---
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 24.dp else 32.dp))
         SectionLabel(stringResource(R.string.perf_devtools), theme)
         Spacer(Modifier.height(8.dp))
         Text(
