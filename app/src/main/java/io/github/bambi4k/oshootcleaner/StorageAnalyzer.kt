@@ -51,6 +51,45 @@ data class AnalysisResult(
     val hasUsageAccess: Boolean
 )
 
+/**
+ * Keeps the last completed analysis in memory so returning to the tab does
+ * not immediately repeat MediaStore queries and duplicate hashing. Cache
+ * entries are scope-specific and are invalidated whenever the app marks
+ * analysis data stale.
+ */
+object AnalysisResultCache {
+    private const val TTL_MS = 10 * 60 * 1000L
+
+    @Volatile private var cachedScope: DuplicateScope? = null
+    @Volatile private var cachedResult: AnalysisResult? = null
+    @Volatile private var cachedAtMs: Long = 0L
+
+    @Synchronized
+    fun get(scope: DuplicateScope): AnalysisResult? {
+        val result = cachedResult ?: return null
+        if (cachedScope != scope) return null
+        if (android.os.SystemClock.elapsedRealtime() - cachedAtMs >= TTL_MS) {
+            invalidate()
+            return null
+        }
+        return result
+    }
+
+    @Synchronized
+    fun put(scope: DuplicateScope, result: AnalysisResult) {
+        cachedScope = scope
+        cachedResult = result
+        cachedAtMs = android.os.SystemClock.elapsedRealtime()
+    }
+
+    @Synchronized
+    fun invalidate() {
+        cachedScope = null
+        cachedResult = null
+        cachedAtMs = 0L
+    }
+}
+
 data class DuplicateGroup(
     val hash: String,
     val sizeBytes: Long,
