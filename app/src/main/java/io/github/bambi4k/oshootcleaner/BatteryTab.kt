@@ -109,18 +109,21 @@ fun BatteryTab(theme: ThemeSpec) {
 
         ActionRow(
             stringResource(R.string.battery_push_settings),
-            theme
+            theme,
+            opensSystemSettings = true
         ) { BatteryTools.openNotificationSettings(context) }
 
         ActionRow(
             stringResource(R.string.battery_screen_timeout),
-            theme
+            theme,
+            opensSystemSettings = true
         ) { BatteryTools.openScreenTimeoutSettings(context) }
 
         // Refresh rate has no app API — deep link to Display settings.
         ActionRow(
             stringResource(R.string.battery_open_display),
-            theme
+            theme,
+            opensSystemSettings = true
         ) { BatteryTools.openDisplaySettings(context) }
 
         Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
@@ -153,7 +156,8 @@ fun BatteryTab(theme: ThemeSpec) {
 
         ActionRow(
             stringResource(R.string.battery_usage),
-            theme
+            theme,
+            opensSystemSettings = true
         ) { CleanupManager.openBatteryUsage(context) }
 
         Spacer(Modifier.height(32.dp))
