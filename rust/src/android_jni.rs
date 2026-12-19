@@ -116,7 +116,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     };
 
     let values = progress_values(progress);
-    let Ok(mut env) = (unsafe { JNIEnv::from_raw(raw_env) }) else {
+    let Ok(env) = (unsafe { JNIEnv::from_raw(raw_env) }) else {
         return core::ptr::null_mut();
     };
     let Ok(array) = env.new_long_array(values.len() as i32) else {
@@ -206,7 +206,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     }
 
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
         let canonical_keys = read_string_array(&mut env, raw_canonical_keys)?;
         let display_names = read_string_array(&mut env, raw_display_names)?;
         let locations = read_string_array(&mut env, raw_locations)?;
