@@ -256,10 +256,10 @@ mod tests {
 
     #[test]
     fn large_candidates_require_matching_full_hashes() {
-        let size = FINGERPRINT_FULL_THRESHOLD as usize + 1;
+        let size = 300_000;
         let original = vec![0x11; size];
         let mut changed = original.clone();
-        changed[70_000] ^= 0xff;
+        changed[150_000] ^= 0xff;
         let files = vec![file("a", size as u64), file("b", size as u64)];
         let candidates = [candidate(vec![0, 1], size as u64)];
 
@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn large_identical_files_are_fully_hashed_and_verified() {
-        let size = FINGERPRINT_FULL_THRESHOLD as usize + 1;
+        let size = 300_000;
         let bytes = vec![0x27; size];
         let files = vec![file("a", size as u64), file("b", size as u64)];
         let candidates = [candidate(vec![0, 1], size as u64)];
