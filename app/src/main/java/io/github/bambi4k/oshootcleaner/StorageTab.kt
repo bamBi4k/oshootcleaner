@@ -257,7 +257,7 @@ fun StorageTab(theme: ThemeSpec) {
             ) {
                 androidx.compose.material3.CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
-                    color = theme.buttonPrimaryBg,
+                    color = ProgressPalette.primary,
                     strokeWidth = 2.dp
                 )
                 Text(
@@ -283,11 +283,11 @@ fun StorageTab(theme: ThemeSpec) {
             }
 
             Spacer(Modifier.height(8.dp))
-            BreakdownRow(stringResource(R.string.storage_apps), bd.appsBytes, storage.usedBytes, theme, theme.accentSky)
-            BreakdownRow(stringResource(R.string.storage_cache), bd.cacheBytes, storage.usedBytes, theme, theme.accentPeach)
-            BreakdownRow(stringResource(R.string.storage_photos_videos), bd.photosVideosBytes, storage.usedBytes, theme, theme.accentGreen)
-            BreakdownRow(stringResource(R.string.storage_downloads), bd.downloadsBytes, storage.usedBytes, theme, theme.accentYellow)
-            BreakdownRow(stringResource(R.string.storage_other), bd.otherBytes, storage.usedBytes, theme, theme.fontsSecondary)
+            BreakdownRow(stringResource(R.string.storage_apps), bd.appsBytes, storage.usedBytes, theme, ProgressPalette.storageApps)
+            BreakdownRow(stringResource(R.string.storage_cache), bd.cacheBytes, storage.usedBytes, theme, ProgressPalette.storageCache)
+            BreakdownRow(stringResource(R.string.storage_photos_videos), bd.photosVideosBytes, storage.usedBytes, theme, ProgressPalette.storageMedia)
+            BreakdownRow(stringResource(R.string.storage_downloads), bd.downloadsBytes, storage.usedBytes, theme, ProgressPalette.storageDownloads)
+            BreakdownRow(stringResource(R.string.storage_other), bd.otherBytes, storage.usedBytes, theme, ProgressPalette.storageOther)
         }
 
         // --- Top apps by size ---
