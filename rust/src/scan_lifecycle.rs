@@ -80,6 +80,15 @@ impl ScanSession {
         }
     }
 
+    /// Returns the stable ID assigned to this scan session.
+    ///
+    /// The Android host can compare it with the coordinator's current run ID
+    /// before publishing results or updating persistent state.
+    #[inline]
+    pub fn run_id(&self) -> u64 {
+        self.run_id
+    }
+
     fn lock_progress(&self) -> MutexGuard<'_, ScanProgress> {
         self.progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -222,6 +231,13 @@ impl ScanCoordinator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_exposes_its_stable_run_id() {
+        let session = ScanSession::new(42);
+        assert_eq!(session.run_id(), 42);
+        assert_eq!(session.progress().run_id, session.run_id());
+    }
 
     #[test]
     fn progresses_only_in_declared_stage_order() {
