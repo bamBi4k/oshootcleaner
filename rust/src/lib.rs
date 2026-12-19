@@ -1,6 +1,11 @@
 //! Platform-independent processing primitives for OhShootCleaner.
 //! Android framework access remains in the Kotlin host.
 
+pub mod analysis;
+pub mod duplicates;
+pub mod safety;
+pub mod storage;
+
 use sha2::{Digest, Sha256};
 use std::io::{self, Read, Seek, SeekFrom};
 
@@ -63,47 +68,6 @@ pub fn content_fingerprint<R: Read + Seek>(reader: &mut R, expected_size: u64) -
     Ok(hex_digest(hasher.finalize().into()))
 }
 
-/// Initial localized copy-marker normalization. Full Kotlin regex parity is
-/// not claimed until the complete filename corpus has been ported and tested.
-pub fn normalize_copy_stem(input: &str) -> String {
-    const WORDS: &[&str] = &[
-        "copy", "copie", "kopie", "kopia", "kopi", "kopio", "kopya", "copia",
-        "cópia", "másolat", "копия", "копія", "副本", "复制", "複製", "コピー",
-        "사본", "αντίγραφο", "עותק",
-    ];
-    let mut value = input.to_lowercase();
-    for _ in 0..4 {
-        let before = value.clone();
-        let trimmed = value.trim_end_matches(|c: char| c.is_whitespace() || "._-".contains(c));
-        let mut candidate = trimmed.to_owned();
-        if let Some(open) = candidate.rfind(|c| c == '(' || c == '[') {
-            let close = if candidate.ends_with(')') { ')' } else { ']' };
-            if candidate.ends_with(close) {
-                let digits = &candidate[open + 1..candidate.len() - 1];
-                if !digits.is_empty() && digits.len() <= 3 && digits.bytes().all(|b| b.is_ascii_digit()) {
-                    candidate.truncate(open);
-                    candidate = candidate.trim_end_matches(|c: char| c.is_whitespace() || "._-".contains(c)).to_owned();
-                }
-            }
-        }
-        for word in WORDS {
-            if let Some(prefix) = candidate.strip_prefix(word) {
-                let rest = prefix.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
-                if !rest.is_empty() { candidate = rest.to_owned(); break; }
-            }
-            if let Some(prefix) = candidate.strip_suffix(word) {
-                if prefix.ends_with(|c: char| c.is_whitespace() || "._-".contains(c)) {
-                    candidate = prefix.trim_end_matches(|c: char| c.is_whitespace() || "._-".contains(c)).to_owned();
-                    break;
-                }
-            }
-        }
-        value = candidate;
-        if value == before { break; }
-    }
-    if value.trim().is_empty() { input.to_lowercase() } else { value }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,12 +107,5 @@ mod tests {
             full_sha256(&mut Cursor::new(bytes.clone()), bytes.len() as u64).unwrap(),
             full_sha256(&mut Cursor::new(changed.clone()), changed.len() as u64).unwrap()
         );
-    }
-
-    #[test]
-    fn normalizes_common_copy_names() {
-        assert_eq!(normalize_copy_stem("holiday copy"), "holiday");
-        assert_eq!(normalize_copy_stem("holiday (2)"), "holiday");
-        assert_eq!(normalize_copy_stem("copy holiday"), "holiday");
     }
 }

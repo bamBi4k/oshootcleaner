@@ -16,6 +16,21 @@ The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP 
 - Background: WorkManager jobs, accessibility service, foreground scan service, Quick Settings tile and three widget families.
 - Safety: sensitive package exclusions, no false duplicate positives, permission-aware unavailable states, and no false claims about system cache deletion.
 
+## Rust ownership in alpha.3
+
+- Duplicate candidate preparation: exact-size/name/extension buckets, localized copy-marker normalization, weak numeric suffix joining, deterministic ranking and result ordering.
+- Safety predicates: sensitive package tokens and hidden/download/system path checks.
+- Usage analysis: pure eligibility filtering for snapshots supplied by Android UsageStats.
+- Storage aggregation: saturating category totals.
+- Streaming SHA-256 and head/tail candidate fingerprints.
+
+## Still owned by Kotlin/Android
+
+- All Android framework access: MediaStore, ContentResolver, PackageManager, UsageStatsManager, StorageStatsManager, BatteryManager, ActivityManager and network stats.
+- Compose UI, theme rendering, navigation, localized resources and Android lifecycle.
+- Permissions, Shizuku IPC, WorkManager, accessibility service, foreground scan service, Quick Settings tile and widgets.
+- File descriptor acquisition and SAF/document-provider access.
+
 ## Edge cases
 
 - API 26 through current Android releases; scoped storage and media permission behavior varies by API.

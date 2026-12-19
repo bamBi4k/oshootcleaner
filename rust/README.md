@@ -1,27 +1,32 @@
 # OhShootCleaner Rust core
 
-This is a staged native-core rewrite, not yet a replacement Android application.
+The Rust crate contains platform-independent, performance-sensitive processing. Android framework integration remains in the Kotlin host until each native contract is ported and verified.
 
-## Architecture boundary
+## Build
 
-Android owns the application lifecycle and APIs that Rust cannot replace directly: Jetpack Compose UI, Activity/Service/Widget entry points, permissions, MediaStore, PackageManager, StorageStatsManager, WorkManager, Shizuku IPC, and accessibility-service integration. These remain in the Kotlin host while portable CPU-bound logic is moved behind a narrow JNI boundary only after parity tests exist.
+From this directory:
 
-The first Rust milestone ports streaming SHA-256 and the duplicate-finder candidate fingerprint primitive. The current Kotlin implementation remains the behavioral oracle.
+```powershell
+cargo fmt --all -- --check
+cargo test --all-targets
+cargo clippy --all-targets -- -D warnings
+cargo bench
+cargo build --release
+```
 
-## Build and test
+## Current alpha.3 scope
 
-Run from this directory:
+- Streaming SHA-256 with exact reported-length validation.
+- Head/tail candidate fingerprints. These are prefilters only; large-file matches require full SHA-256.
+- Duplicate candidate grouping with same-size and same-extension constraints, multilingual copy-marker normalization, weak numbered suffix handling, and stable ranking.
+- Sensitive package and excluded-path predicates.
+- Pure unused-app eligibility filtering over Android UsageStats snapshots.
+- Saturating storage-category aggregation.
 
-    cargo test
-    cargo bench
-    cargo build --release
+The Android host must still acquire MediaStore rows, content descriptors, usage snapshots, package metadata and permissions. Do not treat an unavailable permission or failed query as an empty successful scan.
 
-No benchmark result is claimed until these commands run on the same target hardware with the same input corpus. Criterion stores results under target/criterion.
+## Safety and parity
 
-## Performance policy
+No unsafe Rust is used. Do not report a duplicate until the complete content hash matches and the stream length is unchanged. Candidate grouping only narrows work; it does not prove file equality.
 
-Prefer bounded streaming buffers and exact-length validation. Do not add unsafe code without a profiler-backed case and explicit safety invariants. Android framework queries and storage latency are expected to remain dominant for many scans.
-
-## Versioning
-
-The Rust crate uses SemVer prerelease versions. Bump the prerelease number for every committed milestone on this branch. Android versionCode/versionName remain unchanged until an integrated Android build is produced.
+Version: 0.1.0-alpha.3
