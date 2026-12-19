@@ -14,7 +14,7 @@ cargo bench
 cargo build --release
 ```
 
-## Current alpha.12 scope
+## Current alpha.13 scope
 
 - Streaming SHA-256 with exact reported-length validation.
 - Head/tail candidate fingerprints. These are prefilters only; large-file matches require full SHA-256.
@@ -23,10 +23,12 @@ cargo build --release
 - Sensitive package and excluded-path predicates.
 - Pure unused-app eligibility filtering over Android UsageStats snapshots.
 - App inventory processing for launcher/system classification, StorageStats aggregation, missing-stat handling and deterministic size ordering.
-- Large-file metadata filtering by threshold, media category and volume scope, URI deduplication, and download/cache aggregation.
+- Large-file metadata filtering by threshold, media category and explicit internal/removable/unknown volume identity, URI deduplication, and download/cache aggregation.
 - Saturating storage-category aggregation.
 - Battery fuel-gauge estimator and time-weighted smoothing.
 - Data-plan usage calculations and safe filename formatting.
+
+The storage scan no longer guesses volume identity from a display path. The Android adapter must pass a volume classification derived from MediaStore's volume identity. Unknown volumes are included only when both internal and removable storage are enabled.
 
 The pipeline benchmark exercises candidate grouping with 1k, 10k and 50k synthetic MediaStore-like rows.
 
@@ -38,4 +40,4 @@ The Android host must still acquire MediaStore rows, content descriptors, usage 
 
 No unsafe Rust is used. Do not report a duplicate until the complete content hash matches and the stream length is unchanged. Candidate grouping only narrows work; it does not prove file equality.
 
-Version: 0.1.0-alpha.12
+Version: 0.1.0-alpha.13
