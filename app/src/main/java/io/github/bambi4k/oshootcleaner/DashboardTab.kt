@@ -540,12 +540,7 @@ private fun NetworkCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            InfoGlyph(
-                titleRes = R.string.info_network_title,
-                bodyRes = R.string.info_network_body,
-                theme = theme
-            )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.weight(1f))
             TextButton(onClick = onSetPlan) {
                 Text(
                     stringResource(
@@ -556,6 +551,12 @@ private fun NetworkCard(
                     fontSize = 12.sp
                 )
             }
+            Spacer(Modifier.width(4.dp))
+            InfoGlyph(
+                titleRes = R.string.info_network_title,
+                bodyRes = R.string.info_network_body,
+                theme = theme
+            )
         }
 
         Spacer(Modifier.height(6.dp))
