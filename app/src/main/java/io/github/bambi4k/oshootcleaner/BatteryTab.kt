@@ -123,7 +123,7 @@ fun BatteryTab(theme: ThemeSpec) {
             theme
         ) { BatteryTools.openDisplaySettings(context) }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
         SectionLabel(stringResource(R.string.battery_system_settings), theme)
         Spacer(Modifier.height(4.dp))
         Text(
