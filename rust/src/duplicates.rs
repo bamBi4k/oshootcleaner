@@ -281,8 +281,7 @@ pub fn build_candidate_groups(
     //
     // Track current group membership by raw stem so each move updates counts
     // in O(1) average time instead of repeatedly scanning and retaining vectors.
-    let mut group_raw_stem_counts =
-        HashMap::<(usize, &str), usize>::with_capacity(entries.len());
+    let mut group_raw_stem_counts = HashMap::<(usize, &str), usize>::with_capacity(entries.len());
     let mut entry_group = vec![0usize; entries.len()];
 
     for (group_pos, group) in groups.iter().enumerate() {
@@ -335,8 +334,7 @@ pub fn build_candidate_groups(
 
     // Rebuild buckets once after reassignment. This avoids an O(n) retain for
     // every weak-suffix member while keeping deterministic entry ordering.
-    let mut reassigned_groups: Vec<Vec<usize>> =
-        (0..groups.len()).map(|_| Vec::new()).collect();
+    let mut reassigned_groups: Vec<Vec<usize>> = (0..groups.len()).map(|_| Vec::new()).collect();
     for (entry_pos, group_pos) in entry_group.into_iter().enumerate() {
         reassigned_groups[group_pos].push(entry_pos);
     }
@@ -469,7 +467,9 @@ mod tests {
 
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].file_indices.len(), 4_000);
-        assert_eq!(&groups[0].file_indices[..2_000], &(0..2_000).collect::<Vec<_>>());
+        assert_eq!(
+            &groups[0].file_indices[..2_000],
+            &(0..2_000).collect::<Vec<_>>()
+        );
     }
-
 }
