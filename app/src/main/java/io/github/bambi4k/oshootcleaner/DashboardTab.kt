@@ -203,14 +203,24 @@ fun DashboardTab(theme: ThemeSpec) {
                 )
             }
             Box(Modifier.weight(1f)) {
+                val batteryTemperature = battery.temperatureCelsius
+                val temperatureFraction = batteryTemperature
+                    ?.let { ((it - 20.0) / 40.0).toFloat().coerceIn(0f, 1f) }
+                    ?: 0f
+                val temperatureColor = when {
+                    batteryTemperature == null -> theme.fontsSecondary
+                    batteryTemperature >= 45.0 -> theme.consoleError
+                    batteryTemperature >= 40.0 -> theme.consoleWarning
+                    else -> theme.accentGreen
+                }
                 StatCard(
                     title = stringResource(R.string.dash_temperature_short),
-                    valueText = battery.temperatureCelsius?.let { "%.1f\u00b0C".format(it) }
+                    valueText = batteryTemperature?.let { "%.1f\u00b0C".format(it) }
                         ?: stringResource(R.string.unavailable),
                     subtitle = stringResource(R.string.dash_battery_sensor),
-                    fraction = battery.temperatureCelsius?.let { (it / 45.0).toFloat() } ?: 0f,
+                    fraction = temperatureFraction,
                     theme = theme,
-                    barColor = theme.consoleWarning,
+                    barColor = temperatureColor,
                     onClick = { openTab(context, "BATTERY") }
                 )
             }
@@ -301,7 +311,8 @@ fun DashboardTab(theme: ThemeSpec) {
         } else {
             ActionRow(
                 stringResource(R.string.dash_network_unavailable_action),
-                theme
+                theme,
+                opensSystemSettings = true
             ) { StorageBreakdownManager.requestUsageAccess(context) }
         }
         Spacer(Modifier.height(12.dp))
@@ -341,7 +352,8 @@ fun DashboardTab(theme: ThemeSpec) {
         } else {
             ActionRow(
                 stringResource(R.string.dash_cpu_unavailable_action),
-                theme
+                theme,
+                opensSystemSettings = true
             ) { CleanupManager.openBatteryUsage(context) }
         }
 
