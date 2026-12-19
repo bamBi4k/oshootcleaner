@@ -594,6 +594,13 @@ private fun NetworkCard(
                     .height(8.dp)
                     .clip(theme.cornerShape(4))
                     .background(theme.bgCrust)
+                    .semantics {
+                        contentDescription = "Mobile data usage"
+                        progressBarRangeInfo = ProgressBarRangeInfo(
+                            fraction.coerceIn(0f, 1f),
+                            0f..1f
+                        )
+                    }
             ) {
                 Box(
                     modifier = Modifier
