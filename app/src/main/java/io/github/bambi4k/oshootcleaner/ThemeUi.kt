@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -109,11 +110,11 @@ fun StatCard(
             )
             if (onClick != null) {
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    "›",
-                    color = theme.fontsSecondary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Light
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = theme.fontsSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
