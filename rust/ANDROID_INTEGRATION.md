@@ -1,0 +1,110 @@
+# Android integration architecture
+
+Status: preparation milestone
+Target branch: `experimental-rust`
+Current core baseline: `0.1.0-alpha.24`
+
+## Goal
+
+Introduce the Rust core into the existing Android application incrementally, without replacing the Kotlin/Compose application or moving Android framework responsibilities into Rust. The first production vertical slice is duplicate scanning: Kotlin continues to query MediaStore and own permissions, while Rust performs candidate grouping, fingerprinting, full SHA-256 verification, and deterministic result assembly.
+
+This document is an implementation contract for the bridge work. It does not claim that JNI or an Android native build is already present.
+
+## Current repository state
+
+- The Android application is a Kotlin/Compose app in `app/`.
+- Gradle currently configures only the Android and Kotlin plugins. There is no externalNativeBuild/CMake configuration and no Rust build task.
+- `rust/` is a platform-independent Rust library. Its Cargo library currently builds as the default Rust library type and has no JNI dependency.
+- The Rust duplicate verifier accepts a host-provided reader factory (`Read + Seek`), so Android I/O can remain outside the core.
+- The Kotlin `DuplicateFinder` currently owns MediaStore enumeration, metadata filtering, name normalization, content hashing, and result construction. Its existing behavior is the parity reference until the Rust-backed path is proven.
+- The Rust scan lifecycle already supports run identity, ordered stages, progress, and thread-safe cancellation.
+
+## Boundary and ownership rules
+
+### Kotlin remains responsible for Android APIs
+
+Kotlin owns:
+- MediaStore volume enumeration and cursor queries.
+- Runtime/special permissions and permission-denied reporting.
+- URI creation and metadata extraction.
+- Opening content through `ContentResolver` / `ParcelFileDescriptor`.
+- Work scheduling, foreground-service lifecycle, UI state, and persistence.
+- Mapping native results and failures into existing app models.
+
+Rust owns:
+- Pure metadata candidate grouping.
+- Fingerprinting and full SHA-256 verification.
+- Duplicate consolidation and deterministic ordering.
+- Per-file verification failure accounting.
+- Scan-stage progress and cooperative cancellation within Rust work.
+
+The Rust core must not call Android APIs, retain Android objects, or infer file paths from display paths.
+
+### Descriptor ownership
+
+The bridge must not pass a Kotlin `InputStream` into Rust or assume a MediaStore URI is a filesystem path.
+
+For each requested file operation, Rust calls a narrow Kotlin host callback with the original input index. Kotlin opens a fresh `ParcelFileDescriptor`, detaches its file descriptor, and transfers ownership to native code. Rust immediately wraps the transferred descriptor in an owning file type so it is closed exactly once on success, error, or cancellation.
+
+A fresh descriptor must be opened for each fingerprint/full-hash operation. Do not duplicate one descriptor and assume the duplicate has an independent seek position: duplicated POSIX descriptors can share the underlying open-file-description offset. The bridge must also handle providers that cannot supply a seekable descriptor as an ordinary per-file failure, not as an empty file or successful scan.
+
+The callback must return an explicit failure when the URI cannot be opened. It must never return a sentinel descriptor that Rust might accidentally treat as valid.
+
+## First vertical slice: Rust-backed duplicate scan
+
+1. **Native build foundation**
+   - Build the existing Rust core for Android ABIs as a shared library.
+   - Keep desktop Cargo builds and tests working.
+   - Isolate JNI exports and Android-specific descriptor handling from the platform-independent core.
+   - Do not change the app's default duplicate-scanning path yet.
+
+2. **Narrow JNI contract**
+   - Kotlin submits immutable file metadata and candidate groups.
+   - Rust requests a fresh descriptor by original file index through a host callback.
+   - Native results include verified groups, indexed failures, processed operation counts, and scan status.
+   - Kotlin owns a scan handle and can request cancellation from another thread.
+   - JNI methods validate array lengths, indices, sizes, and handle state before invoking core logic.
+   - Native handles have explicit create/cancel/read-progress/destroy lifetimes. No raw Rust pointer is exposed as an unchecked Kotlin integer.
+
+3. **Adapter parity tests**
+   - Compare candidate groups and final verified groups against the current Kotlin implementation using the same synthetic metadata and byte streams.
+   - Cover duplicate URIs, zero/unknown sizes, same-name different-size files, weak suffix chains, inaccessible providers, short reads, non-seekable descriptors, cancellation, and large-file full-hash confirmation.
+   - Preserve partial-failure semantics. Permission denial or provider failure must not become an empty successful result.
+
+4. **Opt-in Android integration**
+   - Add a debug/internal feature switch to select the Rust-backed duplicate scan.
+   - Keep the Kotlin implementation available as a fallback and parity oracle.
+   - Compare results and timings on real devices before changing the default.
+   - Remove the fallback only after device testing and parity evidence justify it.
+
+## JNI/API design constraints
+
+- Prefer a small, versioned bridge API over exposing Rust module structures directly.
+- Use explicit primitive/array DTO fields and stable integer status codes at the JNI boundary. Keep Rust enums and generic error types internal.
+- Treat all incoming Java arrays and strings as untrusted input; validate lengths, nullability, bounds, and UTF conversion.
+- Do not hold JNI local references across long-running work or across threads.
+- Do not store a `JNIEnv` in a Rust scan handle. JNI environment access is thread-local.
+- The synchronous native scan call runs on a Kotlin I/O dispatcher. Cancellation is a separate JNI call using a thread-safe native session handle.
+- Check cancellation between bounded reads and items. A single blocking provider read cannot be forcibly interrupted by the current core contract; descriptor closure and cancellation behavior must be tested on-device.
+- Avoid panics crossing FFI. Convert all expected failures to explicit result/status values and keep panic behavior contained at the bridge boundary.
+- Keep the existing crate's `unsafe` surface as small as possible and confined to descriptor ownership / FFI code.
+
+## Out of scope for the first slice
+
+- Rewriting Compose UI or app navigation.
+- Moving MediaStore, PackageManager, UsageStats, StorageStats, Shizuku, WorkManager, widgets, or services into Rust.
+- Migrating every analysis section in one change.
+- Replacing the Kotlin app module or changing the application ID, SDK levels, or permissions as part of the initial bridge.
+- Claiming Android performance improvements based only on desktop synthetic benchmarks.
+
+## Acceptance criteria
+
+The first slice is complete only when:
+- Android builds package the expected Rust shared libraries for the supported ABIs.
+- Existing desktop Rust formatting, tests, Clippy, and release build remain green.
+- The JNI bridge has explicit descriptor and handle ownership with no leaks or double closes.
+- Kotlin and Rust produce equivalent verified duplicate results on parity fixtures.
+- Cancellation, partial failures, permission denial, and stale scan results remain correctly represented.
+- A real-device test confirms the Rust-backed path works with MediaStore-backed descriptors, including large files.
+
+Until these criteria pass, the existing Kotlin implementation remains the production path.
