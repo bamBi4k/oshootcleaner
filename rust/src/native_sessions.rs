@@ -159,7 +159,13 @@ mod tests {
             registry.progress(handle).unwrap().status,
             NativeScanStatus::Cancelling
         );
-        assert_eq!(registry.session(handle).unwrap().run_stage(ScanStage::LargeFiles, || ()), Err(ScanError::Cancelled));
+        assert_eq!(
+            registry
+                .session(handle)
+                .unwrap()
+                .run_stage(ScanStage::LargeFiles, || ()),
+            Err(ScanError::Cancelled)
+        );
         assert_eq!(
             registry.progress(handle).unwrap().status,
             NativeScanStatus::Cancelled
@@ -176,9 +182,18 @@ mod tests {
         registry.destroy(handle).unwrap();
 
         assert!(worker.is_cancelled());
-        assert_eq!(registry.session(handle).err(), Some(NativeStatusCode::InvalidHandle));
-        assert_eq!(registry.progress(handle), Err(NativeStatusCode::InvalidHandle));
-        assert_eq!(registry.destroy(handle), Err(NativeStatusCode::InvalidHandle));
+        assert_eq!(
+            registry.session(handle).err(),
+            Some(NativeStatusCode::InvalidHandle)
+        );
+        assert_eq!(
+            registry.progress(handle),
+            Err(NativeStatusCode::InvalidHandle)
+        );
+        assert_eq!(
+            registry.destroy(handle),
+            Err(NativeStatusCode::InvalidHandle)
+        );
         assert_eq!(registry.active_session_count(), 0);
     }
 

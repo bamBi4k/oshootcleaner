@@ -11,22 +11,34 @@ pub const DUPLICATE_SCAN_CONTRACT_VERSION: u32 = 1;
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NativeStatusCode {
-    Ok = 0, InvalidArgument = 1, InvalidHandle = 2, InvalidState = 3,
-    Cancelled = 4, IoFailure = 5, InternalError = 6,
+    Ok = 0,
+    InvalidArgument = 1,
+    InvalidHandle = 2,
+    InvalidState = 3,
+    Cancelled = 4,
+    IoFailure = 5,
+    InternalError = 6,
 }
 
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NativeScanStatus {
-    Created = 0, Running = 1, Cancelling = 2, Cancelled = 3,
-    Completed = 4, Failed = 5,
+    Created = 0,
+    Running = 1,
+    Cancelling = 2,
+    Cancelled = 3,
+    Completed = 4,
+    Failed = 5,
 }
 
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NativeScanStage {
-    None = 0, LargeFiles = 1, Downloads = 2,
-    DuplicateCandidates = 3, DuplicateVerification = 4,
+    None = 0,
+    LargeFiles = 1,
+    Downloads = 2,
+    DuplicateCandidates = 3,
+    DuplicateVerification = 4,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -87,8 +99,12 @@ pub struct NativeDuplicateScanResult {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ContractValidationError {
-    UnsupportedVersion, EmptyCanonicalKey, TooManyFiles, IndexOutOfBounds,
-    DuplicateIndex, EmptyGroup,
+    UnsupportedVersion,
+    EmptyCanonicalKey,
+    TooManyFiles,
+    IndexOutOfBounds,
+    DuplicateIndex,
+    EmptyGroup,
     IndexDoesNotFitNative,
 }
 
@@ -162,14 +178,20 @@ mod tests {
     fn rejects_unknown_contract_versions() {
         let mut value = request();
         value.contract_version += 1;
-        assert_eq!(validate_request(&value), Err(ContractValidationError::UnsupportedVersion));
+        assert_eq!(
+            validate_request(&value),
+            Err(ContractValidationError::UnsupportedVersion)
+        );
     }
 
     #[test]
     fn rejects_missing_canonical_identity() {
         let mut value = request();
         value.files[0].canonical_key.clear();
-        assert_eq!(validate_request(&value), Err(ContractValidationError::EmptyCanonicalKey));
+        assert_eq!(
+            validate_request(&value),
+            Err(ContractValidationError::EmptyCanonicalKey)
+        );
 
     }
 
@@ -183,9 +205,18 @@ mod tests {
     #[test]
     fn validates_original_request_indices_and_rejects_duplicates() {
         assert_eq!(validate_group_indices(&[vec![0]], 1), Ok(()));
-        assert_eq!(validate_group_indices(&[vec![0, 0]], 1), Err(ContractValidationError::DuplicateIndex));
-        assert_eq!(validate_group_indices(&[vec![1]], 1), Err(ContractValidationError::IndexOutOfBounds));
-        assert_eq!(validate_group_indices(&[Vec::new()], 1), Err(ContractValidationError::EmptyGroup));
+        assert_eq!(
+            validate_group_indices(&[vec![0, 0]], 1),
+            Err(ContractValidationError::DuplicateIndex)
+        );
+        assert_eq!(
+            validate_group_indices(&[vec![1]], 1),
+            Err(ContractValidationError::IndexOutOfBounds)
+        );
+        assert_eq!(
+            validate_group_indices(&[Vec::new()], 1),
+            Err(ContractValidationError::EmptyGroup)
+        );
     }
 
     #[test]
