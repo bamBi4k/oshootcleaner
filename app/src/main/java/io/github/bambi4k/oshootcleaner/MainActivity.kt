@@ -13,7 +13,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -325,9 +328,10 @@ fun CleanerApp() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(theme.bgMantle)
-                        .padding(horizontal = 2.dp, vertical = 6.dp)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
                         .navigationBarsPadding(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AppTab.entries.forEach { tab ->
@@ -336,42 +340,46 @@ fun CleanerApp() {
 
                         val iconTint by animateColorAsState(
                             targetValue = if (selected) theme.buttonPrimaryBg else theme.fontsSecondary,
-                            animationSpec = tween(durationMillis = 200),
+                            animationSpec = tween(durationMillis = 180),
                             label = "tabIconTint"
                         )
                         val textColor by animateColorAsState(
                             targetValue = if (selected) theme.buttonPrimaryBg else theme.fontsSecondary,
-                            animationSpec = tween(durationMillis = 200),
+                            animationSpec = tween(durationMillis = 180),
                             label = "tabTextColor"
                         )
 
                         Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    scope.launch {
-                                        pagerState.animateScrollToPage(tab.ordinal)
+                                .width(58.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .selectable(
+                                    selected = selected,
+                                    role = Role.Tab,
+                                    onClick = {
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(tab.ordinal)
+                                        }
                                     }
-                                }
-                                .padding(vertical = 10.dp, horizontal = 1.dp),
+                                )
+                                .padding(vertical = 8.dp, horizontal = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(
                                 tab.icon,
                                 contentDescription = label,
                                 tint = iconTint,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(21.dp)
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(3.dp))
                             Text(
                                 text = label,
                                 color = textColor,
-                                fontSize = 8.sp,
+                                fontSize = 9.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Visible,
+                                overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center
                             )
                         }
