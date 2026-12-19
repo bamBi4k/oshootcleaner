@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -263,7 +264,7 @@ fun ActionRow(
             imageVector = if (opensSystemSettings) Icons.Filled.Settings else Icons.Filled.OpenInNew,
             contentDescription = null,
             tint = theme.buttonPrimaryBg,
-            modifier = Modifier.width(18.dp)
+            modifier = Modifier.size(18.dp)
         )
     }
     Spacer(Modifier.height(8.dp))
