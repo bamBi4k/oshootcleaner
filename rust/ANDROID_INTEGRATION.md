@@ -1,8 +1,8 @@
 # Android integration architecture
 
-Status: preparation milestone
+Status: Stage 1 contract defined
 Target branch: `experimental-rust`
-Current core baseline: `0.1.0-alpha.24`
+Current core baseline: `0.1.0-alpha.25`
 
 ## Goal
 
@@ -108,3 +108,23 @@ The first slice is complete only when:
 - A real-device test confirms the Rust-backed path works with MediaStore-backed descriptors, including large files.
 
 Until these criteria pass, the existing Kotlin implementation remains the production path.
+
+## Stage 1: duplicate-scan contract (alpha.25)
+
+The platform-neutral DTO and validation layer is implemented in
+src/jni_contract.rs. It defines contract version 1; explicit integer values
+for status, lifecycle, stage, and failure-stage codes; immutable file metadata
+in original MediaStore encounter order; a versioned request envelope;
+progress, verified-group, per-file-failure, and result DTOs; and validation
+for requests and original-index groups.
+
+These are owned Rust types, not JNI or C-layout structs. The Android adapter
+must explicitly convert Java arrays and strings and must not expose Rust enum
+layouts or pointers to Kotlin. Descriptor transfer, native session handles,
+and callable scan JNI methods remain later stages; this contract-only change
+introduces no descriptor ownership semantics.
+
+The existing JNI bridge version remains 1 because its externally visible
+method signature and behavior have not changed. The duplicate-scan DTO
+contract has its own version and can evolve independently before scan methods
+are exposed.

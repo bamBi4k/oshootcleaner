@@ -60,3 +60,9 @@ verify that the APK loads the correct ABI and resolves the JNI symbol.
 This is build and bridge scaffolding only. Duplicate scanning, MediaStore
 access, descriptor ownership, cancellation handles, and result DTOs are not
 connected to JNI in this step.
+
+## Contract-only milestone
+
+The native duplicate-scan DTO contract is in rust/src/jni_contract.rs.
+This stage adds no JNI scan entry points and no descriptor handoff. The
+existing nativeBridgeVersion() smoke-test method remains unchanged.

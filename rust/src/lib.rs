@@ -14,6 +14,7 @@ pub mod duplicates;
 pub mod foreign_cache;
 pub mod formatting;
 pub mod hashing;
+pub mod jni_contract;
 pub mod network;
 pub mod safety;
 pub mod scan_items;
