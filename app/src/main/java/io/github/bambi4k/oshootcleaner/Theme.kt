@@ -280,9 +280,9 @@ object ThemeCatalog {
     )
 
     // Order = display order in the picker.
-    val darkFlavors = listOf(frappe, macchiato, mocha, monoDark,vgui, alphaFounder)
+    val darkFlavors = listOf(frappe, macchiato, mocha, monoDark, vgui, alphaFounder)
     val lightFlavors = listOf(latte, monoLight)
-    val all = listOf(latte, monoLight, frappe, macchiato, mocha, monoDark,vgui, alphaFounder)
+    val all = listOf(latte, monoLight, frappe, macchiato, mocha, monoDark, vgui, alphaFounder)
     val default = monoDark
 
     fun byId(id: String): ThemeSpec = all.find { it.id == id } ?: default
