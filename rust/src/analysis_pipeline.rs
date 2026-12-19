@@ -123,10 +123,10 @@ impl AnalysisPipelineResult {
                 &input.duplicate_full_hashes,
             )
         })?;
+        session.finish()?;
         snapshot.duplicates = AnalysisSection::complete(duplicate_groups);
         snapshot.generated_at_ms = generated_at_ms;
-
-        session.finish()
+        Ok(())
     }
 
     fn run_inner(
