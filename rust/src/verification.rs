@@ -248,7 +248,6 @@ mod tests {
         assert_eq!(groups[0].wasted_bytes, 4096);
     }
 
-
     #[test]
     fn equal_rank_groups_have_deterministic_index_order() {
         let candidates = [candidate(vec![4, 5], 4096), candidate(vec![0, 1], 4096)];
