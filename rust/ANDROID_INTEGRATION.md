@@ -27,12 +27,14 @@ Kotlin owns:
 - MediaStore volume enumeration and cursor queries.
 - Runtime/special permissions and permission-denied reporting.
 - URI creation and metadata extraction.
+- Candidate eligibility before submitting native metadata: scope/category toggles, directory MIME exclusion, extension rules for non-media rows, minimum-size rules, hidden-folder exclusion, download-scope exclusion, system/app-asset path exclusion, and canonical-identity construction.
+- Resolving unknown/zero MediaStore sizes using the existing bounded asset-descriptor lookup before native candidate grouping.
 - Opening content through `ContentResolver` / `ParcelFileDescriptor`.
 - Work scheduling, foreground-service lifecycle, UI state, and persistence.
 - Mapping native results and failures into existing app models.
 
 Rust owns:
-- Pure metadata candidate grouping.
+- Pure metadata candidate grouping over the already-eligible, size-resolved metadata snapshot.
 - Fingerprinting and full SHA-256 verification.
 - Candidate-scoped duplicate result assembly and deterministic ordering.
 - Per-file verification failure accounting.
@@ -164,6 +166,12 @@ size, and extension matching. A discovered mismatch for suffixes such as
 `holiday copy 2.jpg` has been corrected in the Rust normalizer.
 
 These fixtures codify observed Kotlin behavior but are not yet a live
-cross-language test harness. Remaining work includes the full candidate
-eligibility contract, weak-suffix edge cases, result ordering, content
-verification boundaries, and failure/cancellation parity.
+cross-language test harness. Candidate eligibility is deliberately a Kotlin
+host responsibility because it depends on MediaStore, Android versions,
+permissions, and persisted scope settings. Before native submission, Kotlin
+must preserve the existing query filters, resolve eligible zero-size media
+rows using the bounded descriptor lookup, and submit the resulting immutable
+snapshot in original encounter order. Rust owns candidate grouping and
+content verification. Remaining work is to exercise the complete host-to-core
+metadata contract, expand content/failure/cancellation parity fixtures, and
+implement the descriptor-backed Android adapter.

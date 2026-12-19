@@ -1,9 +1,9 @@
 //! Exact duplicate verification after candidate fingerprinting.
 //!
 //! Small files use their full-content fingerprint. Large files require a
-//! matching full SHA-256 hash. Verified identities are consolidated across
-//! overlapping candidate groups so a file cannot appear in multiple output
-//! groups for the same content.
+//! matching full SHA-256 hash. Candidate boundaries are preserved exactly as
+//! in Kotlin: overlapping or separate filename candidates are verified
+//! independently.
 
 use std::collections::{HashMap, HashSet};
 
@@ -22,9 +22,9 @@ pub struct VerifiedDuplicateGroup {
 /// Converts candidate groups into verified groups.
 ///
 /// Hash arrays are indexed by the original file index. Missing hashes are
-/// ignored. Duplicate indices within a candidate are ignored. Verified
-/// content identities are merged across candidates, including overlapping
-/// candidates.
+/// ignored. Duplicate indices within a candidate are ignored. Separate
+/// candidate groups remain separate even when their verified content is
+/// identical; an index may appear in multiple results when candidates overlap.
 ///
 /// For files larger than the fingerprint window, a matching fingerprint is
 /// never sufficient: a matching full hash is mandatory.
