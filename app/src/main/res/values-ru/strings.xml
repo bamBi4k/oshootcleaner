@@ -99,17 +99,17 @@
     <string name="perf_setup_modify">Изменение настроек</string>
     <string name="perf_setup_dnd">Доступ к режиму «Не беспокоить»</string>
     <string name="perf_devtools">Инструменты разработчика</string>
-    <string name="perf_devtools_explainer">Это настоящие переключатели Settings.Global, но Android выдаёт разрешение на их запись только через ADB или root — ни в приложении, ни в настройках такой возможности нет.</string>
+    <string name="perf_devtools_explainer">Это настоящие переключатели Settings.Global, но Android выдаёт разрешение на их запись только через ADB или root , ни в приложении, ни в настройках такой возможности нет.</string>
     <string name="perf_not_granted">Не предоставлено. Выполните это один раз с компьютера:</string>
     <string name="perf_copy_command">Копировать команду</string>
-    <string name="perf_ran_it">Я выполнил — проверить снова</string>
+    <string name="perf_ran_it">Я выполнил , проверить снова</string>
     <string name="perf_toggle_dont_keep">Не сохранять действия</string>
     <string name="perf_toggle_dont_keep_desc">Уничтожать каждое действие, как только оно уходит в фон</string>
     <string name="perf_toggle_gpu">Принудительный рендеринг GPU</string>
     <string name="perf_toggle_gpu_desc">Включить аппаратное ускорение 2D для всех приложений</string>
     <string name="perf_toggle_usb">Отладка по USB</string>
     <string name="perf_toggle_usb_desc">Разрешить подключения ADB по USB</string>
-    <string name="perf_dev_options_explainer">Лимит фоновых процессов и отображение перерисовки GPU на большинстве версий Android не имеют публичного ключа настроек, поэтому никакое разрешение не сделает их переключаемыми здесь — открывается «Для разработчиков».</string>
+    <string name="perf_dev_options_explainer">Лимит фоновых процессов и отображение перерисовки GPU на большинстве версий Android не имеют публичного ключа настроек, поэтому никакое разрешение не сделает их переключаемыми здесь , открывается «Для разработчиков».</string>
     <string name="perf_open_dev_options">Открыть «Для разработчиков»</string>
     <string name="perf_open_display">Настройки дисплея и частоты обновления</string>
     <string name="perf_reset_defaults">Сбросить переключатели выше к значениям по умолчанию</string>
@@ -153,7 +153,7 @@
     <string name="battery_push_settings">Настройки push-уведомлений</string>
     <string name="battery_screen_timeout">Настройки тайм-аута экрана</string>
     <string name="battery_system_settings">Системные настройки</string>
-    <string name="battery_system_settings_desc">Экономия энергии и тёмная тема требуют WRITE_SECURE_SETTINGS — только ADB/root, как и на вкладке инструментов разработчика. Предоставьте один раз там, и оба будут работать здесь.</string>
+    <string name="battery_system_settings_desc">Экономия энергии и тёмная тема требуют WRITE_SECURE_SETTINGS , только ADB/root, как и на вкладке инструментов разработчика. Предоставьте один раз там, и оба будут работать здесь.</string>
     <string name="battery_saver">Экономия энергии</string>
     <string name="battery_saver_desc">Снизить производительность для продления работы батареи</string>
     <string name="battery_dark_mode">Тёмная тема</string>
@@ -163,7 +163,7 @@
 
     
     <string name="perm_title">Разрешения</string>
-    <string name="perm_subtitle">Предоставляйте по одному. Всё необязательно — приложение корректно работает без них и объясняет, что каждое открывает.</string>
+    <string name="perm_subtitle">Предоставляйте по одному. Всё необязательно , приложение корректно работает без них и объясняет, что каждое открывает.</string>
     <string name="perm_granted">Предоставлено</string>
     <string name="perm_not_granted">Не предоставлено</string>
     <string name="perm_recheck">Проверить снова</string>
@@ -195,7 +195,7 @@
     <string name="settings_language_system">Системный</string>
     <string name="settings_about">О приложении</string>
     <string name="settings_about_name">Oh Shoot</string>
-    <string name="settings_about_desc">Инструмент очистки и системной диагностики Android в один тап. Каждое действие — реальный системный вызов! Никаких фейковых прогресс-баров и плацебо-переключателей.</string>
+    <string name="settings_about_desc">Инструмент очистки и системной диагностики Android в один тап. Каждое действие , реальный системный вызов! Никаких фейковых прогресс-баров и плацебо-переключателей.</string>
     <string name="settings_about_author">Сделано bamBi4k</string>
     <string name="settings_light">Светлая</string>
     <string name="settings_dark">Тёмная</string>
@@ -235,7 +235,7 @@
     <string name="battery_exempt_title">Надёжность в фоне</string>
     <string name="battery_exempt_desc">Исключите Oh Shoot из оптимизации батареи, чтобы запланированные очистки и виджеты запускались вовремя. Без этого Android может откладывать их на часы.</string>
     <string name="battery_exempt_grant">Запросить исключение</string>
-    <string name="battery_exempt_granted">Исключено — фоновая работа будет запускаться надёжно</string>
+    <string name="battery_exempt_granted">Исключено , фоновая работа будет запускаться надёжно</string>
     <string name="battery_exempt_open_settings">Открыть настройки оптимизации батареи</string>
 
     <string name="dash_network">Сеть (30 дней)</string>
@@ -283,7 +283,7 @@
     <string name="boost_evicted">%1$d приложений перезапущено</string>
     <string name="boost_mem">%1$d МБ ОЗУ освобождено</string>
     <string name="dash_deep_clean">Глубокая очистка (вручную)</string>
-    <string name="dash_deep_clean_hint">Android блокирует автоматическое удаление кэша других приложений. Глубокая очистка проведёт вас вручную — 30 секунд, реальные гигабайты.</string>
+    <string name="dash_deep_clean_hint">Android блокирует автоматическое удаление кэша других приложений. Глубокая очистка проведёт вас вручную , 30 секунд, реальные гигабайты.</string>
 
     <string name="tile_summary">Очищено %1$s из %2$d приложений за %3$s</string>
     <string name="tile_summary_no_cache">Подготовлено %1$d приложений за %2$s</string>
@@ -297,7 +297,7 @@
     <string name="network_edit_plan">Изменить план</string>
     <string name="network_set_plan">Задать план</string>
     <string name="network_mobile_of_cap">%1$s из %2$s использовано</string>
-    <string name="network_no_plan_set">План не задан — нажмите для настройки</string>
+    <string name="network_no_plan_set">План не задан , нажмите для настройки</string>
     <string name="network_remaining">Осталось %1$s</string>
     <string name="network_over_cap">Превышен лимит плана</string>
     <string name="network_wifi">Wi-Fi: %1$s</string>
@@ -323,12 +323,12 @@
 
     <string name="tile_label">Очистить</string>
 
-    <string name="analysis_unused_none">Неиспользуемых приложений нет — все открываются регулярно.</string>
+    <string name="analysis_unused_none">Неиспользуемых приложений нет , все открываются регулярно.</string>
 
     <string name="settings_about_hint">Продолжайте нажимать… %1$d/10</string>
     <string name="easter_egg_title">Вы нашли это! 🎉</string>
     <string name="easter_egg_body">Привет, альфа-тестер. Вы нажали эту карточку 10 раз. Никто вам не говорил. Никто не просил. Вы просто сделали это. Именно на такой энергии построено это приложение.\n\nСпасибо, что вы здесь так рано. Спасибо за отчёты об ошибках. Спасибо, что вам не всё равно до мелочей. Это для вас.</string>
-    <string name="easter_egg_signature">— bamBi4k</string>
+    <string name="easter_egg_signature">bamBi4k</string>
     <string name="easter_egg_close">Закрыть</string>
 
     <string name="analysis_unused_truncated">Ваш телефон хранит историю использования приложений всего около %1$d дней. Невозможно определить, какие приложения не открывались 60 дней. Это ограничение ОС устройства, а не Oh Shoot.</string>
@@ -338,9 +338,9 @@
     <string name="dash_charge_of_full">из %1$d мА·ч полного</string>
     <string name="dash_charge_na">счётчик заряда недоступен</string>
 
-    <string name="perf_power_saver_desc" formatted="false">Яркость 15%, тайм-аут экрана 15с, выкл. тактильной отдачи и звуков нажатия, уменьшение громкости медиа.</string>
-    <string name="perf_balanced_desc" formatted="false">Яркость 50%, тайм-аут экрана 1мин, вкл. тактильной отдачи, громкость медиа 60%.</string>
-    <string name="perf_performance_desc" formatted="false">Яркость 100%, тайм-аут экрана 10мин, вкл. тактильной отдачи и звуков нажатия, громкость медиа 80%.</string>
+    <string name="perf_power_saver_desc" formatted="false">Яркость 15%, тайм-аут экрана 15 с, тактильная отдача, звуки нажатия и вибрация при звонке выключены, громкость медиа 30%. Вручную: включите энергосбережение, выберите низкую частоту обновления и установите масштаб анимации 0,5x.</string>
+    <string name="perf_balanced_desc" formatted="false">Яркость 50%, тайм-аут экрана 30 с, тактильная отдача и вибрация при звонке включены, звуки нажатия выключены, громкость медиа 60%. Вручную: выключите энергосбережение, оставьте стандартную частоту обновления и установите масштаб анимации 1x.</string>
+    <string name="perf_performance_desc" formatted="false">Яркость 100%, тайм-аут экрана 10 мин, тактильная отдача, звуки нажатия и вибрация при звонке включены, громкость медиа 80%. Вручную: выключите энергосбережение, выберите максимальную частоту обновления и отключите анимации.</string>
 
     <string name="perf_action_brightness">Яркость: %1$d%%</string>
     <string name="perf_action_timeout">Тайм-аут экрана: %1$s</string>
@@ -351,8 +351,8 @@
     <string name="perf_action_vibrate_ring_on">Вибрация при звонке вкл.</string>
     <string name="perf_action_vibrate_ring_off">Вибрация при звонке выкл.</string>
     <string name="perf_action_media_volume">Громкость медиа: %1$d%%</string>
-    <string name="perf_action_brightness_mode_skipped">Автояркость активна — ручной режим пропущен</string>
-    <string name="perf_action_write_settings_skipped">Нет разрешения «Изменение настроек» — пропущено</string>
+    <string name="perf_action_brightness_mode_skipped">Автояркость активна , ручной режим пропущен</string>
+    <string name="perf_action_write_settings_skipped">Нет разрешения «Изменение настроек» , пропущено</string>
 
     <string name="perf_manual_battery_saver_on">Экономия энергии вкл.</string>
     <string name="perf_manual_battery_saver_off">Экономия энергии выкл.</string>
@@ -371,8 +371,8 @@
     <string name="perf_power_saver_short">Экономия энергии</string>
     <string name="perf_balanced_short">Сбалансированный</string>
     <string name="perf_performance_short">Производительность</string>
-    <string name="perf_preset_info_action">Got it</string>
-    <string name="perf_preset_info_title">Preset details</string>
+    <string name="perf_preset_info_action">Понятно</string>
+    <string name="perf_preset_info_title">Сведения о профиле</string>
 
     <string name="perf_kill_all_confirm_title">Очистить фоновые процессы?</string>
     <string name="perf_kill_all_confirm_message">Android выгрузит все некритичные фоновые приложения. Активные приложения, музыка, навигация и звонки не будут затронуты.</string>
@@ -388,7 +388,7 @@
     <string name="dash_temperature_short">Темп.</string>
 
     <string name="easter_egg_unlock_title">★ АЛЬФА-ОСНОВАТЕЛЬ РАЗБЛОКИРОВАН ★</string>
-    <string name="easter_egg_unlock_body">Вы нашли пасхалку в альфа-сборке. В знак благодарности тема «Альфа-основатель» теперь ваша — навсегда. Она не исчезнет даже в будущих обновлениях.</string>
+    <string name="easter_egg_unlock_body">Вы нашли пасхалку в альфа-сборке. В знак благодарности тема «Альфа-основатель» теперь ваша , навсегда. Она не исчезнет даже в будущих обновлениях.</string>
     <string name="easter_egg_apply_theme">Применить тему «Альфа-основатель»</string>
     <string name="settings_founder_theme_name">Альфа-основатель</string>
 
@@ -399,7 +399,7 @@
     <string name="analysis_sort_title">Сортировать по</string>
     <string name="analysis_sort_size_desc">Размер (сначала большие)</string>
     <string name="analysis_sort_size_asc">Размер (сначала меньшие)</string>
-    <string name="analysis_sort_name">Имя (А–Я)</string>
+    <string name="analysis_sort_name">Имя (А-Я)</string>
     <string name="analysis_sort_date">Дата (сначала новые)</string>
     <string name="analysis_no_matches">Нет файлов, соответствующих поиску.</string>
 
@@ -418,7 +418,7 @@
     <string name="analysis_btn_search">Поиск</string>
     <string name="analysis_btn_sort">Сортировка</string>
 
-    <string name="analysis_stale_message">Данные могли устареть — приложение было очищено после последнего сканирования.</string>
+    <string name="analysis_stale_message">Данные могли устареть , приложение было очищено после последнего сканирования.</string>
     <string name="analysis_stale_action">Пересканировать</string>
 
     <string name="row_menu_preview">Предпросмотр</string>
@@ -436,7 +436,7 @@
     <string name="data_widget_of_cap">из %1$s плана</string>
     <string name="data_widget_of_cap_short">из %1$s</string>
     <string name="data_widget_remaining_word">осталось</string>
-    <string name="data_widget_no_cap">План не задан — нажмите для настройки</string>
+    <string name="data_widget_no_cap">План не задан , нажмите для настройки</string>
 
     <string name="scan_notif_channel">Прогресс сканирования</string>
     <string name="scan_notif_channel_desc">Показывает прогресс, пока Oh Shoot анализирует хранилище</string>
@@ -458,18 +458,19 @@
     <string name="perm_guide_done_body">Вы прошли по всем разрешениям. К любому из них можно вернуться из списка ниже.</string>
 
     <string name="info_got_it">Понятно</string>
+    <string name="info_button_description">Подробнее</string>
 
     <string name="info_battery_time_title">О времени работы батареи</string>
-    <string name="info_battery_time_body">Оценка времени до разрядки батареи на основе текущего уровня заряда и текущего энергопотребления телефона. Реальное использование варьируется — запуск игры или включение GPS сократят это время, простой с выключенным экраном увеличит.\n\nНа устройствах без работающего датчика топлива батареи (включая большинство Samsung) эта оценка недоступна, и карточка показывает только время последней полной зарядки.</string>
+    <string name="info_battery_time_body">Оценка времени до разрядки батареи на основе текущего уровня заряда и текущего энергопотребления телефона. Реальное использование варьируется , запуск игры или включение GPS сократят это время, простой с выключенным экраном увеличит.\n\nНа устройствах без работающего датчика топлива батареи (включая большинство Samsung) эта оценка недоступна, и карточка показывает только время последней полной зарядки.</string>
 
     <string name="info_thermal_title">О тепловом режиме</string>
-    <string name="info_thermal_body">Android сообщает «тепловое состояние» на основе нагрева процессора и батареи телефона. Когда становится жарко, Android замедляет телефон для самозащиты — это и отражает карточка.\n\nНорма: без ограничений.\nСлабое / Умеренное / Сильное: Android постепенно снижает производительность.\nКритическое и выше: телефон может отключиться для охлаждения.</string>
+    <string name="info_thermal_body">Android сообщает «тепловое состояние» на основе нагрева процессора и батареи телефона. Когда становится жарко, Android замедляет телефон для самозащиты , это и отражает карточка.\n\nНорма: без ограничений.\nСлабое / Умеренное / Сильное: Android постепенно снижает производительность.\nКритическое и выше: телефон может отключиться для охлаждения.</string>
 
     <string name="info_network_title">Об использовании сети</string>
-    <string name="info_network_body">Ваш расход мобильных данных за текущий расчётный цикл в сравнении с заданным лимитом. Wi-Fi учитывается отдельно и не входит в план.\n\nДата начала цикла важна — если она задана неверно, цифры не совпадут с приложением оператора. Нажмите «Изменить план», чтобы исправить.</string>
+    <string name="info_network_body">Ваш расход мобильных данных за текущий расчётный цикл в сравнении с заданным лимитом. Wi-Fi учитывается отдельно и не входит в план.\n\nДата начала цикла важна , если она задана неверно, цифры не совпадут с приложением оператора. Нажмите «Изменить план», чтобы исправить.</string>
 
     <string name="info_cpu_title">О загрузке ЦП</string>
-    <string name="info_cpu_body">Общая загрузка ЦП всеми приложениями. Начиная с Android 8 это число доступно только системным приложениям — поэтому на большинстве телефонов оно отображается как недоступное. Мы используем приблизительную оценку, когда устройство случайно позволяет.</string>
+    <string name="info_cpu_body">Общая загрузка ЦП всеми приложениями. Начиная с Android 8 это число доступно только системным приложениям , поэтому на большинстве телефонов оно отображается как недоступное. Мы используем приблизительную оценку, когда устройство случайно позволяет.</string>
 
     <string name="dash_battery_time">Время работы</string>
     <string name="battery_time_to_empty">до разрядки</string>
@@ -477,11 +478,11 @@
     <string name="battery_time_estimate_subtitle">Живая оценка от датчика топлива</string>
     <string name="battery_time_last_full_subtitle">Последняя полная зарядка</string>
     <string name="battery_time_last_full_unavailable">Зарядите до 100% для начала отслеживания</string>
-    <string name="battery_time_na">—</string>
+    <string name="battery_time_na">N/A</string>
     <string name="battery_time_ago">назад</string>
     <string name="battery_time_just_now">Только что</string>
 
-    <string name="battery_time_live_hint">Живая оценка — зависит от использования</string>
+    <string name="battery_time_live_hint">Живая оценка , зависит от использования</string>
 
     <string name="storage_guided_clean">Ручная очистка кэша</string>
     <string name="cache_clean_title">Ручная очистка кэша</string>
@@ -508,11 +509,11 @@
 
     <string name="a11y_service_label">Автоочистка кэша</string>
     <string name="a11y_service_summary">Автоматизирует очистку кэша в настройках</string>
-    <string name="a11y_service_description">Автоматизирует нажатия, необходимые для очистки кэша других приложений. Работает только когда вы запускаете очистку из Oh Shoot — в остальное время служба ничего не делает и не читает и не хранит никаких данных.</string>
+    <string name="a11y_service_description">Автоматизирует нажатия, необходимые для очистки кэша других приложений. Работает только когда вы запускаете очистку из Oh Shoot , в остальное время служба ничего не делает и не читает и не хранит никаких данных.</string>
 
     <string name="a11y_onboarding_title">Автоочистка доступна</string>
     <string name="a11y_onboarding_subtitle">Разовая настройка, компьютер не нужен</string>
-    <string name="a11y_onboarding_explain">Включите службу «Автоочистка кэша» в настройках специальных возможностей. Oh Shoot будет переходить по настройкам от вашего имени и автоматически очищать кэш каждого приложения — без ваших нажатий. Служба ничего не делает, пока вы не запустите очистку из приложения.</string>
+    <string name="a11y_onboarding_explain">Включите службу «Автоочистка кэша» в настройках специальных возможностей. Oh Shoot будет переходить по настройкам от вашего имени и автоматически очищать кэш каждого приложения , без ваших нажатий. Служба ничего не делает, пока вы не запустите очистку из приложения.</string>
     <string name="a11y_onboarding_action">Включить в специальных возможностях</string>
     <string name="a11y_onboarding_privacy">Приватность: служба работает только во время запущенной вами очистки. Она не читает содержимое экрана и ничего не сохраняет. Её можно отключить в любой момент в Настройки → Специальные возможности.</string>
 
@@ -522,7 +523,7 @@
 
     <string name="storage_try_again_lower_threshold">Попробовать с меньшими приложениями (1 МБ+)</string>
 
-    <string name="auto_clean_mass_failure">Автоочистка не сработала на этом устройстве — большинство приложений не удалось очистить автоматически. Попробуйте ручную очистку ниже.</string>
+    <string name="auto_clean_mass_failure">Автоочистка не сработала на этом устройстве , большинство приложений не удалось очистить автоматически. Попробуйте ручную очистку ниже.</string>
     <string name="storage_auto_clean_working">Работа…</string>
     <string name="storage_auto_clean_cancel">Отменить автоочистку</string>
 
@@ -537,18 +538,18 @@
     <string name="shizuku_body_not_running">Shizuku установлен, но не запущен. Откройте приложение Shizuku и запустите его через отладку по Wi-Fi или ADB.</string>
     <string name="shizuku_body_permission_required">Shizuku запущен. Предоставьте этому приложению разрешение на его использование.</string>
     <string name="shizuku_body_ready">Все расширенные функции активны.</string>
-    <string name="shizuku_info_unlock_1">Надёжно останавливать приложения — тот же стоп, что и в настройках</string>
+    <string name="shizuku_info_unlock_1">Надёжно останавливать приложения , тот же стоп, что и в настройках</string>
 
     <string name="shizuku_action_install">Установить Shizuku</string>
     <string name="shizuku_action_open">Открыть Shizuku</string>
     <string name="shizuku_action_grant">Предоставить разрешение</string>
 
     <string name="shizuku_info_title">О Shizuku</string>
-    <string name="shizuku_info_body_1">Shizuku — отдельное приложение с открытым исходным кодом, которое позволяет другим приложениям использовать разрешения уровня ADB без root. Именно так приложения вроде нашего могут делать то, что Android обычно блокирует для обычных приложений.</string>
+    <string name="shizuku_info_body_1">Shizuku , отдельное приложение с открытым исходным кодом, которое позволяет другим приложениям использовать разрешения уровня ADB без root. Именно так приложения вроде нашего могут делать то, что Android обычно блокирует для обычных приложений.</string>
     <string name="shizuku_info_unlocks">С подключённым Shizuku Oh Shoot может:</string>
     <string name="shizuku_info_unlock_2">Правильно управлять фоновыми приложениями, а не просто вежливо просить</string>
     <string name="shizuku_info_unlock_3">Изменять защищённые системные настройки без компьютера</string>
-    <string name="shizuku_info_body_2">Shizuku полностью необязателен. Всё в этом приложении работает и без него — Shizuku лишь делает расширенные функции быстрее и надёжнее. Вы можете отключить его в любой момент, остановив Shizuku в его собственном приложении.</string>
+    <string name="shizuku_info_body_2">Shizuku полностью необязателен. Всё в этом приложении работает и без него , Shizuku лишь делает расширенные функции быстрее и надёжнее. Вы можете отключить его в любой момент, остановив Shizuku в его собственном приложении.</string>
 
     
     <string name="perf_enhanced_title">Расширенное управление</string>
@@ -561,7 +562,7 @@
     <string name="perf_anim_speed_normal">Обычно (1×)</string>
 
     <string name="perf_bg_limit_title">Лимит фоновых процессов</string>
-    <string name="perf_bg_limit_desc">Сколько фоновых приложений Android может держать в памяти. Меньше — больше свободной ОЗУ, но приложения чаще перезагружаются при возврате.</string>
+    <string name="perf_bg_limit_desc">Сколько фоновых приложений Android может держать в памяти. Меньше , больше свободной ОЗУ, но приложения чаще перезагружаются при возврате.</string>
     <string name="perf_bg_limit_default">Системное</string>
     <string name="perf_bg_limit_standard">Стандартный</string>
     <string name="perf_bg_limit_1">Не более 1 процесса</string>
