@@ -339,25 +339,31 @@ fun ThemeSwitch(
     if (theme.id == "vgui") {
         Box(
             modifier = Modifier
-                .size(width = 36.dp, height = 20.dp)
-                .clip(RoundedCornerShape(0.dp))
-                .background(theme.bgCrust)
-                .then(theme.insetBevel())
+                .size(48.dp)
                 .toggleable(
                     value = checked,
                     enabled = enabled,
                     role = androidx.compose.ui.semantics.Role.Switch,
                     onValueChange = onCheckedChange
-                )
-                .padding(2.dp),
-            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 12.dp, height = 14.dp)
-                    .background(theme.bgBase)
-                    .vguiOutset(theme)
-            )
+                    .size(width = 36.dp, height = 20.dp)
+                    .clip(RoundedCornerShape(0.dp))
+                    .background(theme.bgCrust)
+                    .then(theme.insetBevel())
+                    .padding(2.dp),
+                contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 12.dp, height = 14.dp)
+                        .background(theme.bgBase)
+                        .vguiOutset(theme)
+                )
+            }
         }
     } else {
         Switch(
