@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -229,7 +233,12 @@ fun SecondaryButton(
 }
 
 @Composable
-fun ActionRow(label: String, theme: ThemeSpec, onClick: () -> Unit) {
+fun ActionRow(
+    label: String,
+    theme: ThemeSpec,
+    opensSystemSettings: Boolean = false,
+    onClick: () -> Unit
+) {
     val shape = theme.cornerShape(12)
     Row(
         modifier = Modifier
@@ -250,7 +259,12 @@ fun ActionRow(label: String, theme: ThemeSpec, onClick: () -> Unit) {
             softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
-        Text("→", color = theme.buttonPrimaryBg, fontSize = 16.sp)
+        Icon(
+            imageVector = if (opensSystemSettings) Icons.Filled.Settings else Icons.Filled.OpenInNew,
+            contentDescription = null,
+            tint = theme.buttonPrimaryBg,
+            modifier = Modifier.width(18.dp)
+        )
     }
     Spacer(Modifier.height(8.dp))
 }
