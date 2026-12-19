@@ -140,3 +140,16 @@ fn candidate_file_order_prefers_unmarked_original_before_location_rank() {
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].file_indices, vec![0, 1]);
 }
+
+#[test]
+fn candidate_file_order_matches_kotlin_messenger_priority_before_dcim() {
+    let mut messenger = file("messenger", "photo copy.jpg", 4096);
+    messenger.location = "DCIM/WhatsApp/Images".to_owned();
+    let mut pictures = file("pictures", "photo (2).jpg", 4096);
+    pictures.location = "Pictures".to_owned();
+
+    let groups = build_candidate_groups(&[messenger, pictures], 64);
+
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].file_indices, vec![1, 0]);
+}

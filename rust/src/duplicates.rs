@@ -243,7 +243,9 @@ fn location_rank(location: &str) -> u8 {
         "/{}/",
         location.to_lowercase().replace('\\', "/").trim_matches('/')
     );
-    if p.contains("/dcim/camera/") {
+    if p.contains("/whatsapp") || p.contains("/telegram") || p.contains("/signal") {
+        9
+    } else if p.contains("/dcim/camera/") {
         0
     } else if p.contains("/dcim/") {
         1
@@ -253,8 +255,6 @@ fn location_rank(location: &str) -> u8 {
         3
     } else if p.contains("/music/") {
         4
-    } else if p.contains("/whatsapp") || p.contains("/telegram") || p.contains("/signal") {
-        9
     } else if p.contains("/download/") || p.contains("/downloads/") {
         8
     } else {
@@ -382,7 +382,7 @@ pub fn build_candidate_groups(
                 ea.5 != ea.2,
                 ea.6,
                 files[ea.0].modified_time_ms,
-                ea.2.chars().count(),
+                ea.2.encode_utf16().count(),
                 ea.2.as_str(),
                 files[ea.0].location.as_str(),
             )
@@ -390,7 +390,7 @@ pub fn build_candidate_groups(
                     eb.5 != eb.2,
                     eb.6,
                     files[eb.0].modified_time_ms,
-                    eb.2.chars().count(),
+                    eb.2.encode_utf16().count(),
                     eb.2.as_str(),
                     files[eb.0].location.as_str(),
                 ))
