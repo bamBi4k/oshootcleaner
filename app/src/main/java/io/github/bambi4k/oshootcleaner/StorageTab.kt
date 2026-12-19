@@ -362,15 +362,18 @@ fun StorageTab(theme: ThemeSpec) {
 
         ActionRow(
             stringResource(R.string.storage_clear_all_cache),
-            theme
+            theme,
+            opensSystemSettings = true
         ) { CleanupManager.openSystemStorageSettings(context) }
         ActionRow(
             stringResource(R.string.storage_manage_apps),
-            theme
+            theme,
+            opensSystemSettings = true
         ) { CleanupManager.openManageApplications(context) }
         ActionRow(
             stringResource(R.string.storage_manager),
-            theme
+            theme,
+            opensSystemSettings = true
         ) { CleanupManager.openSystemStorageSettings(context) }
         ActionRow(
             stringResource(R.string.storage_open_downloads),
