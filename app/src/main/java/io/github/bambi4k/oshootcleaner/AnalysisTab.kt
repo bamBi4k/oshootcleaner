@@ -1314,15 +1314,16 @@ private fun MinSizeRow(value: Long, theme: ThemeSpec, onChange: (Long) -> Unit) 
 }
 
 private fun scopeSummary(context: Context, scope: DuplicateScope): String {
-    val parts = mutableListOf<String>()
-    if (scope.includeImages) parts += context.getString(R.string.analysis_scope_images)
-    if (scope.includeVideos) parts += context.getString(R.string.analysis_scope_videos)
-    if (scope.includeAudio) parts += context.getString(R.string.analysis_scope_audio)
-    if (scope.includeDownloads) parts += context.getString(R.string.analysis_scope_downloads)
-    if (scope.includeInternal) parts += context.getString(R.string.analysis_scope_internal)
-    if (scope.includeSdCard) parts += context.getString(R.string.analysis_scope_sdcard)
+    val parts = buildList {
+        if (scope.includeImages) add("img")
+        if (scope.includeVideos) add("vid")
+        if (scope.includeAudio) add("aud")
+        if (scope.includeDownloads) add("dl")
+        if (scope.includeInternal) add("int")
+        if (scope.includeSdCard) add("sd")
+    }
     return if (parts.isEmpty()) context.getString(R.string.unavailable)
-    else parts.joinToString(" · ")
+    else parts.joinToString(" + ")
 }
 
 private suspend fun scanEverything(
