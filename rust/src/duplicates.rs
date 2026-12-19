@@ -42,7 +42,7 @@ fn trim_separators(value: &str) -> &str {
 }
 
 fn strip_numeric_suffix(value: &str) -> &str {
-    let Some(open) = value.rfind(|c| c == '(' || c == '[') else { return value };
+    let Some(open) = value.rfind(['(', '[']) else { return value };
     let Some(close) = value.chars().last() else { return value };
     let opening = value.as_bytes().get(open).copied();
     if !matches!((opening, close), (Some(b'('), ')') | (Some(b'['), ']')) {
@@ -135,7 +135,7 @@ pub fn normalize_weak_stem(strong: &str) -> String {
         while i > 0 && bytes[i - 1].is_ascii_digit() { i -= 1; }
         let digits = bytes.len() - i;
         if (1..=2).contains(&digits) && i > 0 && matches!(bytes[i - 1], b'-' | b'_') && i > 1 {
-            return strong[..i - 1].trim_end_matches(|c| matches!(c, '.' | '_' | '-' | ' ')).to_owned();
+            return strong[..i - 1].trim_end_matches(['.', '_', '-', ' ']).to_owned();
         }
     }
     strong.to_owned()
