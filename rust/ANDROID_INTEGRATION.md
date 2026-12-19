@@ -1,6 +1,6 @@
 # Android integration architecture
 
-Status: Stages 1-3 validated; Stage 4 JNI content-verification adapter implemented and awaiting desktop/Android build and device validation
+Status: Stages 1-3 validated; Stage 4 JNI content-verification adapter build-validated and initial real-device parity passed
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
@@ -8,7 +8,7 @@ Current core baseline: `0.1.0-alpha.25`
 
 Introduce the Rust core into the existing Android application incrementally, without replacing the Kotlin/Compose application or moving Android framework responsibilities into Rust. The first production vertical slice is duplicate scanning: Kotlin continues to query MediaStore and own permissions, while Rust performs candidate grouping, fingerprinting, full SHA-256 verification, and deterministic result assembly.
 
-This document is an implementation contract for the bridge work. The descriptor-backed verifier is implemented, but its build and real-device parity are not yet validated.
+This document is an implementation contract for the bridge work. The descriptor-backed verifier is implemented, builds successfully for Android, and has passed an initial non-empty real MediaStore parity run. Large-file and failure-path device fixtures remain outstanding.
 
 ## Current repository state
 
@@ -264,3 +264,32 @@ additional reads during parity testing and is not a production-path switch.
 Not yet validated: desktop Cargo checks after this integration, Android Kotlin/
 JNI compilation, provider behavior on a physical device, large-file second-open
 hashing, cancellation during a live provider read, and final content parity.
+
+
+### Stage 4 initial real-device content parity
+
+Validated on a physical Android device on 2026-12-19 using the opt-in Rust
+debug build. The Android Gradle task completed successfully:
+
+```text
+BUILD SUCCESSFUL
+```
+
+A real MediaStore scan containing 8,920 eligible entries reported:
+
+```text
+Real MediaStore candidate parity PASSED: files=8920, groups=1
+Real MediaStore content verification parity PASSED: groups=1
+```
+
+This confirms that the Android JNI verifier can receive detached descriptors
+from the MediaStore-backed URI provider, execute the Rust verification
+pipeline, and match Kotlin's verified result for the observed candidate group.
+A repeated scan produced the same parity result.
+
+This is an initial real-device validation, not full Stage 4 acceptance. The
+current fixture does not establish that a candidate exceeded the 128 KiB
+fingerprint threshold, so the second-open full SHA-256 path still needs an
+explicit device fixture. Provider failure, short-read, cancellation during
+active hashing, and multi-group mixed-content parity also remain to be tested.
+Kotlin continues to own the published scan result.

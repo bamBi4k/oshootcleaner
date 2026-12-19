@@ -463,8 +463,15 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         session.finish().map_err(|_| ())?;
         let overall_status = if failures.is_empty() {
             NativeStatusCode::Ok
-        } else {
+        } else if failures.iter().any(|failure| {
+            matches!(
+                failure.status,
+                NativeStatusCode::IoFailure
+            )
+        }) {
             NativeStatusCode::IoFailure
+        } else {
+            NativeStatusCode::InvalidArgument
         };
         let result = NativeDuplicateScanResult {
             contract_version: DUPLICATE_SCAN_CONTRACT_VERSION,
