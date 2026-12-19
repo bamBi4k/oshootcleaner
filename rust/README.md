@@ -23,6 +23,7 @@ cargo build --release
 - Sensitive package and excluded-path predicates.
 - Pure unused-app eligibility filtering over Android UsageStats snapshots.
 - App inventory processing for launcher/system classification, StorageStats aggregation, missing-stat handling and deterministic size ordering.
+- Large-file metadata filtering by threshold, media category and volume scope, URI deduplication, and download/cache aggregation.
 - Saturating storage-category aggregation.
 - Battery fuel-gauge estimator and time-weighted smoothing.
 - Data-plan usage calculations and safe filename formatting.
