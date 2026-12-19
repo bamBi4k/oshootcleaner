@@ -95,6 +95,7 @@ pub struct NativeProgressSnapshot {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NativeVerifiedGroup {
     pub file_indices: Vec<u32>,
+    pub size_bytes: u64,
     pub wasted_bytes: u64,
 }
 
@@ -119,6 +120,48 @@ pub struct NativeDuplicateScanResult {
     pub failures: Vec<NativeFileFailure>,
     pub processed_operations: u64,
     pub total_operations: u64,
+}
+
+impl NativeDuplicateScanResult {
+    /// Encodes the result into a stable primitive-only LongArray payload.
+    ///
+    /// Layout:
+    /// [version, overallStatus, processed, total, groupCount,
+    ///  (sizeBytes, wastedBytes, indexCount, indices...)*,
+    ///  failureCount, (fileIndex, stage, status)*]
+    ///
+    /// All unsigned values must fit a signed JNI jlong. Returning None means
+    /// the result cannot be represented without truncation.
+    pub fn encode(&self, overall_status: NativeStatusCode) -> Option<Vec<i64>> {
+        if self.contract_version != DUPLICATE_SCAN_CONTRACT_VERSION {
+            return None;
+        }
+
+        let mut values = Vec::new();
+        values.push(i64::from(self.contract_version));
+        values.push(i64::from(overall_status as i32));
+        values.push(i64::try_from(self.processed_operations).ok()?);
+        values.push(i64::try_from(self.total_operations).ok()?);
+        values.push(i64::try_from(self.groups.len()).ok()?);
+
+        for group in &self.groups {
+            if group.file_indices.len() < 2 {
+                return None;
+            }
+            values.push(i64::try_from(group.size_bytes).ok()?);
+            values.push(i64::try_from(group.wasted_bytes).ok()?);
+            values.push(i64::try_from(group.file_indices.len()).ok()?);
+            values.extend(group.file_indices.iter().map(|index| i64::from(*index)));
+        }
+
+        values.push(i64::try_from(self.failures.len()).ok()?);
+        for failure in &self.failures {
+            values.push(i64::from(failure.file_index));
+            values.push(i64::from(failure.stage as i32));
+            values.push(i64::from(failure.status as i32));
+        }
+        Some(values)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -262,6 +305,66 @@ mod tests {
             validate_group_indices(&[Vec::new()], 1),
             Err(ContractValidationError::EmptyGroup)
         );
+    }
+
+    #[test]
+    fn encodes_verified_groups_failures_and_progress_without_loss() {
+        let result = NativeDuplicateScanResult {
+            contract_version: DUPLICATE_SCAN_CONTRACT_VERSION,
+            groups: vec![NativeVerifiedGroup {
+                file_indices: vec![2, 5, 8],
+                size_bytes: 4096,
+                wasted_bytes: 8192,
+            }],
+            failures: vec![NativeFileFailure {
+                file_index: 7,
+                stage: NativeFailureStage::FullHash,
+                status: NativeStatusCode::IoFailure,
+            }],
+            processed_operations: 6,
+            total_operations: 7,
+        };
+
+        assert_eq!(
+            result.encode(NativeStatusCode::Ok),
+            Some(vec![
+                1, 0, 6, 7, 1,
+                4096, 8192, 3, 2, 5, 8,
+                1, 7, 2, 5,
+            ])
+        );
+    }
+
+    #[test]
+    fn rejects_result_values_that_cannot_fit_jlong() {
+        let result = NativeDuplicateScanResult {
+            contract_version: DUPLICATE_SCAN_CONTRACT_VERSION,
+            groups: vec![NativeVerifiedGroup {
+                file_indices: vec![0, 1],
+                size_bytes: u64::MAX,
+                wasted_bytes: 1,
+            }],
+            failures: Vec::new(),
+            processed_operations: 2,
+            total_operations: 2,
+        };
+        assert_eq!(result.encode(NativeStatusCode::Ok), None);
+    }
+
+    #[test]
+    fn rejects_single_member_verified_groups() {
+        let result = NativeDuplicateScanResult {
+            contract_version: DUPLICATE_SCAN_CONTRACT_VERSION,
+            groups: vec![NativeVerifiedGroup {
+                file_indices: vec![0],
+                size_bytes: 4096,
+                wasted_bytes: 0,
+            }],
+            failures: Vec::new(),
+            processed_operations: 1,
+            total_operations: 1,
+        };
+        assert_eq!(result.encode(NativeStatusCode::Ok), None);
     }
 
     #[test]
