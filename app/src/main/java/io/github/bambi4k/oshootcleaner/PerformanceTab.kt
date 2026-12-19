@@ -529,8 +529,7 @@ fun PerformanceTab(theme: ThemeSpec) {
             Spacer(Modifier.height(16.dp))
 
             // --- Restore defaults ---
-            val restoreShape = theme.cornerShape(12)
-            SecondaryButton(
+                    SecondaryButton(
                 label = stringResource(R.string.perf_reset_enhanced),
                 theme = theme,
                 enabled = shizukuReady
@@ -772,8 +771,9 @@ private fun EnhancedProcessLimitRow(
                     text = {
                         Text(
                             processLimitLabel(limit),
-                            color = if (limit == current) theme.buttonPrimaryBg
-                            else theme.fontsPrimary,
+                            color = if (limit == current) {
+                                if (theme.id == "vgui") theme.fontsLinks else theme.buttonPrimaryBg
+                            } else theme.fontsPrimary,
                             fontSize = 13.sp,
                             fontWeight = if (limit == current) FontWeight.SemiBold
                             else FontWeight.Normal
@@ -865,7 +865,7 @@ private fun PresetCard(
         ) {
             Text(
                 "i",
-                color = if (theme.id == "vgui") theme.fontsLinks else theme.fontsLinks,
+                color = theme.fontsLinks,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
