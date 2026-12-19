@@ -11,6 +11,11 @@ package io.github.bambi4k.oshootcleaner
  * Stage values: 0 none, 1 large files, 2 downloads, 3 duplicate candidates,
  * 4 duplicate verification.
  */
+internal data class RustNativeCandidateGroup(
+    val sizeBytes: Long,
+    val fileIndices: IntArray,
+)
+
 internal data class RustNativeProgress(
     val runId: Long,
     val status: Int,
@@ -49,9 +54,83 @@ internal object RustNativeBridge {
     private external fun nativeCancelSession(handle: Long): Int
     private external fun nativeSessionProgress(handle: Long): LongArray?
     private external fun nativeDestroySession(handle: Long): Int
+    private external fun nativeBuildDuplicateCandidates(
+        canonicalKeys: Array<String>,
+        displayNames: Array<String>,
+        locations: Array<String>,
+        sizes: LongArray,
+        modifiedTimes: LongArray,
+        minimumSizeBytes: Long,
+    ): LongArray?
 
     fun isBridgeCompatible(): Boolean =
         nativeBridgeVersion() == EXPECTED_BRIDGE_VERSION
+
+    /**
+     * Builds metadata-only candidate groups. The input arrays must contain
+     * the same Kotlin-filtered files in identical original encounter order.
+     * Returned indices address that original order, not a compacted Rust list.
+     * Null indicates invalid input or a native/JNI allocation failure.
+     */
+    fun buildDuplicateCandidates(
+        canonicalKeys: Array<String>,
+        displayNames: Array<String>,
+        locations: Array<String>,
+        sizes: LongArray,
+        modifiedTimes: LongArray,
+        minimumSizeBytes: Long,
+    ): List<RustNativeCandidateGroup>? {
+        val count = canonicalKeys.size
+        if (
+            displayNames.size != count ||
+            locations.size != count ||
+            sizes.size != count ||
+            modifiedTimes.size != count ||
+            minimumSizeBytes < 0L ||
+            sizes.any { it < 0L } ||
+            modifiedTimes.any { it < 0L }
+        ) {
+            return null
+        }
+
+        val encoded = nativeBuildDuplicateCandidates(
+            canonicalKeys,
+            displayNames,
+            locations,
+            sizes,
+            modifiedTimes,
+            minimumSizeBytes,
+        ) ?: return null
+
+        if (encoded.isEmpty() || encoded[0] < 0L || encoded[0] > Int.MAX_VALUE.toLong()) {
+            return null
+        }
+
+        val groupCount = encoded[0].toInt()
+        val groups = ArrayList<RustNativeCandidateGroup>(groupCount)
+        var cursor = 1
+        repeat(groupCount) {
+            if (cursor + 1 >= encoded.size) return null
+            val sizeBytes = encoded[cursor++]
+            val indexCountLong = encoded[cursor++]
+            if (sizeBytes < 0L || indexCountLong < 2L || indexCountLong > Int.MAX_VALUE.toLong()) {
+                return null
+            }
+            val indexCount = indexCountLong.toInt()
+            if (indexCount > encoded.size - cursor) return null
+            val indices = IntArray(indexCount)
+            for (index in 0 until indexCount) {
+                val value = encoded[cursor++]
+                if (value < 0L || value > Int.MAX_VALUE.toLong() || value >= count.toLong()) {
+                    return null
+                }
+                indices[index] = value.toInt()
+            }
+            groups += RustNativeCandidateGroup(sizeBytes, indices)
+        }
+        if (cursor != encoded.size) return null
+        return groups
+    }
 
     /** Creates a native session, or returns zero if creation failed. */
     fun createSession(): Long = nativeCreateSession()

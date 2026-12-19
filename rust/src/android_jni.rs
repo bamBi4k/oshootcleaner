@@ -5,12 +5,20 @@
 //! cross this boundary.
 
 use core::ffi::c_void;
-use jni::sys::{jint, jlong, jlongArray as JLongArrayRaw, jobject, JNIEnv as JniNativeEnv};
+use jni::objects::{JObjectArray, JString};
+use jni::sys::{
+    jint, jlong, jlongArray as JLongArrayRaw, jobject, jobjectArray as JObjectArrayRaw,
+    JNIEnv as JniNativeEnv,
+};
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::OnceLock;
 
-use crate::jni_contract::{NativeProgressSnapshot, NativeStatusCode};
+use crate::duplicates::build_candidate_groups;
+use crate::jni_contract::{
+    validate_request, NativeDuplicateScanRequest, NativeFileMetadata, NativeProgressSnapshot,
+    NativeStatusCode, DUPLICATE_SCAN_CONTRACT_VERSION,
+};
 use crate::native_sessions::NativeSessionRegistry;
 
 /// Version of the Kotlin/Rust bridge contract.
@@ -112,6 +120,134 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         return core::ptr::null_mut();
     }
     array.into_raw()
+}
+
+
+fn read_string_array(
+    env: &mut JNIEnv<'_>,
+    raw_array: JObjectArrayRaw,
+) -> Result<Vec<String>, ()> {
+    if raw_array.is_null() {
+        return Err(());
+    }
+    let array = unsafe { JObjectArray::from_raw(raw_array) };
+    let length = env.get_array_length(&array).map_err(|_| ())?;
+    let mut values = Vec::with_capacity(length as usize);
+    for index in 0..length {
+        let object = env
+            .get_object_array_element(&array, index)
+            .map_err(|_| ())?;
+        if object.is_null() {
+            return Err(());
+        }
+        let value = JString::from(object);
+        let value = env.get_string(&value).map_err(|_| ())?;
+        values.push(value.to_string_lossy().into_owned());
+    }
+    Ok(values)
+}
+
+fn read_long_array(env: &mut JNIEnv<'_>, raw_array: jni::sys::jlongArray) -> Result<Vec<jlong>, ()> {
+    if raw_array.is_null() {
+        return Err(());
+    }
+    let array = unsafe { jni::objects::JLongArray::from_raw(raw_array) };
+    let length = env.get_array_length(&array).map_err(|_| ())?;
+    let mut values = vec![0; length as usize];
+    env.get_long_array_region(&array, 0, &mut values)
+        .map_err(|_| ())?;
+    Ok(values)
+}
+
+fn candidate_result_values(groups: &[crate::duplicates::CandidateGroup]) -> Option<Vec<jlong>> {
+    let group_count = jlong::try_from(groups.len()).ok()?;
+    let mut values = Vec::new();
+    values.push(group_count);
+    for group in groups {
+        values.push(jlong::try_from(group.size_bytes).ok()?);
+        values.push(jlong::try_from(group.file_indices.len()).ok()?);
+        for &index in &group.file_indices {
+            values.push(jlong::try_from(index).ok()?);
+        }
+    }
+    Some(values)
+}
+
+/// Builds candidate groups from Kotlin-filtered metadata.
+///
+/// The returned LongArray is encoded as:
+/// [groupCount, sizeBytes, indexCount, index..., sizeBytes, indexCount, ...].
+/// Every index refers to the original parallel-array position.
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeBuildDuplicateCandidates(
+    raw_env: *mut JniNativeEnv,
+    _receiver: jobject,
+    raw_canonical_keys: JObjectArrayRaw,
+    raw_display_names: JObjectArrayRaw,
+    raw_locations: JObjectArrayRaw,
+    raw_sizes: jni::sys::jlongArray,
+    raw_modified_times: jni::sys::jlongArray,
+    minimum_size_bytes: jlong,
+) -> JLongArrayRaw {
+    if raw_env.is_null()
+        || raw_canonical_keys.is_null()
+        || raw_display_names.is_null()
+        || raw_locations.is_null()
+        || raw_sizes.is_null()
+        || raw_modified_times.is_null()
+        || minimum_size_bytes < 0
+    {
+        return core::ptr::null_mut();
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let canonical_keys = read_string_array(&mut env, raw_canonical_keys)?;
+        let display_names = read_string_array(&mut env, raw_display_names)?;
+        let locations = read_string_array(&mut env, raw_locations)?;
+        let sizes = read_long_array(&mut env, raw_sizes)?;
+        let modified_times = read_long_array(&mut env, raw_modified_times)?;
+
+        let count = canonical_keys.len();
+        if display_names.len() != count
+            || locations.len() != count
+            || sizes.len() != count
+            || modified_times.len() != count
+        {
+            return Err(());
+        }
+
+        let mut files = Vec::with_capacity(count);
+        for index in 0..count {
+            let size_bytes = u64::try_from(sizes[index]).map_err(|_| ())?;
+            let modified_time_ms = u64::try_from(modified_times[index]).map_err(|_| ())?;
+            files.push(NativeFileMetadata {
+                canonical_key: canonical_keys[index].clone(),
+                display_name: display_names[index].clone(),
+                relative_path: locations[index].clone(),
+                size_bytes,
+                modified_time_ms,
+            });
+        }
+
+        let request = NativeDuplicateScanRequest {
+            contract_version: DUPLICATE_SCAN_CONTRACT_VERSION,
+            files,
+            minimum_size_bytes: minimum_size_bytes as u64,
+        };
+        validate_request(&request).map_err(|_| ())?;
+        let inputs = request.duplicate_inputs();
+        let groups = build_candidate_groups(&inputs, request.minimum_size_bytes);
+        let values = candidate_result_values(&groups).ok_or(())?;
+        let array = env.new_long_array(values.len() as i32).map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
+        Ok::<JLongArrayRaw, ()>(array.into_raw())
+    }));
+
+    match result {
+        Ok(Ok(array)) => array,
+        _ => core::ptr::null_mut(),
+    }
 }
 
 /// Removes the public handle and requests cancellation of active work.

@@ -16,7 +16,7 @@ This document is an implementation contract for the bridge work. It does not cla
 - Rust builds as an `rlib` and `cdylib`; the Android build remains opt-in.
 - `rust/` contains a platform-independent processing core and a narrowly isolated Android JNI adapter.
 - The Rust duplicate verifier accepts a host-provided reader factory (`Read + Seek`), so Android I/O can remain outside the core.
-- The Kotlin `DuplicateFinder` remains the production implementation and parity reference.
+- The Kotlin `DuplicateFinder` remains the production implementation and parity reference. The first synchronous JNI metadata-candidate method is now available for opt-in parity testing; it does not open files or replace the production path.
 - The Rust scan lifecycle supports run identity, ordered stages, progress, and thread-safe cancellation.
 
 ## Boundary and ownership rules
@@ -141,8 +141,21 @@ it and requests cooperative cancellation. No descriptor handoff or scan
 execution is included in this stage.
 
 The Android adapter uses the `jni` crate for safe JNI array construction.
-The existing bridge version remains 1 because the lifecycle API is additive
-and does not change the existing version method's behavior.
+The existing bridge version remains 1 because the new methods are additive and
+preserve the existing version method's behavior.
+
+### Stage 3 candidate JNI entry point
+
+`nativeBuildDuplicateCandidates` accepts parallel arrays for canonical keys,
+display names, locations, sizes, and modification times, plus the minimum
+size. It validates nullability, equal array lengths, non-negative numeric
+metadata, and canonical identities before converting the versioned DTO into
+Rust candidate inputs. Its `LongArray` response is encoded as
+`[groupCount, sizeBytes, indexCount, index...]`; indices always address the
+original Kotlin array order. The Kotlin wrapper validates and decodes this
+payload into `RustNativeCandidateGroup` values. Kotlin remains responsible for
+all MediaStore/scope eligibility filtering and URI retention. This method is
+metadata-only: no descriptor is opened and no content is hashed.
 
 
 ## Stage 2 device validation
