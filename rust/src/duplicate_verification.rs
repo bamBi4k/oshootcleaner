@@ -195,3 +195,189 @@ where
         })
     })?
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scan_lifecycle::ScanStatus;
+    use std::io::Cursor;
+
+    fn file(key: &str, size_bytes: u64) -> DuplicateInput {
+        DuplicateInput {
+            canonical_key: key.to_owned(),
+            name: format!("photo-{key}.jpg"),
+            size_bytes,
+            location: "DCIM/Camera".to_owned(),
+            modified_time_ms: 1,
+        }
+    }
+
+    fn candidate(indices: Vec<usize>, size_bytes: u64) -> CandidateGroup {
+        CandidateGroup {
+            file_indices: indices,
+            size_bytes,
+            normalized_stem: "photo".to_owned(),
+            extension: "jpg".to_owned(),
+        }
+    }
+
+    fn session_at_verification() -> ScanSession {
+        let session = ScanSession::new(1);
+        for stage in [
+            ScanStage::LargeFiles,
+            ScanStage::Downloads,
+            ScanStage::DuplicateCandidates,
+        ] {
+            session.run_stage(stage, || ()).unwrap();
+        }
+        session
+    }
+
+    #[test]
+    fn hashes_small_candidates_and_returns_only_exact_matches() {
+        let bytes = vec![0x42; 4096];
+        let files = vec![file("a", 4096), file("b", 4096), file("c", 4096)];
+        let candidates = [candidate(vec![0, 1, 2], 4096)];
+        let result = verify_candidate_files(
+            &session_at_verification(),
+            &files,
+            &candidates,
+            |_| Ok::<_, ()>(Cursor::new(bytes.clone())),
+        )
+        .unwrap();
+
+        assert_eq!(result.groups.len(), 1);
+        assert_eq!(result.groups[0].file_indices, vec![0, 1, 2]);
+        assert!(result.failures.is_empty());
+        assert_eq!(result.processed_files, 3);
+        assert_eq!(result.total_file_operations, 3);
+    }
+
+    #[test]
+    fn large_candidates_require_matching_full_hashes() {
+        let size = FINGERPRINT_FULL_THRESHOLD as usize + 1;
+        let original = vec![0x11; size];
+        let mut changed = original.clone();
+        changed[70_000] ^= 0xff;
+        let files = vec![file("a", size as u64), file("b", size as u64)];
+        let candidates = [candidate(vec![0, 1], size as u64)];
+
+        let result = verify_candidate_files(
+            &session_at_verification(),
+            &files,
+            &candidates,
+            |index| {
+                Ok::<_, ()>(Cursor::new(if index == 0 {
+                    original.clone()
+                } else {
+                    changed.clone()
+                }))
+            },
+        )
+        .unwrap();
+
+        assert!(result.groups.is_empty());
+        assert!(result.failures.is_empty());
+        assert_eq!(result.processed_files, 4);
+        assert_eq!(result.total_file_operations, 4);
+    }
+
+    #[test]
+    fn large_identical_files_are_fully_hashed_and_verified() {
+        let size = FINGERPRINT_FULL_THRESHOLD as usize + 1;
+        let bytes = vec![0x27; size];
+        let files = vec![file("a", size as u64), file("b", size as u64)];
+        let candidates = [candidate(vec![0, 1], size as u64)];
+
+        let result = verify_candidate_files(
+            &session_at_verification(),
+            &files,
+            &candidates,
+            |_| Ok::<_, ()>(Cursor::new(bytes.clone())),
+        )
+        .unwrap();
+
+        assert_eq!(result.groups.len(), 1);
+        assert_eq!(result.groups[0].file_indices, vec![0, 1]);
+        assert_eq!(result.processed_files, 4);
+    }
+
+    #[test]
+    fn open_failures_are_reported_without_aborting_other_files() {
+        let bytes = vec![0x31; 4096];
+        let files = vec![file("a", 4096), file("b", 4096)];
+        let candidates = [candidate(vec![0, 1], 4096)];
+
+        let result = verify_candidate_files(
+            &session_at_verification(),
+            &files,
+            &candidates,
+            |index| {
+                if index == 1 {
+                    Err("descriptor unavailable")
+                } else {
+                    Ok(Cursor::new(bytes.clone()))
+                }
+            },
+        )
+        .unwrap();
+
+        assert!(result.groups.is_empty());
+        assert_eq!(result.failures.len(), 1);
+        assert_eq!(result.failures[0].file_index, 1);
+        assert!(matches!(
+            result.failures[0].kind,
+            DuplicateHashFailureKind::Open("descriptor unavailable")
+        ));
+        assert_eq!(result.processed_files, 2);
+        assert!(!result.is_complete());
+    }
+
+    #[test]
+    fn short_reads_are_reported_as_fingerprint_failures() {
+        let files = vec![file("a", 4096), file("b", 4096)];
+        let candidates = [candidate(vec![0, 1], 4096)];
+
+        let result = verify_candidate_files(
+            &session_at_verification(),
+            &files,
+            &candidates,
+            |_| Ok::<_, ()>(Cursor::new(vec![0x55; 128])),
+        )
+        .unwrap();
+
+        assert_eq!(result.failures.len(), 2);
+        assert!(result.failures.iter().all(|failure| {
+            failure.stage == DuplicateHashStage::Fingerprint
+                && matches!(
+                    failure.kind,
+                    DuplicateHashFailureKind::Io(ref error)
+                        if error.kind() == io::ErrorKind::UnexpectedEof
+                )
+        }));
+        assert!(result.groups.is_empty());
+    }
+
+    #[test]
+    fn cancellation_during_reader_open_aborts_verification() {
+        let session = session_at_verification();
+        let worker = session.clone();
+        let files = vec![file("a", 4096), file("b", 4096)];
+        let candidates = [candidate(vec![0, 1], 4096)];
+
+        let result = verify_candidate_files(
+            &session,
+            &files,
+            &candidates,
+            move |_| {
+                worker.request_cancel();
+                Ok::<_, ()>(Cursor::new(vec![0x66; 4096]))
+            },
+        );
+
+        assert!(matches!(result, Err(ScanError::Cancelled)));
+        assert_eq!(session.progress().status, ScanStatus::Cancelled);
+        assert_eq!(session.progress().completed_stages, 3);
+    }
+}
