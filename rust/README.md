@@ -14,12 +14,12 @@ cargo bench
 cargo build --release
 ```
 
-## Current alpha.20 scope
+## Current alpha.21 scope
 
 - Streaming SHA-256 with exact reported-length validation, plus cooperative cancellation checks between bounded reads. Candidate fingerprinting supports the same cancellation behavior for both head and tail reads.
 - Head/tail candidate fingerprints. These are prefilters only; large-file matches require full SHA-256.
 - Duplicate candidate grouping with same-size and same-extension constraints, multilingual copy-marker normalization, weak numbered suffix handling, and stable ranking.
-- Exact duplicate verification: small files use their complete fingerprint; large files require matching full SHA-256 after matching head/tail fingerprints. Missing or unreadable hashes are excluded.
+- End-to-end duplicate verification now opens candidate files through a host-supplied reader factory, fingerprints each candidate with cancellation, and fully hashes only large files with matching fingerprints. Per-file open/read failures are retained with the original file index and failing phase; cancellation discards the in-flight verification result. Only exact content matches are returned.
 - Sensitive package and excluded-path predicates.
 - Pure unused-app eligibility filtering over Android UsageStats snapshots.
 - App inventory processing for launcher/system classification, StorageStats aggregation, missing-stat handling and deterministic size ordering.
@@ -30,7 +30,7 @@ cargo build --release
 - Scan lifecycle primitives provide monotonic run IDs, stale-run detection, ordered stage progress, cancellation requests and terminal states. Item-level checkpoints expose processed/total counts and observe cancellation between items. The generic item processor retains successful outputs, records individual item failures with their original indices, and aborts without publishing a partial batch when cancelled.
 - The snapshot-aware pipeline commits large-file, download and duplicate sections as each stage completes. It preserves cache, unused-app and foreign-cache sections, and retains already completed pipeline sections if a later stage is cancelled. The Android host must check run identity before publishing a snapshot.
 - Generic per-item scan processing supports partial success: unreadable or otherwise failed items are counted and retained as indexed failures while successful items remain available. Android adapters must map these results into the relevant AnalysisSection partial status and must not interpret a failed item as a missing or empty scan.
-- Cancellable hashing returns a distinct cancellation error rather than misclassifying cancellation as an I/O failure. Cancellation is checked before and after each read; a single blocking read is not forcibly interrupted. Android adapters should use bounded ContentResolver descriptor reads and close the descriptor when cancellation is requested.
+- Cancellable hashing returns a distinct cancellation error rather than misclassifying cancellation as an I/O failure. The duplicate verification workflow uses these cancellable primitives for both fingerprint and full-hash passes, and exposes file-operation progress. Cancellation is checked before and after each read; a single blocking read is not forcibly interrupted. Android adapters should use bounded ContentResolver descriptor reads and close the descriptor when cancellation is requested.
 - Generic per-item scan processing supports partial success: unreadable or otherwise failed items are counted and retained as indexed failures while successful items remain available. Android adapters must map these results into the relevant AnalysisSection partial status and must not interpret a failed item as a missing or empty scan.
 - Explicit distinction between a successful empty scan and an unavailable scan, plus aggregate completion and available-section counts.
 - Saturating storage-category aggregation.
@@ -49,4 +49,4 @@ The Android host must still acquire MediaStore rows, content descriptors, usage 
 
 No unsafe Rust is used. Do not report a duplicate until the complete content hash matches and the stream length is unchanged. Candidate grouping only narrows work; it does not prove file equality.
 
-Version: 0.1.0-alpha.20
+Version: 0.1.0-alpha.21
