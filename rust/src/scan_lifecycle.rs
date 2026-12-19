@@ -1,8 +1,8 @@
 //! Thread-safe scan lifecycle primitives.
 //!
 //! The Android host owns scheduling and framework I/O. This module provides
-//! deterministic run identity, cancellation checkpoints, ordered stage
-//! progress, and a guard against accepting results from superseded scans.
+//! deterministic run identity, cancellation checkpoints, ordered stage progress,
+//! and a guard against accepting results from superseded scans.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -44,6 +44,10 @@ pub struct ScanProgress {
     pub current_stage: Option<ScanStage>,
     pub completed_stages: u8,
     pub total_stages: u8,
+    /// Number of items completed in the active stage.
+    pub processed_items: u64,
+    /// Number of items expected in the active stage, when known.
+    pub total_items: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -70,6 +74,8 @@ impl ScanSession {
                 current_stage: None,
                 completed_stages: 0,
                 total_stages: TOTAL_SCAN_STAGES,
+                processed_items: 0,
+                total_items: 0,
             })),
         }
     }
@@ -86,7 +92,7 @@ impl ScanSession {
         self.cancellation.load(Ordering::Acquire)
     }
 
-    /// Requests cancellation. The active stage may finish before observing it.
+    /// Requests cancellation. The active item may finish before the next checkpoint.
     pub fn request_cancel(&self) {
         self.cancellation.store(true, Ordering::Release);
         let mut progress = self.lock_progress();
@@ -95,11 +101,40 @@ impl ScanSession {
         }
     }
 
-    /// Runs one ordered stage, checking cancellation before and after it.
+    /// Updates item-level progress and observes cancellation between items.
     ///
-    /// Existing processing functions are synchronous and do not yet expose
-    /// per-item checkpoints, so cancellation is observed at stage boundaries.
-    pub fn run_stage<T>(&self, stage: ScanStage, operation: impl FnOnce() -> T) -> Result<T, ScanError> {
+    /// Call only from the currently active stage. The processed count must be
+    /// monotonic and must not exceed the total when the total is known.
+    pub fn checkpoint(
+        &self,
+        stage: ScanStage,
+        processed_items: u64,
+        total_items: u64,
+    ) -> Result<(), ScanError> {
+        let mut progress = self.lock_progress();
+        if self.is_cancelled() {
+            progress.status = ScanStatus::Cancelled;
+            progress.current_stage = None;
+            return Err(ScanError::Cancelled);
+        }
+        if progress.status != ScanStatus::Running
+            || progress.current_stage != Some(stage)
+            || processed_items < progress.processed_items
+            || (total_items != 0 && processed_items > total_items)
+        {
+            return Err(ScanError::InvalidTransition);
+        }
+        progress.processed_items = processed_items;
+        progress.total_items = total_items;
+        Ok(())
+    }
+
+    /// Runs one ordered stage, checking cancellation before and after it.
+    pub fn run_stage<T>(
+        &self,
+        stage: ScanStage,
+        operation: impl FnOnce() -> T,
+    ) -> Result<T, ScanError> {
         {
             let mut progress = self.lock_progress();
             if self.is_cancelled() {
@@ -113,6 +148,8 @@ impl ScanSession {
                 return Err(ScanError::InvalidTransition);
             }
             progress.current_stage = Some(stage);
+            progress.processed_items = 0;
+            progress.total_items = 0;
         }
 
         let result = operation();
@@ -128,6 +165,8 @@ impl ScanSession {
         }
         progress.completed_stages += 1;
         progress.current_stage = None;
+        progress.processed_items = 0;
+        progress.total_items = 0;
         Ok(result)
     }
 
@@ -207,6 +246,8 @@ mod tests {
         assert_eq!(progress.completed_stages, TOTAL_SCAN_STAGES);
         assert_eq!(progress.run_id, 7);
         assert_eq!(progress.current_stage, None);
+        assert_eq!(progress.processed_items, 0);
+        assert_eq!(progress.total_items, 0);
     }
 
     #[test]
@@ -235,6 +276,31 @@ mod tests {
 
         assert_eq!(result, Err(ScanError::Cancelled));
         assert_eq!(session.progress().completed_stages, 0);
+        assert_eq!(session.progress().status, ScanStatus::Cancelled);
+    }
+
+    #[test]
+    fn checkpoint_tracks_items_and_rejects_regression() {
+        let session = ScanSession::new(4);
+        session.run_stage(ScanStage::LargeFiles, || {
+            session.checkpoint(ScanStage::LargeFiles, 2, 5).unwrap();
+            assert_eq!(session.progress().processed_items, 2);
+            assert_eq!(
+                session.checkpoint(ScanStage::LargeFiles, 1, 5),
+                Err(ScanError::InvalidTransition)
+            );
+        }).unwrap();
+    }
+
+    #[test]
+    fn checkpoint_observes_cancellation() {
+        let session = ScanSession::new(5);
+        let worker = session.clone();
+        let result = session.run_stage(ScanStage::LargeFiles, || {
+            worker.request_cancel();
+            worker.checkpoint(ScanStage::LargeFiles, 1, 3)
+        });
+        assert_eq!(result, Err(ScanError::Cancelled));
         assert_eq!(session.progress().status, ScanStatus::Cancelled);
     }
 
