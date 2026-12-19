@@ -314,7 +314,7 @@ fun StorageTab(theme: ThemeSpec) {
             ) {
                 androidx.compose.material3.CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
-                    color = theme.buttonPrimaryBg,
+                    color = ProgressPalette.primary,
                     strokeWidth = 2.dp
                 )
                 Text(
