@@ -164,7 +164,16 @@ object DuplicateFinder {
             logNativeCandidateParity(sized, candidateGroups, minSize)
         }
 
+        val nativeVerified = if (BuildConfig.RUST_ANDROID_ENABLED) {
+            verifyContentWithRust(context, sized, candidateGroups)
+        } else {
+            null
+        }
         val verifiedGroups = verifyContent(context, candidateGroups)
+
+        if (nativeVerified != null) {
+            logNativeContentParity(sized, verifiedGroups, nativeVerified)
+        }
 
         val groups = mutableListOf<DuplicateGroup>()
         for (members in verifiedGroups) {
@@ -248,6 +257,123 @@ object DuplicateFinder {
             )
         }
     }
+    /**
+     * Runs the Rust verifier as a diagnostic against Kotlin's candidate groups.
+     * Kotlin remains authoritative until real-device content parity is proven.
+     * A failed descriptor open/read/seek invalidates the entire native result.
+     */
+    private suspend fun verifyContentWithRust(
+        context: Context,
+        entries: List<Entry>,
+        candidateGroups: List<List<Entry>>
+    ): List<RustNativeVerifiedGroup>? = withContext(Dispatchers.IO) {
+        if (candidateGroups.isEmpty()) return@withContext emptyList()
+
+        val indexByCanonicalKey = entries.mapIndexed { index, entry ->
+            entry.canonicalKey to index
+        }.toMap()
+        val nativeCandidates = candidateGroups.map { group ->
+            val indices = group.mapNotNull { indexByCanonicalKey[it.canonicalKey] }
+            if (indices.size != group.size) return@withContext null
+            RustNativeCandidateGroup(
+                sizeBytes = group.first().file.sizeBytes,
+                fileIndices = indices.toIntArray()
+            )
+        }
+
+        val handle = try {
+            RustNativeBridge.createVerificationSession()
+        } catch (_: Throwable) {
+            0L
+        }
+        if (handle <= 0L) return@withContext null
+
+        try {
+            val result = RustNativeBridge.verifyDuplicateCandidates(
+                handle = handle,
+                sizes = entries.map { it.file.sizeBytes }.toLongArray(),
+                candidates = nativeCandidates,
+                descriptorProvider = RustNativeDescriptorProvider { index ->
+                    if (index !in entries.indices) {
+                        -1
+                    } else {
+                        try {
+                            context.contentResolver
+                                .openFileDescriptor(entries[index].file.uri, "r")
+                                ?.use { descriptor -> descriptor.detachFd() }
+                                ?: -1
+                        } catch (_: Throwable) {
+                            -1
+                        }
+                    }
+                }
+            ) ?: return@withContext null
+
+            if (!result.isComplete) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Native content verification incomplete; retaining Kotlin result. " +
+                        "status=" + result.status + ", failures=" + result.failureCount
+                )
+                return@withContext null
+            }
+            result.groups
+        } catch (error: Throwable) {
+            android.util.Log.e(
+                "RustNativeBridge",
+                "Native content verification failed; retaining Kotlin result",
+                error
+            )
+            null
+        } finally {
+            try {
+                RustNativeBridge.destroySession(handle)
+            } catch (_: Throwable) {
+                // A failed diagnostic session must not affect Kotlin results.
+            }
+        }
+    }
+
+    private fun logNativeContentParity(
+        entries: List<Entry>,
+        kotlinGroups: List<List<Entry>>,
+        nativeGroups: List<RustNativeVerifiedGroup>
+    ) {
+        val indexByCanonicalKey = entries.mapIndexed { index, entry ->
+            entry.canonicalKey to index
+        }.toMap()
+
+        fun signature(sizeBytes: Long, indices: List<Int>): String =
+            sizeBytes.toString() + ":" + indices.sorted().joinToString(",")
+
+        val kotlinSignatures = kotlinGroups.map { group ->
+            signature(
+                group.first().file.sizeBytes,
+                group.mapNotNull { indexByCanonicalKey[it.canonicalKey] }
+            )
+        }.sorted()
+        val nativeSignatures = nativeGroups.map { group ->
+            signature(group.sizeBytes, group.fileIndices.toList())
+        }.sorted()
+
+        if (kotlinSignatures == nativeSignatures) {
+            android.util.Log.i(
+                "RustNativeBridge",
+                "Real MediaStore content verification parity PASSED: groups=" +
+                    nativeGroups.size
+            )
+        } else {
+            android.util.Log.e(
+                "RustNativeBridge",
+                "Real MediaStore content verification parity FAILED: " +
+                    "kotlinGroups=" + kotlinSignatures.size +
+                    ", rustGroups=" + nativeSignatures.size +
+                    ", kotlinOnly=" + (kotlinSignatures.toSet() - nativeSignatures.toSet()).take(5) +
+                    ", rustOnly=" + (nativeSignatures.toSet() - kotlinSignatures.toSet()).take(5)
+            )
+        }
+    }
+
     /**
      * Content verification for same-size/same-name candidate groups.
      *   - ≤ 128 KB: full SHA-256 = exact.

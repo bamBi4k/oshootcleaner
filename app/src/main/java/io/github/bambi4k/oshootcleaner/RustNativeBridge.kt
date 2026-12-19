@@ -26,6 +26,28 @@ internal data class RustNativeProgress(
     val totalOperations: Long,
 )
 
+internal data class RustNativeVerifiedGroup(
+    val sizeBytes: Long,
+    val wastedBytes: Long,
+    val fileIndices: IntArray,
+)
+
+internal data class RustNativeVerificationResult(
+    val status: Int,
+    val processedOperations: Long,
+    val totalOperations: Long,
+    val groups: List<RustNativeVerifiedGroup>,
+    val failureCount: Int,
+) {
+    val isComplete: Boolean
+        get() = status == RustNativeBridge.STATUS_OK && failureCount == 0
+}
+
+internal fun interface RustNativeDescriptorProvider {
+    /** Returns a freshly detached descriptor, transferring ownership to Rust. */
+    fun openDetachedDescriptor(fileIndex: Int): Int
+}
+
 /**
  * Native entry point for the Rust shared library.
  *
@@ -51,6 +73,13 @@ internal object RustNativeBridge {
 
     external fun nativeBridgeVersion(): Int
     private external fun nativeCreateSession(): Long
+    private external fun nativeCreateVerificationSession(): Long
+    private external fun nativeVerifyDuplicateCandidates(
+        handle: Long,
+        sizes: LongArray,
+        encodedCandidates: LongArray,
+        descriptorProvider: RustNativeDescriptorProvider,
+    ): LongArray?
     private external fun nativeCancelSession(handle: Long): Int
     private external fun nativeSessionProgress(handle: Long): LongArray?
     private external fun nativeDestroySession(handle: Long): Int
@@ -149,6 +178,115 @@ internal object RustNativeBridge {
 
     /** Creates a native session, or returns zero if creation failed. */
     fun createSession(): Long = nativeCreateSession()
+
+    /**
+     * Creates a session beginning at duplicate verification. The Kotlin host
+     * has already completed MediaStore enumeration and candidate preparation.
+     */
+    fun createVerificationSession(): Long = nativeCreateVerificationSession()
+
+    /**
+     * Runs the Rust content verifier over Kotlin's existing candidate groups.
+     * Every callback invocation must return a fresh detached descriptor.
+     * Any reported failure makes the result incomplete; callers must retain
+     * the Kotlin verifier as the authoritative fallback.
+     */
+    fun verifyDuplicateCandidates(
+        handle: Long,
+        sizes: LongArray,
+        candidates: List<RustNativeCandidateGroup>,
+        descriptorProvider: RustNativeDescriptorProvider,
+    ): RustNativeVerificationResult? {
+        if (handle <= 0L || sizes.any { it < 0L }) return null
+
+        var encodedLength = 1L
+        for (candidate in candidates) {
+            if (candidate.sizeBytes < 0L || candidate.fileIndices.size < 2) return null
+            encodedLength += 2L + candidate.fileIndices.size
+            if (candidate.fileIndices.any { it < 0 || it >= sizes.size }) return null
+        }
+        if (encodedLength > Int.MAX_VALUE.toLong()) return null
+
+        val encodedCandidates = LongArray(encodedLength.toInt())
+        encodedCandidates[0] = candidates.size.toLong()
+        var cursor = 1
+        for (candidate in candidates) {
+            encodedCandidates[cursor++] = candidate.sizeBytes
+            encodedCandidates[cursor++] = candidate.fileIndices.size.toLong()
+            for (index in candidate.fileIndices) {
+                encodedCandidates[cursor++] = index.toLong()
+            }
+        }
+
+        val values = nativeVerifyDuplicateCandidates(
+            handle,
+            sizes,
+            encodedCandidates,
+            descriptorProvider,
+        ) ?: return null
+        if (values.size < 6 || values[0] != 1L) return null
+
+        val status = values[1].toInt()
+        val processed = values[2]
+        val total = values[3]
+        val groupCount = values[4]
+        if (
+            processed < 0L ||
+            total < 0L ||
+            groupCount < 0L ||
+            groupCount > Int.MAX_VALUE.toLong()
+        ) return null
+
+        var position = 5
+        val groups = ArrayList<RustNativeVerifiedGroup>(groupCount.toInt())
+        repeat(groupCount.toInt()) {
+            if (values.size - position < 3) return null
+            val sizeBytes = values[position++]
+            val wastedBytes = values[position++]
+            val indexCount = values[position++]
+            if (
+                sizeBytes < 0L ||
+                wastedBytes < 0L ||
+                indexCount < 2L ||
+                indexCount > Int.MAX_VALUE.toLong() ||
+                indexCount > (values.size - position).toLong()
+            ) return null
+            val indices = IntArray(indexCount.toInt())
+            for (index in indices.indices) {
+                val value = values[position++]
+                if (value < 0L || value >= sizes.size.toLong()) return null
+                indices[index] = value.toInt()
+            }
+            groups += RustNativeVerifiedGroup(sizeBytes, wastedBytes, indices)
+        }
+
+        if (position >= values.size) return null
+        val failureCount = values[position++]
+        if (
+            failureCount < 0L ||
+            failureCount > Int.MAX_VALUE.toLong() ||
+            failureCount > (values.size - position).toLong() / 3L ||
+            position + failureCount.toInt() * 3 != values.size
+        ) return null
+        repeat(failureCount.toInt()) {
+            val fileIndex = values[position++]
+            val stage = values[position++]
+            val failureStatus = values[position++]
+            if (
+                fileIndex < 0L ||
+                stage !in 1L..2L ||
+                failureStatus !in STATUS_OK.toLong()..STATUS_INTERNAL_ERROR.toLong()
+            ) return null
+        }
+
+        return RustNativeVerificationResult(
+            status = status,
+            processedOperations = processed,
+            totalOperations = total,
+            groups = groups,
+            failureCount = failureCount.toInt(),
+        )
+    }
 
     /** Requests cooperative cancellation without invalidating the handle. */
     fun cancelSession(handle: Long): Int = nativeCancelSession(handle)
