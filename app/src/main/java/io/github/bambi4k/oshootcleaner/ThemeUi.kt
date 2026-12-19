@@ -3,6 +3,7 @@ package io.github.bambi4k.oshootcleaner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -71,11 +72,11 @@ fun SectionLabel(text: String, theme: ThemeSpec) {
     val isVgui = theme.id == "vgui"
     Text(
         text = text.uppercase(),
-        color = theme.fontsSecondary,
-        fontSize = if (isVgui) 11.sp else 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = if (isVgui) 1.3.sp else 1.2.sp,
-        fontFamily = if (isVgui) FontFamily.Monospace else FontFamily.Default
+        color = if (isVgui) theme.accentMauve else theme.fontsSecondary,
+        fontSize = 11.sp,
+        fontWeight = if (isVgui) FontWeight.Normal else FontWeight.Bold,
+        letterSpacing = if (isVgui) 0.6.sp else 1.2.sp,
+        fontFamily = FontFamily.Default
     )
 }
 
@@ -151,12 +152,15 @@ fun StatCard(
         Spacer(Modifier.height(if (theme.id == "vgui") 6.dp else 10.dp))
 
         // ---- Progress bar ----
+        val isVgui = theme.id == "vgui"
+        val progressShape = if (isVgui) RoundedCornerShape(0.dp) else RoundedCornerShape(4.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (theme.id == "vgui") 6.dp else 8.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .height(8.dp)
+                .clip(progressShape)
                 .background(theme.bgCrust)
+                .then(if (isVgui) theme.insetBevel() else Modifier)
                 .semantics {
                     contentDescription = "$title: $valueText"
                     progressBarRangeInfo = ProgressBarRangeInfo(
@@ -169,10 +173,13 @@ fun StatCard(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(barColor.copy(alpha = 0.75f), barColor)
+                    .clip(progressShape)
+                    .then(
+                        if (isVgui) Modifier.background(barColor)
+                        else Modifier.background(
+                            Brush.horizontalGradient(
+                                listOf(barColor.copy(alpha = 0.75f), barColor)
+                            )
                         )
                     )
             )
@@ -358,21 +365,46 @@ fun ToggleRow(
             )
         }
         Spacer(Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onToggle,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = theme.buttonPrimaryText,
-                checkedTrackColor = theme.buttonPrimaryBg,
-                uncheckedThumbColor = theme.fontsSecondary,
-                uncheckedTrackColor = theme.bgCrust,
-                disabledCheckedThumbColor = theme.fontsSecondary,
-                disabledCheckedTrackColor = theme.bgCrust,
-                disabledUncheckedThumbColor = theme.fontsSecondary.copy(alpha = 0.5f),
-                disabledUncheckedTrackColor = theme.bgCrust
+        if (theme.id == "vgui") {
+            Box(
+                modifier = Modifier
+                    .size(width = 36.dp, height = 20.dp)
+                    .clip(RoundedCornerShape(0.dp))
+                    .background(theme.bgCrust)
+                    .then(theme.insetBevel())
+                    .toggleable(
+                        value = checked,
+                        enabled = enabled,
+                        role = androidx.compose.ui.semantics.Role.Switch,
+                        onValueChange = onToggle
+                    )
+                    .padding(2.dp),
+                contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 12.dp, height = 14.dp)
+                        .background(theme.bgBase)
+                        .vguiOutset(theme)
+                )
+            }
+        } else {
+            Switch(
+                checked = checked,
+                onCheckedChange = onToggle,
+                enabled = enabled,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = theme.buttonPrimaryText,
+                    checkedTrackColor = theme.buttonPrimaryBg,
+                    uncheckedThumbColor = theme.fontsSecondary,
+                    uncheckedTrackColor = theme.bgCrust,
+                    disabledCheckedThumbColor = theme.fontsSecondary,
+                    disabledCheckedTrackColor = theme.bgCrust,
+                    disabledUncheckedThumbColor = theme.fontsSecondary.copy(alpha = 0.5f),
+                    disabledUncheckedTrackColor = theme.bgCrust
+                )
             )
-        )
+        }
     }
     Spacer(Modifier.height(8.dp))
 }
