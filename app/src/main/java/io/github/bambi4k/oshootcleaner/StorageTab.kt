@@ -66,7 +66,6 @@ fun StorageTab(theme: ThemeSpec) {
 
     OnResumeEffect {
         scope.launch {
-            appSizesLoaded = false
             breakdown = withContext(Dispatchers.IO) { StorageCache.get(context) }
             appSizes = withContext(Dispatchers.IO) { AppSizeScanner.scanAll(context) }
             appSizesLoaded = true
