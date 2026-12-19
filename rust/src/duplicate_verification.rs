@@ -153,6 +153,7 @@ where
             }
         }
 
+        full_hash_indices.sort_unstable();
         total += full_hash_indices.len() as u64;
         session.checkpoint(ScanStage::DuplicateVerification, processed, total)?;
 
