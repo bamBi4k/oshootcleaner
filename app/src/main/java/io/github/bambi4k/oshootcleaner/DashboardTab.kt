@@ -200,7 +200,8 @@ fun DashboardTab(theme: ThemeSpec) {
                     fraction = battery.percent / 100f,
                     theme = theme,
                     barColor = ProgressPalette.batteryLevel(battery.percent / 100f),
-                    onClick = { openTab(context, "BATTERY") }
+                    onClick = { openTab(context, "BATTERY") },
+                    compactHeader = true
                 )
             }
             Box(Modifier.weight(1f)) {
@@ -222,7 +223,8 @@ fun DashboardTab(theme: ThemeSpec) {
                     fraction = temperatureFraction,
                     theme = theme,
                     barColor = temperatureColor,
-                    onClick = { openTab(context, "BATTERY") }
+                    onClick = { openTab(context, "BATTERY") },
+                    compactHeader = true
                 )
             }
         }
