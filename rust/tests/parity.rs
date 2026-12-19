@@ -35,7 +35,9 @@ fn full_hash_is_stable_across_chunk_boundaries() {
 #[test]
 fn kotlin_fingerprint_threshold_uses_full_hash_at_128_kib() {
     let size = FINGERPRINT_FULL_THRESHOLD as usize;
-    let bytes = (0..size).map(|index| (index % 251) as u8).collect::<Vec<_>>();
+    let bytes = (0..size)
+        .map(|index| (index % 251) as u8)
+        .collect::<Vec<_>>();
 
     let fingerprint = content_fingerprint(&mut Cursor::new(bytes.clone()), size as u64).unwrap();
     let full_hash = full_sha256(&mut Cursor::new(bytes.clone()), size as u64).unwrap();
@@ -46,7 +48,9 @@ fn kotlin_fingerprint_threshold_uses_full_hash_at_128_kib() {
 #[test]
 fn kotlin_fingerprint_switches_to_head_separator_tail_above_128_kib() {
     let size = FINGERPRINT_FULL_THRESHOLD as usize + 1;
-    let bytes = (0..size).map(|index| (index % 239) as u8).collect::<Vec<_>>();
+    let bytes = (0..size)
+        .map(|index| (index % 239) as u8)
+        .collect::<Vec<_>>();
     let head_end = FINGERPRINT_BYTES as usize;
     let tail_start = size - FINGERPRINT_BYTES as usize;
 
@@ -68,11 +72,7 @@ fn large_fingerprint_match_still_requires_exact_full_stream_length() {
     // The head/tail sample intentionally covers only the reported-size window,
     // just as Kotlin's stream sampler does. The subsequent full hash must reject
     // a stream that contains an extra byte.
-    assert!(content_fingerprint(
-        &mut Cursor::new(bytes.clone()),
-        expected_size
-    )
-    .is_ok());
+    assert!(content_fingerprint(&mut Cursor::new(bytes.clone()), expected_size).is_ok());
     assert_eq!(
         full_sha256(&mut Cursor::new(bytes), expected_size)
             .unwrap_err()
