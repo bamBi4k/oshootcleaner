@@ -14,7 +14,7 @@ cargo bench
 cargo build --release
 ```
 
-## Current alpha.14 scope
+## Current alpha.15 scope
 
 - Streaming SHA-256 with exact reported-length validation.
 - Head/tail candidate fingerprints. These are prefilters only; large-file matches require full SHA-256.
@@ -25,6 +25,8 @@ cargo build --release
 - App inventory processing for launcher/system classification, StorageStats aggregation, missing-stat handling and deterministic size ordering.
 - Foreign-app cache analysis with the Kotlin 50 MiB default threshold, self-app exclusion, system-app inclusion, explicit permission/API availability, per-package query failure accounting, and deterministic ordering.
 - Large-file metadata filtering by threshold, media category and explicit internal/removable/unknown volume identity, URI deduplication, and download/cache aggregation.
+- Typed analysis snapshot assembly for cache, large files, downloads, verified duplicates, unused apps and foreign caches. Each section carries an independent status: not run, complete, partial, permission denied, unsupported or failed. Partial data can be retained.
+- Explicit distinction between a successful empty scan and an unavailable scan, plus aggregate completion and available-section counts.
 - Saturating storage-category aggregation.
 - Battery fuel-gauge estimator and time-weighted smoothing.
 - Data-plan usage calculations and safe filename formatting.
@@ -41,4 +43,4 @@ The Android host must still acquire MediaStore rows, content descriptors, usage 
 
 No unsafe Rust is used. Do not report a duplicate until the complete content hash matches and the stream length is unchanged. Candidate grouping only narrows work; it does not prove file equality.
 
-Version: 0.1.0-alpha.14
+Version: 0.1.0-alpha.15
