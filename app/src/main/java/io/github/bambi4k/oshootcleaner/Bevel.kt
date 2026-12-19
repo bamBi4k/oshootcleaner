@@ -8,7 +8,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 
 /**
@@ -85,12 +84,6 @@ fun Modifier.vguiInset(theme: ThemeSpec): Modifier = this
 fun ThemeSpec.themedBevel(shape: RoundedCornerShape): Modifier =
     if (id == "vgui") Modifier.vguiOutset(this)
     else Modifier.borderOnly(this, shape)
-
-/**
- * Theme-aware surface brush.
- * VGUI uses a flat fill — no gradient.
- */
-fun ThemeSpec.surfaceBrush(): Brush = SolidColor(bgSurface)
 
 /**
  * Theme-aware inset for content wells (console, log, unavailability notes).
