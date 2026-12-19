@@ -1,6 +1,6 @@
 # Android integration architecture
 
-Status: Stages 1-3 validated; deterministic Stage 4 large/small content verification passed on-device; provider-failure and cancellation fixtures added and awaiting device validation
+Status: Stages 1-4 validated on-device, including deterministic content verification, provider-failure handling, and cancellation at the descriptor-acquisition checkpoint
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
@@ -8,7 +8,7 @@ Current core baseline: `0.1.0-alpha.25`
 
 Introduce the Rust core into the existing Android application incrementally, without replacing the Kotlin/Compose application or moving Android framework responsibilities into Rust. The first production vertical slice is duplicate scanning: Kotlin continues to query MediaStore and own permissions, while Rust performs candidate grouping, fingerprinting, full SHA-256 verification, and deterministic result assembly.
 
-This document is an implementation contract for the bridge work. The descriptor-backed verifier is implemented, builds successfully for Android, and has passed an initial non-empty real MediaStore parity run. Large-file and failure-path device fixtures remain outstanding.
+This document is an implementation contract for the bridge work. The descriptor-backed verifier is implemented, builds successfully for Android, and has passed non-empty real MediaStore parity plus deterministic large-file, provider-failure, and cancellation fixtures on a physical device.
 
 ## Current repository state
 
@@ -261,9 +261,7 @@ diagnostic and compares the completed native groups against Kotlin's groups.
 Kotlin remains authoritative regardless of parity. This intentionally performs
 additional reads during parity testing and is not a production-path switch.
 
-Remaining validation: provider-failure and cancellation fixtures are now implemented
-but have not yet been run on-device. Cancellation during a blocking provider read
-also remains unverified. Kotlin remains the authoritative production path.
+Provider-failure and cancellation fixtures have now passed on the physical device. Cancellation during a blocking provider read remains unverified. Kotlin remains the authoritative production path.
 
 
 ### Stage 4 initial real-device content parity
@@ -288,11 +286,10 @@ pipeline, and match Kotlin's verified result for the observed candidate group.
 A repeated scan produced the same parity result.
 
 This validates the real MediaStore descriptor path for the observed candidate
-set. The deterministic JNI fixture below separately covers the large-file
-second-open full SHA-256 path and multi-group mixed-content parity. Provider
-failure and cancellation fixtures are described below and still require a fresh
-on-device run. Cancellation during a blocking provider read remains unverified.
-Kotlin continues to own the published scan result.
+set. The deterministic JNI fixture separately covers the large-file second-open
+full SHA-256 path and multi-group mixed-content parity. The provider-failure and
+cancellation fixtures have also passed on-device. Cancellation during a blocking
+provider read remains unverified. Kotlin continues to own the published scan result.
 
 ### Deterministic Android JNI content-verification fixtures
 
