@@ -47,7 +47,7 @@ fun InfoGlyph(
         modifier = Modifier
             .size(48.dp)
             .clip(buttonShape)
-            .background(theme.buttonPrimaryBg.copy(alpha = 0.14f))
+            .background(if (theme.id == "vgui") theme.bgCrust else theme.buttonPrimaryBg)
             .then(theme.themedBevel(buttonShape))
             .clickable(role = Role.Button) { open = true }
             .semantics { contentDescription = buttonLabel },
@@ -55,7 +55,7 @@ fun InfoGlyph(
     ) {
         Text(
             "i",
-            color = if (theme.id == "vgui") theme.fontsLinks else theme.buttonPrimaryBg,
+            color = if (theme.id == "vgui") theme.fontsLinks else theme.buttonPrimaryText,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold
         )
