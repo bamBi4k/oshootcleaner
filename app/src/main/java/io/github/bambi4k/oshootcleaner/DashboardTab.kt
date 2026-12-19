@@ -631,15 +631,22 @@ private fun NetworkCard(
                         ),
                     color = if (usage.overCap) ProgressPalette.danger else theme.fontsSecondary,
                     fontSize = 11.sp,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    softWrap = true
                 )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(
                         R.string.network_wifi,
                         formatBytesMbGb(usage.wifiBytes)
                     ),
                     color = theme.fontsSecondary,
-                    fontSize = 11.sp
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    softWrap = true,
+                    textAlign = TextAlign.End
                 )
             }
         } else {
