@@ -37,14 +37,15 @@ import androidx.compose.ui.window.Dialog
 fun InfoGlyph(
     titleRes: Int,
     bodyRes: Int,
-    theme: ThemeSpec
+    theme: ThemeSpec,
+    modifier: Modifier = Modifier
 ) {
     var open by remember { mutableStateOf(false) }
 
     val buttonLabel = stringResource(R.string.info_button_description)
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(20.dp)
             .clip(CircleShape)
             .background(theme.bgCrust)
