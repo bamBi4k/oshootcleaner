@@ -7,8 +7,7 @@
 use core::ffi::c_void;
 use jni::objects::{JObjectArray, JString};
 use jni::sys::{
-    jint, jlong, jlongArray as JLongArrayRaw, jobject, jobjectArray as JObjectArrayRaw,
-    jstring,
+    jint, jlong, jlongArray as JLongArrayRaw, jobject, jobjectArray as JObjectArrayRaw, jstring,
     JNIEnv as JniNativeEnv,
 };
 use jni::JNIEnv;
@@ -16,13 +15,13 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::OnceLock;
 
 use crate::duplicates::build_candidate_groups;
+use crate::hashing::content_fingerprint_cancellable;
 use crate::jni_contract::{
     validate_request, NativeDuplicateScanRequest, NativeFileMetadata, NativeProgressSnapshot,
     NativeStatusCode, DUPLICATE_SCAN_CONTRACT_VERSION,
 };
 use crate::native_sessions::NativeSessionRegistry;
 use crate::owned_fd::take_owned_file_descriptor;
-use crate::hashing::content_fingerprint_cancellable;
 
 /// Version of the Kotlin/Rust bridge contract.
 ///
@@ -280,8 +279,8 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         // ParcelFileDescriptor.detachFd(); ownership transfers to this call.
         let mut file = unsafe { take_owned_file_descriptor(raw_fd) }.map_err(|_| ())?;
         let expected_size = u64::try_from(expected_size).map_err(|_| ())?;
-        let digest = content_fingerprint_cancellable(&mut file, expected_size, || false)
-            .map_err(|_| ())?;
+        let digest =
+            content_fingerprint_cancellable(&mut file, expected_size, || false).map_err(|_| ())?;
 
         let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
         let value = env.new_string(digest).map_err(|_| ())?;
