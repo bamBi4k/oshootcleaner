@@ -390,7 +390,7 @@ object ThemeCatalog {
         buttonBg = overlay,
         buttonText = text,
         buttonPrimaryBg = accent,
-        buttonPrimaryText = if (base.mode == ThemeMode.DAY) Color(0xFFFFFFFF) else crust,
+        buttonPrimaryText = if (base.mode == ThemeMode.DAY) Color(0xFF2F2930) else crust,
         buttonHover = accentSoft,
         buttonActive = accentSoft,
         buttonDisabledBg = surface,
