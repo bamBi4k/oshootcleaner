@@ -127,6 +127,11 @@ private fun CurrentTargetView(
     val target = session.current ?: return
     val progressFraction = if (session.targets.isEmpty()) 0f
     else session.currentIndex.toFloat() / session.targets.size
+    val progressDescription = stringResource(
+        R.string.cache_clean_step,
+        session.currentIndex + 1,
+        session.targets.size
+    )
 
     Column(
         modifier = Modifier
@@ -164,11 +169,7 @@ private fun CurrentTargetView(
                 .clip(theme.cornerShape(3))
                 .background(theme.bgCrust)
                 .semantics {
-                    contentDescription = stringResource(
-                        R.string.cache_clean_step,
-                        session.currentIndex + 1,
-                        session.targets.size
-                    )
+                    contentDescription = progressDescription
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         progressFraction.coerceIn(0f, 1f),
                         0f..1f
