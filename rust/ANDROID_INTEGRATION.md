@@ -293,3 +293,28 @@ fingerprint threshold, so the second-open full SHA-256 path still needs an
 explicit device fixture. Provider failure, short-read, cancellation during
 active hashing, and multi-group mixed-content parity also remain to be tested.
 Kotlin continues to own the published scan result.
+
+### Deterministic Android JNI content-verification fixtures
+
+The opt-in Rust-enabled app startup diagnostics now create private cache files and
+submit them directly to the descriptor-backed verifier. The fixture set contains:
+
+- Four 300,000-byte files with identical first/last 64 KiB and different middle
+  contents, except for one byte-identical pair. This forces the full SHA-256
+  confirmation path and verifies that matching sampled fingerprints alone do
+  not create false duplicates.
+- Three 16 KiB files containing one identical pair and one same-size
+  different-content file. This exercises exact small-file matching.
+- One unique file excluded from candidate groups.
+
+The two candidate groups must produce exactly these verified groups:
+`300000:[2,3]` and `16384:[4,5]`. The verifier must report 11 completed
+operations: seven fingerprints and four full hashes. Every descriptor is
+opened fresh through `ParcelFileDescriptor`, detached, and transferred to
+Rust. Temporary files and the native session are cleaned up in a `finally`
+block.
+
+The fixture runs only when the APK is built with
+`-PbuildRustAndroid=true`. It does not modify production scan results or
+MediaStore content. On-device validation is pending; a successful Gradle build
+alone does not count as fixture validation.
