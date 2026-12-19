@@ -60,7 +60,7 @@ impl<T> AnalysisSection<T> {
 
     #[inline]
     pub fn is_available(&self) -> bool {
-        matches!(self.status, SectionStatus::Complete | SectionStatus::Partial { .. })
+        matches!(&self.status, SectionStatus::Complete | SectionStatus::Partial { .. })
     }
 }
 
@@ -96,16 +96,12 @@ impl AnalysisSnapshot {
 
     /// True only when every section has completed successfully.
     pub fn is_fully_complete(&self) -> bool {
-        [
-            &self.cache.status,
-            &self.large_files.status,
-            &self.downloads.status,
-            &self.duplicates.status,
-            &self.unused_apps.status,
-            &self.foreign_caches.status,
-        ]
-        .iter()
-        .all(|status| **status == SectionStatus::Complete)
+        self.cache.status == SectionStatus::Complete
+            && self.large_files.status == SectionStatus::Complete
+            && self.downloads.status == SectionStatus::Complete
+            && self.duplicates.status == SectionStatus::Complete
+            && self.unused_apps.status == SectionStatus::Complete
+            && self.foreign_caches.status == SectionStatus::Complete
     }
 
     /// Number of sections that returned usable data, including partial data.
