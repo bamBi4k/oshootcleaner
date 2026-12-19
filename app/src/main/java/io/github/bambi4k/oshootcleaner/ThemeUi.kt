@@ -37,9 +37,9 @@ fun SectionLabel(text: String, theme: ThemeSpec) {
     Text(
         text = text.uppercase(),
         color = theme.fontsSecondary,
-        fontSize = if (isVgui) 10.sp else 11.sp,
+        fontSize = if (isVgui) 11.sp else 11.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = if (isVgui) 1.6.sp else 1.2.sp,
+        letterSpacing = if (isVgui) 1.3.sp else 1.2.sp,
         fontFamily = if (isVgui) FontFamily.Monospace else FontFamily.Default
     )
 }
@@ -177,14 +177,14 @@ fun PrimaryButton(
             .background(bgColor)
             .then(if (isVgui) Modifier.vguiOutset(theme) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = if (isVgui) 10.dp else 16.dp),
+            .padding(vertical = if (isVgui) 12.dp else 16.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             color = textColor,
             fontWeight = FontWeight.Normal,
-            fontSize = if (isVgui) 12.sp else 15.sp,
+            fontSize = if (isVgui) 13.sp else 15.sp,
             letterSpacing = if (isVgui) 0.4.sp else 0.3.sp,
             maxLines = 1,
             softWrap = false,
@@ -213,14 +213,14 @@ fun SecondaryButton(
                 else Modifier.border(1.dp, theme.bevelBorder, shape)
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = if (isVgui) 10.dp else 14.dp),
+            .padding(vertical = if (isVgui) 12.dp else 14.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             color = if (enabled) theme.fontsPrimary else theme.fontsSecondary.copy(alpha = 0.5f),
             fontWeight = FontWeight.Normal,
-            fontSize = if (isVgui) 12.sp else 14.sp,
+            fontSize = if (isVgui) 13.sp else 14.sp,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
