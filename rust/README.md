@@ -14,7 +14,7 @@ cargo bench
 cargo build --release
 ```
 
-## Current alpha.17 scope
+## Current alpha.18 scope
 
 - Streaming SHA-256 with exact reported-length validation.
 - Head/tail candidate fingerprints. These are prefilters only; large-file matches require full SHA-256.
@@ -27,7 +27,8 @@ cargo build --release
 - Large-file metadata filtering by threshold, media category and explicit internal/removable/unknown volume identity, URI deduplication, and download/cache aggregation.
 - Typed analysis snapshot assembly for cache, large files, downloads, verified duplicates, unused apps and foreign caches. Each section carries an independent status: not run, complete, partial, permission denied, unsupported or failed. Partial data can be retained.
 - Coordinated analysis pipeline that runs large-file filtering, download aggregation, duplicate candidate grouping, fingerprint matching and exact duplicate verification over one supplied input snapshot. Reports candidate counts separately from verified duplicate groups.
-- Scan lifecycle primitives provide monotonic run IDs, stale-run detection, ordered stage progress, cancellation requests, terminal states and a cancellable pipeline entry point. Cancellation is observed at stage boundaries; existing pure processors are not yet interruptible mid-stage.
+- Scan lifecycle primitives provide monotonic run IDs, stale-run detection, ordered stage progress, cancellation requests and terminal states. Cancellation is observed at stage boundaries; existing pure processors are not yet interruptible mid-stage.
+- The snapshot-aware pipeline commits large-file, download and duplicate sections as each stage completes. It preserves cache, unused-app and foreign-cache sections, and retains already completed pipeline sections if a later stage is cancelled. The Android host must check run identity before publishing a snapshot.
 - Explicit distinction between a successful empty scan and an unavailable scan, plus aggregate completion and available-section counts.
 - Saturating storage-category aggregation.
 - Battery fuel-gauge estimator and time-weighted smoothing.
@@ -45,4 +46,4 @@ The Android host must still acquire MediaStore rows, content descriptors, usage 
 
 No unsafe Rust is used. Do not report a duplicate until the complete content hash matches and the stream length is unchanged. Candidate grouping only narrows work; it does not prove file equality.
 
-Version: 0.1.0-alpha.17
+Version: 0.1.0-alpha.18
