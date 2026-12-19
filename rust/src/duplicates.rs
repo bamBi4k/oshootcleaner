@@ -188,9 +188,15 @@ fn strip_copy_suffix(value: &str) -> &str {
     let marker_prefix = trim_separators(&value[..marker_end]);
     for word in COPY_WORDS {
         if let Some(prefix) = marker_prefix.strip_suffix(word) {
-            if prefix.chars().last().is_some_and(|c: char| c.is_whitespace() || "._-".contains(c)) {
+            if prefix
+                .chars()
+                .last()
+                .is_some_and(|c: char| c.is_whitespace() || "._-".contains(c))
+            {
                 let prefix = trim_separators(prefix);
-                if !prefix.is_empty() { return prefix; }
+                if !prefix.is_empty() {
+                    return prefix;
+                }
             }
         }
     }
