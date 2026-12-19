@@ -2,6 +2,7 @@
 //!
 //! The Android adapter owns MediaStore queries, permissions and URI access.
 //! This module filters, deduplicates and ranks the metadata returned by it.
+//! Volume identity must come from the MediaStore volume, never from a display path.
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MediaCategory {
@@ -10,12 +11,26 @@ pub enum MediaCategory {
     Audio,
 }
 
+/// Physical/logical storage classification supplied by the Android adapter.
+///
+/// On Android 10+, derive this from the MediaStore volume name
+/// (for example, `external_primary` versus a secondary volume UUID).
+/// `location` is display-only and must not be used to infer the volume.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StorageVolume {
+    Internal,
+    Removable,
+    Unknown,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MediaFileRecord {
     /// Stable URI string supplied by the Android adapter.
     pub uri: String,
     pub name: String,
+    /// Human-readable folder path. This is not a storage-volume identifier.
     pub location: String,
+    pub volume: StorageVolume,
     pub size_bytes: u64,
     pub modified_time_ms: u64,
     pub category: MediaCategory,
@@ -45,9 +60,14 @@ impl Default for LargeFileScope {
 }
 
 #[inline]
-fn is_sd_card_location(location: &str) -> bool {
-    let normalized = location.to_lowercase().replace('\\', "/");
-    normalized.contains("/sdcard/") || normalized.contains("/external/")
+fn volume_is_enabled(volume: StorageVolume, scope: LargeFileScope) -> bool {
+    match volume {
+        StorageVolume::Internal => scope.include_internal,
+        StorageVolume::Removable => scope.include_sd_card,
+        // Unknown volume identity is safe to include only when neither
+        // volume class is being excluded by the user's scope.
+        StorageVolume::Unknown => scope.include_internal && scope.include_sd_card,
+    }
 }
 
 /// Filters MediaStore records using the large-file scan scope, removes
@@ -80,18 +100,9 @@ where
                 MediaCategory::Video => scope.include_videos,
                 MediaCategory::Audio => scope.include_audio,
             };
-            if !category_enabled {
-                return false;
-            }
-
-            let is_sd_card = is_sd_card_location(&record.location);
-            if (is_sd_card && !scope.include_sd_card)
-                || (!is_sd_card && !scope.include_internal)
-            {
-                return false;
-            }
-
-            seen.insert(record.uri.clone())
+            category_enabled
+                && volume_is_enabled(record.volume, scope)
+                && seen.insert(record.uri.clone())
         })
         .collect::<Vec<_>>();
 
@@ -158,11 +169,18 @@ impl CacheInfo {
 mod tests {
     use super::*;
 
-    fn record(uri: &str, size_bytes: u64, location: &str, category: MediaCategory) -> MediaFileRecord {
+    fn record(
+        uri: &str,
+        size_bytes: u64,
+        location: &str,
+        volume: StorageVolume,
+        category: MediaCategory,
+    ) -> MediaFileRecord {
         MediaFileRecord {
             uri: uri.to_owned(),
             name: format!("{uri}.bin"),
             location: location.to_owned(),
+            volume,
             size_bytes,
             modified_time_ms: 123,
             category,
@@ -177,9 +195,9 @@ mod tests {
         };
         let files = filter_large_files(
             [
-                record("small", 99, "/sdcard/DCIM/", MediaCategory::Image),
-                record("at-limit", 100, "/sdcard/DCIM/", MediaCategory::Image),
-                record("large", 200, "/sdcard/Movies/", MediaCategory::Video),
+                record("small", 99, "DCIM/", StorageVolume::Internal, MediaCategory::Image),
+                record("at-limit", 100, "DCIM/", StorageVolume::Internal, MediaCategory::Image),
+                record("large", 200, "Movies/", StorageVolume::Removable, MediaCategory::Video),
             ],
             scope,
         );
@@ -191,7 +209,7 @@ mod tests {
     }
 
     #[test]
-    fn large_file_filter_respects_media_and_volume_scope() {
+    fn large_file_filter_uses_volume_identity_not_display_path() {
         let scope = LargeFileScope {
             include_images: true,
             include_videos: false,
@@ -202,28 +220,48 @@ mod tests {
         };
         let files = filter_large_files(
             [
-                record("sd-image", 10, "/sdcard/DCIM/", MediaCategory::Image),
-                record("internal-image", 20, "/data/media/0/DCIM/", MediaCategory::Image),
-                record("sd-video", 30, "/sdcard/Movies/", MediaCategory::Video),
+                // The same display path can exist on either volume.
+                record("removable", 10, "/sdcard/DCIM/", StorageVolume::Removable, MediaCategory::Image),
+                record("internal", 20, "/sdcard/DCIM/", StorageVolume::Internal, MediaCategory::Image),
+                record("unknown", 30, "DCIM/", StorageVolume::Unknown, MediaCategory::Image),
             ],
             scope,
         );
 
         assert_eq!(files.len(), 1);
-        assert_eq!(files[0].uri, "sd-image");
+        assert_eq!(files[0].uri, "removable");
+    }
+
+    #[test]
+    fn unknown_volume_is_included_only_when_both_volume_scopes_are_enabled() {
+        let unknown = record("unknown", 50, "DCIM/", StorageVolume::Unknown, MediaCategory::Image);
+        let included = filter_large_files(
+            [unknown.clone()],
+            LargeFileScope { threshold_bytes: 1, ..LargeFileScope::default() },
+        );
+        let excluded = filter_large_files(
+            [unknown],
+            LargeFileScope {
+                include_internal: false,
+                threshold_bytes: 1,
+                ..LargeFileScope::default()
+            },
+        );
+        assert_eq!(included.len(), 1);
+        assert!(excluded.is_empty());
     }
 
     #[test]
     fn duplicate_uris_are_emitted_once_and_empty_scopes_return_nothing() {
-        let file = record("same", 50, "/sdcard/DCIM/", MediaCategory::Image);
-        let files = filter_large_files([file.clone(), file], LargeFileScope {
-            threshold_bytes: 1,
-            ..LargeFileScope::default()
-        });
+        let file = record("same", 50, "/sdcard/DCIM/", StorageVolume::Removable, MediaCategory::Image);
+        let files = filter_large_files(
+            [file.clone(), file],
+            LargeFileScope { threshold_bytes: 1, ..LargeFileScope::default() },
+        );
         assert_eq!(files.len(), 1);
 
         let empty = filter_large_files(
-            [record("x", 50, "/sdcard/DCIM/", MediaCategory::Image)],
+            [record("x", 50, "DCIM/", StorageVolume::Internal, MediaCategory::Image)],
             LargeFileScope {
                 include_images: false,
                 include_videos: false,
@@ -236,11 +274,7 @@ mod tests {
 
     #[test]
     fn download_summary_uses_oldest_nonzero_timestamp_and_saturates() {
-        let summary = summarize_downloads([
-            (10, 3_000),
-            (u64::MAX, 2_000),
-            (5, 0),
-        ]);
+        let summary = summarize_downloads([(10, 3_000), (u64::MAX, 2_000), (5, 0)]);
         assert_eq!(summary.count, 3);
         assert_eq!(summary.total_bytes, u64::MAX);
         assert_eq!(summary.oldest_timestamp_ms, 2_000);
