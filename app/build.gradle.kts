@@ -83,6 +83,13 @@ tasks.register<Exec>("buildRustAndroid") {
     workingDir = rootProject.file("rust")
     outputs.dir(rustAndroidOutputDir)
 
+    // Gradle cannot see Cargo's full dependency graph or reliably track
+    // generated native artifacts. Always invoke cargo-ndk; Cargo itself
+    // performs incremental compilation and avoids rebuilding unchanged code.
+    // Without this, Gradle may mark the task UP-TO-DATE and package an old
+    // .so that is missing newly added JNI exports.
+    outputs.upToDateWhen { false }
+
     commandLine(
         "cargo",
         "ndk",

@@ -34,6 +34,11 @@ The task builds release libraries for:
 Output is generated under `app/build/generated/rustJniLibs` and is not
 committed to Git.
 
+The Gradle task always invokes `cargo-ndk` when requested. Gradle cannot
+reliably track Cargo's complete dependency graph and generated native outputs;
+Cargo performs its own incremental compilation. This prevents Gradle from
+mistakenly packaging an older shared library after JNI exports have changed.
+
 ## Package the libraries into an APK
 
 To opt the Rust build into the normal Android pre-build lifecycle:
@@ -52,7 +57,7 @@ The Kotlin wrapper is `RustNativeBridge`. It loads
 session creation, cancellation, progress snapshots, and destruction.
 
 Progress is returned as a seven-element `LongArray` in this order:
-`[runId, status, stage, completedStages, totalStages, processedOperations,
+`[runId, status, stage, completedStages, processedOperations,
 totalOperations]`. A null progress result means the handle is invalid or JNI
 could not create the array. Status and stage codes are defined in
 `rust/src/jni_contract.rs`.
