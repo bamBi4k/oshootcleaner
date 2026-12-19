@@ -37,6 +37,7 @@ object AnalysisPrefs {
     }
 
     fun markStale(context: Context) {
+        AnalysisResultCache.invalidate()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_STALE, true)
             .apply()
