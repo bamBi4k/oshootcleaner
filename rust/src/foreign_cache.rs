@@ -107,11 +107,7 @@ where
 mod tests {
     use super::*;
 
-    fn input(
-        package_name: &str,
-        cache_bytes: Option<u64>,
-        is_self: bool,
-    ) -> ForeignCacheInput {
+    fn input(package_name: &str, cache_bytes: Option<u64>, is_self: bool) -> ForeignCacheInput {
         ForeignCacheInput {
             package_name: package_name.to_owned(),
             label: package_name.to_owned(),
@@ -180,7 +176,11 @@ mod tests {
         );
 
         assert_eq!(
-            result.entries.iter().map(|entry| entry.package_name.as_str()).collect::<Vec<_>>(),
+            result
+                .entries
+                .iter()
+                .map(|entry| entry.package_name.as_str())
+                .collect::<Vec<_>>(),
             ["b.user", "a.system", "z.system"]
         );
     }

@@ -90,7 +90,9 @@ impl ScanSession {
     }
 
     fn lock_progress(&self) -> MutexGuard<'_, ScanProgress> {
-        self.progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.progress
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn progress(&self) -> ScanProgress {
@@ -151,8 +153,7 @@ impl ScanSession {
                 progress.current_stage = None;
                 return Err(ScanError::Cancelled);
             }
-            if progress.status != ScanStatus::Running
-                || progress.completed_stages != stage.index()
+            if progress.status != ScanStatus::Running || progress.completed_stages != stage.index()
             {
                 return Err(ScanError::InvalidTransition);
             }
@@ -198,7 +199,10 @@ impl ScanSession {
 
     pub fn fail(&self) {
         let mut progress = self.lock_progress();
-        if !matches!(progress.status, ScanStatus::Completed | ScanStatus::Cancelled) {
+        if !matches!(
+            progress.status,
+            ScanStatus::Completed | ScanStatus::Cancelled
+        ) {
             progress.status = ScanStatus::Failed;
             progress.current_stage = None;
         }
@@ -298,14 +302,16 @@ mod tests {
     #[test]
     fn checkpoint_tracks_items_and_rejects_regression() {
         let session = ScanSession::new(4);
-        session.run_stage(ScanStage::LargeFiles, || {
-            session.checkpoint(ScanStage::LargeFiles, 2, 5).unwrap();
-            assert_eq!(session.progress().processed_items, 2);
-            assert_eq!(
-                session.checkpoint(ScanStage::LargeFiles, 1, 5),
-                Err(ScanError::InvalidTransition)
-            );
-        }).unwrap();
+        session
+            .run_stage(ScanStage::LargeFiles, || {
+                session.checkpoint(ScanStage::LargeFiles, 2, 5).unwrap();
+                assert_eq!(session.progress().processed_items, 2);
+                assert_eq!(
+                    session.checkpoint(ScanStage::LargeFiles, 1, 5),
+                    Err(ScanError::InvalidTransition)
+                );
+            })
+            .unwrap();
     }
 
     #[test]

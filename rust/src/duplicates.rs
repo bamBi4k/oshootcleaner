@@ -4,9 +4,25 @@
 use std::collections::HashMap;
 
 const COPY_WORDS: &[&str] = &[
-    "copy", "copie", "kopie", "kopia", "kopi", "kopio", "kopya", "copia",
-    "cópia", "másolat", "копия", "копія", "副本", "复制", "複製", "コピー",
-    "사본", "αντίγραφο", "עותק",
+    "copy",
+    "copie",
+    "kopie",
+    "kopia",
+    "kopi",
+    "kopio",
+    "kopya",
+    "copia",
+    "cópia",
+    "másolat",
+    "копия",
+    "копія",
+    "副本",
+    "复制",
+    "複製",
+    "コピー",
+    "사본",
+    "αντίγραφο",
+    "עותק",
 ];
 const OF_WORDS: &[&str] = &["of", "von", "de", "di", "van", "av", "af"];
 
@@ -31,8 +47,9 @@ pub struct CandidateGroup {
 fn split_name(name: &str) -> (String, String) {
     let lower = name.to_lowercase();
     match lower.rfind('.') {
-        Some(dot) if dot > 0 && dot + 1 < lower.len() =>
-            (lower[..dot].to_owned(), lower[dot + 1..].to_owned()),
+        Some(dot) if dot > 0 && dot + 1 < lower.len() => {
+            (lower[..dot].to_owned(), lower[dot + 1..].to_owned())
+        }
         _ => (lower, String::new()),
     }
 }
@@ -42,8 +59,12 @@ fn trim_separators(value: &str) -> &str {
 }
 
 fn strip_numeric_suffix(value: &str) -> &str {
-    let Some(open) = value.rfind(['(', '[']) else { return value };
-    let Some(close) = value.chars().last() else { return value };
+    let Some(open) = value.rfind(['(', '[']) else {
+        return value;
+    };
+    let Some(close) = value.chars().last() else {
+        return value;
+    };
     let opening = value.as_bytes().get(open).copied();
     if !matches!((opening, close), (Some(b'('), ')') | (Some(b'['), ']')) {
         return value;
@@ -51,24 +72,37 @@ fn strip_numeric_suffix(value: &str) -> &str {
     let digits = &value[open + 1..value.len() - 1];
     if !digits.is_empty() && digits.len() <= 3 && digits.bytes().all(|b| b.is_ascii_digit()) {
         trim_separators(&value[..open])
-    } else { value }
+    } else {
+        value
+    }
 }
 
 fn strip_copy_prefix(value: &str) -> &str {
     for word in COPY_WORDS {
-        let Some(after_word) = value.strip_prefix(word) else { continue };
+        let Some(after_word) = value.strip_prefix(word) else {
+            continue;
+        };
         let rest = if after_word.starts_with('(') {
-            let Some(close) = after_word.find(')') else { continue };
+            let Some(close) = after_word.find(')') else {
+                continue;
+            };
             let digits = &after_word[1..close];
-            if digits.is_empty() || digits.len() > 3 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            if digits.is_empty() || digits.len() > 3 || !digits.bytes().all(|b| b.is_ascii_digit())
+            {
                 continue;
             }
             let tail = &after_word[close + 1..];
-            if tail.is_empty() || !tail.starts_with(|c: char| c.is_whitespace() || "._-".contains(c)) {
+            if tail.is_empty()
+                || !tail.starts_with(|c: char| c.is_whitespace() || "._-".contains(c))
+            {
                 continue;
             }
             tail.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c))
-        } else if after_word.chars().next().is_some_and(|c: char| c.is_whitespace() || "._-".contains(c)) {
+        } else if after_word
+            .chars()
+            .next()
+            .is_some_and(|c: char| c.is_whitespace() || "._-".contains(c))
+        {
             after_word.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c))
         } else {
             continue;
@@ -77,13 +111,22 @@ fn strip_copy_prefix(value: &str) -> &str {
             .trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
         for connector in OF_WORDS {
             if let Some(after) = rest.strip_prefix(connector) {
-                if after.chars().next().is_some_and(|c: char| c.is_whitespace() || "._-".contains(c)) {
-                    let result = after.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
-                    if !result.is_empty() { return result; }
+                if after
+                    .chars()
+                    .next()
+                    .is_some_and(|c: char| c.is_whitespace() || "._-".contains(c))
+                {
+                    let result =
+                        after.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
+                    if !result.is_empty() {
+                        return result;
+                    }
                 }
             }
         }
-        if !rest.is_empty() { return rest; }
+        if !rest.is_empty() {
+            return rest;
+        }
     }
     value
 }
@@ -92,23 +135,38 @@ fn strip_leading_number(value: &str) -> &str {
     if let Some(open) = value.strip_prefix('(') {
         if let Some(end) = open.find(')') {
             let digits = &open[..end];
-            if !digits.is_empty() && digits.len() <= 3 && digits.bytes().all(|b| b.is_ascii_digit()) {
+            if !digits.is_empty() && digits.len() <= 3 && digits.bytes().all(|b| b.is_ascii_digit())
+            {
                 return &open[end + 1..];
             }
         }
     }
     let end = value.bytes().take_while(|b| b.is_ascii_digit()).count();
-    if end > 0 && end <= 3 && value.as_bytes().get(end).is_some_and(|b| b.is_ascii_whitespace()) {
+    if end > 0
+        && end <= 3
+        && value
+            .as_bytes()
+            .get(end)
+            .is_some_and(|b| b.is_ascii_whitespace())
+    {
         &value[end..]
-    } else { value }
+    } else {
+        value
+    }
 }
 
 fn strip_copy_suffix(value: &str) -> &str {
     for word in COPY_WORDS {
         if let Some(prefix) = value.strip_suffix(word) {
-            if prefix.chars().last().is_some_and(|c: char| c.is_whitespace() || "._-".contains(c)) {
+            if prefix
+                .chars()
+                .last()
+                .is_some_and(|c: char| c.is_whitespace() || "._-".contains(c))
+            {
                 let prefix = trim_separators(prefix);
-                if !prefix.is_empty() { return prefix; }
+                if !prefix.is_empty() {
+                    return prefix;
+                }
             }
         }
     }
@@ -123,51 +181,88 @@ pub fn normalize_strong_stem(stem: &str) -> String {
         let value = strip_numeric_suffix(value);
         let value = strip_copy_suffix(value);
         current = trim_separators(value).trim().to_owned();
-        if current == before { break; }
+        if current == before {
+            break;
+        }
     }
-    if current.is_empty() { stem.to_lowercase() } else { current }
+    if current.is_empty() {
+        stem.to_lowercase()
+    } else {
+        current
+    }
 }
 
 pub fn normalize_weak_stem(strong: &str) -> String {
     let bytes = strong.as_bytes();
     if bytes.len() >= 3 {
         let mut i = bytes.len();
-        while i > 0 && bytes[i - 1].is_ascii_digit() { i -= 1; }
+        while i > 0 && bytes[i - 1].is_ascii_digit() {
+            i -= 1;
+        }
         let digits = bytes.len() - i;
         if (1..=2).contains(&digits) && i > 0 && matches!(bytes[i - 1], b'-' | b'_') && i > 1 {
-            return strong[..i - 1].trim_end_matches(['.', '_', '-', ' ']).to_owned();
+            return strong[..i - 1]
+                .trim_end_matches(['.', '_', '-', ' '])
+                .to_owned();
         }
     }
     strong.to_owned()
 }
 
 fn location_rank(location: &str) -> u8 {
-    let p = format!("/{}/", location.to_lowercase().replace('\\', "/").trim_matches('/'));
-    if p.contains("/dcim/camera/") { 0 }
-    else if p.contains("/dcim/") { 1 }
-    else if p.contains("/pictures/") { 2 }
-    else if p.contains("/movies/") { 3 }
-    else if p.contains("/music/") { 4 }
-    else if p.contains("/whatsapp") || p.contains("/telegram") || p.contains("/signal") { 9 }
-    else if p.contains("/download/") || p.contains("/downloads/") { 8 }
-    else { 5 }
+    let p = format!(
+        "/{}/",
+        location.to_lowercase().replace('\\', "/").trim_matches('/')
+    );
+    if p.contains("/dcim/camera/") {
+        0
+    } else if p.contains("/dcim/") {
+        1
+    } else if p.contains("/pictures/") {
+        2
+    } else if p.contains("/movies/") {
+        3
+    } else if p.contains("/music/") {
+        4
+    } else if p.contains("/whatsapp") || p.contains("/telegram") || p.contains("/signal") {
+        9
+    } else if p.contains("/download/") || p.contains("/downloads/") {
+        8
+    } else {
+        5
+    }
 }
 
 /// Groups only same-size, same-extension candidates. This does not establish
 /// duplication: callers must fingerprint and fully hash large-file matches.
-pub fn build_candidate_groups(files: &[DuplicateInput], min_size_bytes: u64) -> Vec<CandidateGroup> {
+pub fn build_candidate_groups(
+    files: &[DuplicateInput],
+    min_size_bytes: u64,
+) -> Vec<CandidateGroup> {
     let min_size = min_size_bytes.max(64);
     let mut seen = HashMap::<String, usize>::with_capacity(files.len());
     let mut entries = Vec::with_capacity(files.len());
 
     for (index, file) in files.iter().enumerate() {
-        if file.size_bytes < min_size || file.name.is_empty() || file.name.starts_with('.') { continue; }
-        if seen.contains_key(&file.canonical_key) { continue; }
+        if file.size_bytes < min_size || file.name.is_empty() || file.name.starts_with('.') {
+            continue;
+        }
+        if seen.contains_key(&file.canonical_key) {
+            continue;
+        }
         seen.insert(file.canonical_key.clone(), index);
         let (stem, extension) = split_name(&file.name);
         let strong = normalize_strong_stem(&stem);
         let weak = normalize_weak_stem(&strong);
-        entries.push((index, file.size_bytes, stem, extension, strong, weak, location_rank(&file.location)));
+        entries.push((
+            index,
+            file.size_bytes,
+            stem,
+            extension,
+            strong,
+            weak,
+            location_rank(&file.location),
+        ));
     }
 
     let mut keys = HashMap::<String, usize>::with_capacity(entries.len());
@@ -185,11 +280,19 @@ pub fn build_candidate_groups(files: &[DuplicateInput], min_size_bytes: u64) -> 
     // exists in the same size/extension strong-key group.
     for entry_pos in 0..entries.len() {
         let entry = &entries[entry_pos];
-        if entry.5 == entry.4 { continue; }
+        if entry.5 == entry.4 {
+            continue;
+        }
         let weak_key = format!("{}|{}|{}", entry.1, entry.5, entry.3);
-        let Some(&target_pos) = keys.get(&weak_key) else { continue };
-        let has_unmarked = groups[target_pos].iter().any(|&candidate| entries[candidate].2 == entry.5);
-        if !has_unmarked { continue; }
+        let Some(&target_pos) = keys.get(&weak_key) else {
+            continue;
+        };
+        let has_unmarked = groups[target_pos]
+            .iter()
+            .any(|&candidate| entries[candidate].2 == entry.5);
+        if !has_unmarked {
+            continue;
+        }
         let strong_key = format!("{}|{}|{}", entry.1, entry.4, entry.3);
         if let Some(&source_pos) = keys.get(&strong_key) {
             groups[source_pos].retain(|&candidate| candidate != entry_pos);
@@ -199,13 +302,19 @@ pub fn build_candidate_groups(files: &[DuplicateInput], min_size_bytes: u64) -> 
 
     let mut output = Vec::new();
     for group in groups {
-        if group.len() < 2 { continue; }
+        if group.len() < 2 {
+            continue;
+        }
         let mut ordered = group;
         ordered.sort_by(|&a, &b| {
             let ea = &entries[a];
             let eb = &entries[b];
-            (ea.5 != ea.4, ea.6, files[ea.0].modified_time_ms, ea.0)
-                .cmp(&(eb.5 != eb.4, eb.6, files[eb.0].modified_time_ms, eb.0))
+            (ea.5 != ea.4, ea.6, files[ea.0].modified_time_ms, ea.0).cmp(&(
+                eb.5 != eb.4,
+                eb.6,
+                files[eb.0].modified_time_ms,
+                eb.0,
+            ))
         });
         let first = &entries[ordered[0]];
         output.push(CandidateGroup {
@@ -216,8 +325,12 @@ pub fn build_candidate_groups(files: &[DuplicateInput], min_size_bytes: u64) -> 
         });
     }
     output.sort_by(|a, b| {
-        let wa = a.size_bytes.saturating_mul(a.file_indices.len().saturating_sub(1) as u64);
-        let wb = b.size_bytes.saturating_mul(b.file_indices.len().saturating_sub(1) as u64);
+        let wa = a
+            .size_bytes
+            .saturating_mul(a.file_indices.len().saturating_sub(1) as u64);
+        let wb = b
+            .size_bytes
+            .saturating_mul(b.file_indices.len().saturating_sub(1) as u64);
         wb.cmp(&wa).then_with(|| b.size_bytes.cmp(&a.size_bytes))
     });
     output
@@ -228,8 +341,13 @@ mod tests {
     use super::*;
 
     fn file(key: &str, name: &str, size: u64) -> DuplicateInput {
-        DuplicateInput { canonical_key: key.into(), name: name.into(), size_bytes: size,
-            location: "DCIM/Camera".into(), modified_time_ms: 1 }
+        DuplicateInput {
+            canonical_key: key.into(),
+            name: name.into(),
+            size_bytes: size,
+            location: "DCIM/Camera".into(),
+            modified_time_ms: 1,
+        }
     }
 
     #[test]
@@ -265,7 +383,7 @@ mod tests {
         let input = vec![file("a", ".thumb.jpg", 500), file("b", "tiny.jpg", 20)];
         assert!(build_candidate_groups(&input, 64).is_empty());
     }
- 
+
     #[test]
     fn copy_word_must_be_a_real_prefix_marker() {
         assert_eq!(normalize_strong_stem("copy holiday"), "holiday");

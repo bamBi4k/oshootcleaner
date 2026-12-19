@@ -7,8 +7,7 @@
 use crate::duplicates::{build_candidate_groups, DuplicateInput};
 use crate::scan_lifecycle::{ScanError, ScanSession, ScanStage};
 use crate::storage_scan::{
-    filter_large_files, summarize_downloads, DownloadsInfo, LargeFileScope,
-    MediaFileRecord,
+    filter_large_files, summarize_downloads, DownloadsInfo, LargeFileScope, MediaFileRecord,
 };
 use crate::verification::{verify_candidate_groups, VerifiedDuplicateGroup};
 
@@ -123,10 +122,8 @@ impl AnalysisPipelineResult {
 
         let (candidates, candidate_group_count, candidate_file_count) =
             session.run_stage(ScanStage::DuplicateCandidates, || {
-                let candidates = build_candidate_groups(
-                    &input.duplicate_files,
-                    input.duplicate_min_size_bytes,
-                );
+                let candidates =
+                    build_candidate_groups(&input.duplicate_files, input.duplicate_min_size_bytes);
                 let group_count = candidates.len();
                 let file_count: usize = candidates
                     .iter()
@@ -190,10 +187,8 @@ impl AnalysisPipelineResult {
         snapshot.generated_at_ms = generated_at_ms;
 
         let (candidates, _, _) = session.run_stage(ScanStage::DuplicateCandidates, || {
-            let candidates = build_candidate_groups(
-                &input.duplicate_files,
-                input.duplicate_min_size_bytes,
-            );
+            let candidates =
+                build_candidate_groups(&input.duplicate_files, input.duplicate_min_size_bytes);
             let group_count = candidates.len();
             let file_count: usize = candidates
                 .iter()
@@ -229,10 +224,8 @@ impl AnalysisPipelineResult {
 
         let (candidates, duplicate_candidate_group_count, duplicate_candidate_file_count) =
             execute_stage(session, ScanStage::DuplicateCandidates, || {
-                let candidates = build_candidate_groups(
-                    &input.duplicate_files,
-                    input.duplicate_min_size_bytes,
-                );
+                let candidates =
+                    build_candidate_groups(&input.duplicate_files, input.duplicate_min_size_bytes);
                 let group_count = candidates.len();
                 let file_count = candidates
                     .iter()
@@ -241,17 +234,13 @@ impl AnalysisPipelineResult {
                 (candidates, group_count, file_count)
             })?;
 
-        let duplicate_groups = execute_stage(
-            session,
-            ScanStage::DuplicateVerification,
-            || {
-                verify_candidate_groups(
-                    &candidates,
-                    &input.duplicate_fingerprints,
-                    &input.duplicate_full_hashes,
-                )
-            },
-        )?;
+        let duplicate_groups = execute_stage(session, ScanStage::DuplicateVerification, || {
+            verify_candidate_groups(
+                &candidates,
+                &input.duplicate_fingerprints,
+                &input.duplicate_full_hashes,
+            )
+        })?;
 
         if let Some(session) = session {
             session.finish()?;

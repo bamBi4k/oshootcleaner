@@ -21,7 +21,8 @@ pub fn calculate_storage_breakdown(
     has_usage_access: bool,
     has_media_access: bool,
 ) -> StorageBreakdown {
-    let accounted = totals.apps_bytes
+    let accounted = totals
+        .apps_bytes
         .saturating_add(totals.cache_bytes)
         .saturating_add(totals.media_bytes)
         .saturating_add(totals.downloads_bytes);
@@ -42,8 +43,13 @@ mod tests {
 
     #[test]
     fn breakdown_keeps_access_state_and_remainder() {
-        let totals = StorageTotals { apps_bytes: 100, cache_bytes: 20, media_bytes: 30,
-            downloads_bytes: 10, other_bytes: 999 };
+        let totals = StorageTotals {
+            apps_bytes: 100,
+            cache_bytes: 20,
+            media_bytes: 30,
+            downloads_bytes: 10,
+            other_bytes: 999,
+        };
         let result = calculate_storage_breakdown(200, totals, true, false);
         assert_eq!(result.other_bytes, 40);
         assert!(result.has_usage_access);
@@ -52,7 +58,10 @@ mod tests {
 
     #[test]
     fn inconsistent_source_totals_never_underflow() {
-        let totals = StorageTotals { apps_bytes: u64::MAX, ..StorageTotals::default() };
+        let totals = StorageTotals {
+            apps_bytes: u64::MAX,
+            ..StorageTotals::default()
+        };
         let result = calculate_storage_breakdown(100, totals, false, false);
         assert_eq!(result.other_bytes, 0);
     }

@@ -91,11 +91,7 @@ pub fn verify_candidate_groups(
     verified
 }
 
-fn push_group(
-    output: &mut Vec<VerifiedDuplicateGroup>,
-    file_indices: Vec<usize>,
-    size_bytes: u64,
-) {
+fn push_group(output: &mut Vec<VerifiedDuplicateGroup>, file_indices: Vec<usize>, size_bytes: u64) {
     let duplicate_count = file_indices.len().saturating_sub(1) as u64;
     output.push(VerifiedDuplicateGroup {
         file_indices,
@@ -118,7 +114,10 @@ mod tests {
     }
 
     fn hashes(values: &[&str]) -> Vec<Option<String>> {
-        values.iter().map(|value| Some((*value).to_owned())).collect()
+        values
+            .iter()
+            .map(|value| Some((*value).to_owned()))
+            .collect()
     }
 
     #[test]
@@ -167,10 +166,7 @@ mod tests {
 
     #[test]
     fn groups_are_ranked_by_wasted_bytes() {
-        let candidates = [
-            candidate(vec![0, 1], 100),
-            candidate(vec![2, 3, 4], 80),
-        ];
+        let candidates = [candidate(vec![0, 1], 100), candidate(vec![2, 3, 4], 80)];
         let fingerprints = hashes(&["a", "a", "b", "b", "b"]);
         let full_hashes = vec![None; 5];
 

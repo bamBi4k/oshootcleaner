@@ -8,9 +8,7 @@ use sha2::{Digest, Sha256};
 use std::fmt;
 use std::io::{self, Read, Seek, SeekFrom};
 
-use crate::{
-    FINGERPRINT_BYTES, FINGERPRINT_FULL_THRESHOLD, IO_BUFFER_BYTES, MIN_DUPLICATE_SIZE,
-};
+use crate::{FINGERPRINT_BYTES, FINGERPRINT_FULL_THRESHOLD, IO_BUFFER_BYTES, MIN_DUPLICATE_SIZE};
 
 #[derive(Debug)]
 pub enum HashError {
@@ -44,7 +42,11 @@ impl From<io::Error> for HashError {
 
 #[inline]
 fn is_cancelled(cancelled: &mut impl FnMut() -> bool) -> Result<(), HashError> {
-    if cancelled() { Err(HashError::Cancelled) } else { Ok(()) }
+    if cancelled() {
+        Err(HashError::Cancelled)
+    } else {
+        Ok(())
+    }
 }
 
 #[inline]
@@ -76,11 +78,13 @@ where
         is_cancelled(&mut cancelled)?;
         let read = reader.read(&mut buffer)?;
         is_cancelled(&mut cancelled)?;
-        if read == 0 { break; }
+        if read == 0 {
+            break;
+        }
 
-        total = total.checked_add(read as u64).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidData, "stream length overflow")
-        })?;
+        total = total
+            .checked_add(read as u64)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "stream length overflow"))?;
         if total > expected_size {
             return Err(HashError::Io(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -175,13 +179,13 @@ mod tests {
     #[test]
     fn cancellable_full_hash_matches_existing_hash() {
         let bytes = vec![0x5a; IO_BUFFER_BYTES * 3 + 17];
-        let expected = crate::full_sha256(&mut Cursor::new(bytes.clone()), bytes.len() as u64)
+        let expected =
+            crate::full_sha256(&mut Cursor::new(bytes.clone()), bytes.len() as u64).unwrap();
+        let actual =
+            full_sha256_cancellable(&mut Cursor::new(bytes.clone()), bytes.len() as u64, || {
+                false
+            })
             .unwrap();
-        let actual = full_sha256_cancellable(
-            &mut Cursor::new(bytes.clone()),
-            bytes.len() as u64,
-            || false,
-        ).unwrap();
         assert_eq!(actual, expected);
     }
 
@@ -189,11 +193,10 @@ mod tests {
     fn cancellation_stops_full_hash_between_reads() {
         let bytes = vec![0x33; IO_BUFFER_BYTES * 8];
         let checks = AtomicUsize::new(0);
-        let result = full_sha256_cancellable(
-            &mut Cursor::new(bytes.clone()),
-            bytes.len() as u64,
-            || checks.fetch_add(1, Ordering::SeqCst) >= 4,
-        );
+        let result =
+            full_sha256_cancellable(&mut Cursor::new(bytes.clone()), bytes.len() as u64, || {
+                checks.fetch_add(1, Ordering::SeqCst) >= 4
+            });
         assert!(matches!(result, Err(HashError::Cancelled)));
         assert!(checks.load(Ordering::SeqCst) >= 5);
     }
@@ -215,16 +218,18 @@ mod tests {
 
     #[test]
     fn cancellable_fingerprint_matches_existing_fingerprint() {
-        let bytes = (0..400_000).map(|index| (index % 239) as u8).collect::<Vec<_>>();
-        let expected = crate::content_fingerprint(
-            &mut Cursor::new(bytes.clone()),
-            bytes.len() as u64,
-        ).unwrap();
+        let bytes = (0..400_000)
+            .map(|index| (index % 239) as u8)
+            .collect::<Vec<_>>();
+        let expected =
+            crate::content_fingerprint(&mut Cursor::new(bytes.clone()), bytes.len() as u64)
+                .unwrap();
         let actual = content_fingerprint_cancellable(
             &mut Cursor::new(bytes.clone()),
             bytes.len() as u64,
             || false,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(actual, expected);
     }
 
@@ -242,11 +247,7 @@ mod tests {
 
     #[test]
     fn rejects_files_below_duplicate_minimum() {
-        let result = content_fingerprint_cancellable(
-            &mut Cursor::new(vec![1; 32]),
-            32,
-            || false,
-        );
+        let result = content_fingerprint_cancellable(&mut Cursor::new(vec![1; 32]), 32, || false);
         assert!(matches!(
             result,
             Err(HashError::Io(ref error)) if error.kind() == io::ErrorKind::InvalidInput

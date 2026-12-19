@@ -47,8 +47,12 @@ impl BatteryEstimator {
         let counter = snapshot.charge_counter_uah;
         let inferred_full = if counter > 0 && percent > 0 {
             let full = (counter as u128).saturating_mul(100) / u128::from(percent);
-            u64::try_from(full).ok().filter(|v| (MIN_FULL_CAPACITY_UAH..=MAX_FULL_CAPACITY_UAH).contains(v))
-        } else { None };
+            u64::try_from(full)
+                .ok()
+                .filter(|v| (MIN_FULL_CAPACITY_UAH..=MAX_FULL_CAPACITY_UAH).contains(v))
+        } else {
+            None
+        };
 
         let current = i64::from(snapshot.current_now_ua).unsigned_abs();
         let current_sane = snapshot.current_now_ua != i32::MIN
@@ -65,11 +69,21 @@ impl BatteryEstimator {
             return result;
         };
 
-        self.samples.push_back(Sample { current_ua: current, at_ms: snapshot.timestamp_ms });
-        while self.samples.front().is_some_and(|s| snapshot.timestamp_ms.saturating_sub(s.at_ms) > SMOOTHING_WINDOW_MS) {
+        self.samples.push_back(Sample {
+            current_ua: current,
+            at_ms: snapshot.timestamp_ms,
+        });
+        while self
+            .samples
+            .front()
+            .is_some_and(|s| snapshot.timestamp_ms.saturating_sub(s.at_ms) > SMOOTHING_WINDOW_MS)
+        {
             self.samples.pop_front();
         }
-        let newest_ms = self.samples.back().map_or(snapshot.timestamp_ms, |s| s.at_ms);
+        let newest_ms = self
+            .samples
+            .back()
+            .map_or(snapshot.timestamp_ms, |s| s.at_ms);
         let mut weighted_sum = 0.0;
         let mut weight_total = 0.0;
         for sample in &self.samples {
@@ -80,10 +94,14 @@ impl BatteryEstimator {
         }
         let smoothed = if weight_total > 0.0 {
             (weighted_sum / weight_total) as u64
-        } else { current }.max(MIN_CURRENT_UA);
+        } else {
+            current
+        }
+        .max(MIN_CURRENT_UA);
 
         let remaining = ((counter as f64 / smoothed as f64) * 60.0) as u64;
-        let to_full = (full_uah.saturating_sub(counter as u64) as f64 / smoothed as f64 * 60.0) as u64;
+        let to_full =
+            (full_uah.saturating_sub(counter as u64) as f64 / smoothed as f64 * 60.0) as u64;
         result.estimate_available = true;
         result.minutes_remaining = remaining.min(60 * 24 * 7) as u32;
         result.minutes_to_full = to_full.min(60 * 24) as u32;
@@ -95,8 +113,12 @@ impl BatteryEstimator {
         let previous = self.last_counter_uah;
         self.last_counter_sample_ms = now;
         self.last_counter_uah = current;
-        if previous_ms == 0 { return true; }
-        if now.saturating_sub(previous_ms) < 3_000 { return true; }
+        if previous_ms == 0 {
+            return true;
+        }
+        if now.saturating_sub(previous_ms) < 3_000 {
+            return true;
+        }
         current != previous
     }
 }
@@ -106,17 +128,30 @@ mod tests {
     use super::*;
 
     fn snapshot(time: u64, counter: i64, current: i32) -> BatterySnapshot {
-        BatterySnapshot { battery_percent: 50, charge_counter_uah: counter,
-            current_now_ua: current, is_charging: false, timestamp_ms: time,
-            last_full_charge_ms: 0 }
+        BatterySnapshot {
+            battery_percent: 50,
+            charge_counter_uah: counter,
+            current_now_ua: current,
+            is_charging: false,
+            timestamp_ms: time,
+            last_full_charge_ms: 0,
+        }
     }
 
     #[test]
     fn rejects_implausible_capacity_and_current() {
         let mut estimator = BatteryEstimator::default();
-        assert!(!estimator.compute(snapshot(10_000, 500_000, 400_000)).estimate_available);
+        assert!(
+            !estimator
+                .compute(snapshot(10_000, 500_000, 400_000))
+                .estimate_available
+        );
         let mut estimator = BatteryEstimator::default();
-        assert!(!estimator.compute(snapshot(10_000, 2_000_000, 20_000)).estimate_available);
+        assert!(
+            !estimator
+                .compute(snapshot(10_000, 2_000_000, 20_000))
+                .estimate_available
+        );
     }
 
     #[test]
@@ -132,8 +167,20 @@ mod tests {
     #[test]
     fn frozen_counter_disables_estimate_after_three_seconds() {
         let mut estimator = BatteryEstimator::default();
-        assert!(estimator.compute(snapshot(10_000, 2_000_000, 1_000_000)).estimate_available);
-        assert!(estimator.compute(snapshot(12_000, 2_000_000, 1_000_000)).estimate_available);
-        assert!(!estimator.compute(snapshot(15_000, 2_000_000, 1_000_000)).estimate_available);
+        assert!(
+            estimator
+                .compute(snapshot(10_000, 2_000_000, 1_000_000))
+                .estimate_available
+        );
+        assert!(
+            estimator
+                .compute(snapshot(12_000, 2_000_000, 1_000_000))
+                .estimate_available
+        );
+        assert!(
+            !estimator
+                .compute(snapshot(15_000, 2_000_000, 1_000_000))
+                .estimate_available
+        );
     }
 }

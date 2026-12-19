@@ -137,7 +137,13 @@ mod tests {
         let mut self_app = app("self", 0, true);
         self_app.is_self = true;
         let entries = build_app_inventory([
-            (self_app, Some(AppStorageSnapshot { app_bytes: 1, ..Default::default() })),
+            (
+                self_app,
+                Some(AppStorageSnapshot {
+                    app_bytes: 1,
+                    ..Default::default()
+                }),
+            ),
             (app("unknown", 0, true), None),
             (app("empty", 0, true), Some(AppStorageSnapshot::default())),
         ]);
@@ -147,13 +153,34 @@ mod tests {
     #[test]
     fn sorts_by_size_then_package_name_and_preserves_classification() {
         let entries = build_app_inventory([
-            (app("z.large", 0, true), Some(AppStorageSnapshot { app_bytes: 100, ..Default::default() })),
-            (app("b.small", FLAG_SYSTEM, true), Some(AppStorageSnapshot { app_bytes: 10, ..Default::default() })),
-            (app("a.small", 0, true), Some(AppStorageSnapshot { app_bytes: 10, ..Default::default() })),
+            (
+                app("z.large", 0, true),
+                Some(AppStorageSnapshot {
+                    app_bytes: 100,
+                    ..Default::default()
+                }),
+            ),
+            (
+                app("b.small", FLAG_SYSTEM, true),
+                Some(AppStorageSnapshot {
+                    app_bytes: 10,
+                    ..Default::default()
+                }),
+            ),
+            (
+                app("a.small", 0, true),
+                Some(AppStorageSnapshot {
+                    app_bytes: 10,
+                    ..Default::default()
+                }),
+            ),
         ]);
 
         assert_eq!(
-            entries.iter().map(|entry| entry.package_name.as_str()).collect::<Vec<_>>(),
+            entries
+                .iter()
+                .map(|entry| entry.package_name.as_str())
+                .collect::<Vec<_>>(),
             ["z.large", "a.small", "b.small"]
         );
         assert!(entries[0].is_user_app);

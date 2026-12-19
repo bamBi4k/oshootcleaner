@@ -34,7 +34,8 @@ impl StorageTotals {
 
     #[inline]
     pub fn total_bytes(&self) -> u64 {
-        self.apps_bytes.saturating_add(self.cache_bytes)
+        self.apps_bytes
+            .saturating_add(self.cache_bytes)
             .saturating_add(self.media_bytes)
             .saturating_add(self.downloads_bytes)
             .saturating_add(self.other_bytes)

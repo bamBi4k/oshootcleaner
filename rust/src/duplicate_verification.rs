@@ -8,9 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Seek};
 
 use crate::duplicates::{CandidateGroup, DuplicateInput};
-use crate::hashing::{
-    content_fingerprint_cancellable, full_sha256_cancellable, HashError,
-};
+use crate::hashing::{content_fingerprint_cancellable, full_sha256_cancellable, HashError};
 use crate::scan_lifecycle::{ScanError, ScanSession, ScanStage};
 use crate::verification::{verify_candidate_groups, VerifiedDuplicateGroup};
 use crate::FINGERPRINT_FULL_THRESHOLD;
@@ -162,11 +160,9 @@ where
             session.checkpoint(ScanStage::DuplicateVerification, processed, total)?;
             match open_reader(index) {
                 Ok(mut reader) => {
-                    match full_sha256_cancellable(
-                        &mut reader,
-                        files[index].size_bytes,
-                        || session.is_cancelled(),
-                    ) {
+                    match full_sha256_cancellable(&mut reader, files[index].size_bytes, || {
+                        session.is_cancelled()
+                    }) {
                         Ok(hash) => full_hashes[index] = Some(hash),
                         Err(HashError::Cancelled) => return Err(ScanError::Cancelled),
                         Err(HashError::Io(error)) => failures.push(DuplicateHashFailure {
@@ -196,7 +192,6 @@ where
         })
     })?
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -240,13 +235,11 @@ mod tests {
         let bytes = vec![0x42; 4096];
         let files = vec![file("a", 4096), file("b", 4096), file("c", 4096)];
         let candidates = [candidate(vec![0, 1, 2], 4096)];
-        let result = verify_candidate_files(
-            &session_at_verification(),
-            &files,
-            &candidates,
-            |_| Ok::<_, ()>(Cursor::new(bytes.clone())),
-        )
-        .unwrap();
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |_| {
+                Ok::<_, ()>(Cursor::new(bytes.clone()))
+            })
+            .unwrap();
 
         assert_eq!(result.groups.len(), 1);
         assert_eq!(result.groups[0].file_indices, vec![0, 1, 2]);
@@ -264,19 +257,15 @@ mod tests {
         let files = vec![file("a", size as u64), file("b", size as u64)];
         let candidates = [candidate(vec![0, 1], size as u64)];
 
-        let result = verify_candidate_files(
-            &session_at_verification(),
-            &files,
-            &candidates,
-            |index| {
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |index| {
                 Ok::<_, ()>(Cursor::new(if index == 0 {
                     original.clone()
                 } else {
                     changed.clone()
                 }))
-            },
-        )
-        .unwrap();
+            })
+            .unwrap();
 
         assert!(result.groups.is_empty());
         assert!(result.failures.is_empty());
@@ -291,13 +280,11 @@ mod tests {
         let files = vec![file("a", size as u64), file("b", size as u64)];
         let candidates = [candidate(vec![0, 1], size as u64)];
 
-        let result = verify_candidate_files(
-            &session_at_verification(),
-            &files,
-            &candidates,
-            |_| Ok::<_, ()>(Cursor::new(bytes.clone())),
-        )
-        .unwrap();
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |_| {
+                Ok::<_, ()>(Cursor::new(bytes.clone()))
+            })
+            .unwrap();
 
         assert_eq!(result.groups.len(), 1);
         assert_eq!(result.groups[0].file_indices, vec![0, 1]);
@@ -310,19 +297,15 @@ mod tests {
         let files = vec![file("a", 4096), file("b", 4096)];
         let candidates = [candidate(vec![0, 1], 4096)];
 
-        let result = verify_candidate_files(
-            &session_at_verification(),
-            &files,
-            &candidates,
-            |index| {
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |index| {
                 if index == 1 {
                     Err("descriptor unavailable")
                 } else {
                     Ok(Cursor::new(bytes.clone()))
                 }
-            },
-        )
-        .unwrap();
+            })
+            .unwrap();
 
         assert!(result.groups.is_empty());
         assert_eq!(result.failures.len(), 1);
@@ -340,13 +323,11 @@ mod tests {
         let files = vec![file("a", 4096), file("b", 4096)];
         let candidates = [candidate(vec![0, 1], 4096)];
 
-        let result = verify_candidate_files(
-            &session_at_verification(),
-            &files,
-            &candidates,
-            |_| Ok::<_, ()>(Cursor::new(vec![0x55; 128])),
-        )
-        .unwrap();
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |_| {
+                Ok::<_, ()>(Cursor::new(vec![0x55; 128]))
+            })
+            .unwrap();
 
         assert_eq!(result.failures.len(), 2);
         assert!(result.failures.iter().all(|failure| {
@@ -367,15 +348,10 @@ mod tests {
         let files = vec![file("a", 4096), file("b", 4096)];
         let candidates = [candidate(vec![0, 1], 4096)];
 
-        let result = verify_candidate_files(
-            &session,
-            &files,
-            &candidates,
-            move |_| {
-                worker.request_cancel();
-                Ok::<_, ()>(Cursor::new(vec![0x66; 4096]))
-            },
-        );
+        let result = verify_candidate_files(&session, &files, &candidates, move |_| {
+            worker.request_cancel();
+            Ok::<_, ()>(Cursor::new(vec![0x66; 4096]))
+        });
 
         assert!(matches!(result, Err(ScanError::Cancelled)));
         assert_eq!(session.progress().status, ScanStatus::Cancelled);

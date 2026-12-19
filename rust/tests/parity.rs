@@ -3,12 +3,22 @@ use std::io::{Cursor, ErrorKind};
 
 #[test]
 fn fingerprint_requires_minimum_size() {
-    assert_eq!(content_fingerprint(&mut Cursor::new(vec![0u8; 63]), 63).unwrap_err().kind(), ErrorKind::InvalidInput);
+    assert_eq!(
+        content_fingerprint(&mut Cursor::new(vec![0u8; 63]), 63)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::InvalidInput
+    );
 }
 
 #[test]
 fn exact_hash_requires_exact_reported_length() {
-    assert_eq!(full_sha256(&mut Cursor::new(vec![1u8; 100]), 101).unwrap_err().kind(), ErrorKind::UnexpectedEof);
+    assert_eq!(
+        full_sha256(&mut Cursor::new(vec![1u8; 100]), 101)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::UnexpectedEof
+    );
 }
 
 #[test]

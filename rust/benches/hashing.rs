@@ -11,9 +11,16 @@ fn hashing_benchmarks(c: &mut Criterion) {
             b.iter(|| full_sha256(&mut Cursor::new(black_box(bytes)), bytes.len() as u64).unwrap())
         });
         if size > 128 * 1024 {
-            group.bench_with_input(BenchmarkId::new("candidate_fingerprint", size), &data, |b, bytes| {
-                b.iter(|| content_fingerprint(&mut Cursor::new(black_box(bytes)), bytes.len() as u64).unwrap())
-            });
+            group.bench_with_input(
+                BenchmarkId::new("candidate_fingerprint", size),
+                &data,
+                |b, bytes| {
+                    b.iter(|| {
+                        content_fingerprint(&mut Cursor::new(black_box(bytes)), bytes.len() as u64)
+                            .unwrap()
+                    })
+                },
+            );
         }
     }
     group.finish();

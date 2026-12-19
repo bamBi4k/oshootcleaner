@@ -9,9 +9,14 @@ pub struct DataPlan {
 
 impl DataPlan {
     pub fn new(cap_bytes: u64, cycle_start_day: u8) -> Self {
-        Self { cap_bytes, cycle_start_day: cycle_start_day.clamp(1, 28) }
+        Self {
+            cap_bytes,
+            cycle_start_day: cycle_start_day.clamp(1, 28),
+        }
     }
-    pub fn has_cap(self) -> bool { self.cap_bytes > 0 }
+    pub fn has_cap(self) -> bool {
+        self.cap_bytes > 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,15 +28,31 @@ pub struct DataPlanUsage {
 }
 
 impl DataPlanUsage {
-    pub const UNAVAILABLE: Self = Self { used_bytes: 0, cap_bytes: 0, wifi_bytes: 0, available: false };
-    pub fn has_cap(self) -> bool { self.cap_bytes > 0 }
-    pub fn fraction(self) -> f32 {
-        if self.cap_bytes == 0 { 0.0 }
-        else { (self.used_bytes as f64 / self.cap_bytes as f64).clamp(0.0, 1.0) as f32 }
+    pub const UNAVAILABLE: Self = Self {
+        used_bytes: 0,
+        cap_bytes: 0,
+        wifi_bytes: 0,
+        available: false,
+    };
+    pub fn has_cap(self) -> bool {
+        self.cap_bytes > 0
     }
-    pub fn remaining_bytes(self) -> u64 { self.cap_bytes.saturating_sub(self.used_bytes) }
-    pub fn over_cap(self) -> bool { self.cap_bytes > 0 && self.used_bytes > self.cap_bytes }
-    pub fn total_bytes(self) -> u64 { self.wifi_bytes.saturating_add(self.used_bytes) }
+    pub fn fraction(self) -> f32 {
+        if self.cap_bytes == 0 {
+            0.0
+        } else {
+            (self.used_bytes as f64 / self.cap_bytes as f64).clamp(0.0, 1.0) as f32
+        }
+    }
+    pub fn remaining_bytes(self) -> u64 {
+        self.cap_bytes.saturating_sub(self.used_bytes)
+    }
+    pub fn over_cap(self) -> bool {
+        self.cap_bytes > 0 && self.used_bytes > self.cap_bytes
+    }
+    pub fn total_bytes(self) -> u64 {
+        self.wifi_bytes.saturating_add(self.used_bytes)
+    }
 }
 
 #[cfg(test)]
@@ -46,11 +67,21 @@ mod tests {
 
     #[test]
     fn usage_handles_unlimited_and_over_cap() {
-        let unlimited = DataPlanUsage { used_bytes: 500, cap_bytes: 0, wifi_bytes: 50, available: true };
+        let unlimited = DataPlanUsage {
+            used_bytes: 500,
+            cap_bytes: 0,
+            wifi_bytes: 50,
+            available: true,
+        };
         assert_eq!(unlimited.fraction(), 0.0);
         assert_eq!(unlimited.remaining_bytes(), 0);
         assert!(!unlimited.over_cap());
-        let capped = DataPlanUsage { used_bytes: 120, cap_bytes: 100, wifi_bytes: 10, available: true };
+        let capped = DataPlanUsage {
+            used_bytes: 120,
+            cap_bytes: 100,
+            wifi_bytes: 10,
+            available: true,
+        };
         assert_eq!(capped.fraction(), 1.0);
         assert_eq!(capped.remaining_bytes(), 0);
         assert!(capped.over_cap());
@@ -60,11 +91,17 @@ mod tests {
 
 /// Formats byte counts using the same binary units and precision as the app.
 pub fn format_bytes_mb_gb(bytes: u64) -> String {
-    if bytes < 1024 { return format!("{bytes} B"); }
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
     let kb = bytes as f64 / 1024.0;
-    if kb < 1024.0 { return format!("{kb:.0} KB"); }
+    if kb < 1024.0 {
+        return format!("{kb:.0} KB");
+    }
     let mb = kb / 1024.0;
-    if mb < 1024.0 { return format!("{mb:.1} MB"); }
+    if mb < 1024.0 {
+        return format!("{mb:.1} MB");
+    }
     let gb = mb / 1024.0;
     format!("{gb:.2} GB")
 }

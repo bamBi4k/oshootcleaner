@@ -70,10 +70,8 @@ pub fn sort_duplicate_groups(groups: &mut [SortableDuplicateGroup], mode: Analys
 
 pub fn sort_unused_apps(apps: &mut [SortableUnusedApp], mode: AnalysisSort) {
     match mode {
-        AnalysisSort::SizeDesc | AnalysisSort::Date =>
-            apps.sort_by_key(|a| a.last_used_ms),
-        AnalysisSort::SizeAsc =>
-            apps.sort_by_key(|a| std::cmp::Reverse(a.last_used_ms)),
+        AnalysisSort::SizeDesc | AnalysisSort::Date => apps.sort_by_key(|a| a.last_used_ms),
+        AnalysisSort::SizeAsc => apps.sort_by_key(|a| std::cmp::Reverse(a.last_used_ms)),
         AnalysisSort::Name => apps.sort_by_key(|a| a.label.to_lowercase()),
     }
 }
@@ -94,18 +92,34 @@ mod tests {
 
     #[test]
     fn sort_ids_default_and_round_trip() {
-        for mode in [AnalysisSort::SizeDesc, AnalysisSort::SizeAsc, AnalysisSort::Name, AnalysisSort::Date] {
+        for mode in [
+            AnalysisSort::SizeDesc,
+            AnalysisSort::SizeAsc,
+            AnalysisSort::Name,
+            AnalysisSort::Date,
+        ] {
             assert_eq!(AnalysisSort::from_id(Some(mode.id())), mode);
         }
         assert_eq!(AnalysisSort::from_id(None), AnalysisSort::SizeDesc);
-        assert_eq!(AnalysisSort::from_id(Some("unknown")), AnalysisSort::SizeDesc);
+        assert_eq!(
+            AnalysisSort::from_id(Some("unknown")),
+            AnalysisSort::SizeDesc
+        );
     }
 
     #[test]
     fn sorting_matches_kotlin_modes() {
         let mut apps = vec![
-            SortableUnusedApp { label: "Zed".into(), package_name: "z".into(), last_used_ms: 10 },
-            SortableUnusedApp { label: "Alpha".into(), package_name: "a".into(), last_used_ms: 20 },
+            SortableUnusedApp {
+                label: "Zed".into(),
+                package_name: "z".into(),
+                last_used_ms: 10,
+            },
+            SortableUnusedApp {
+                label: "Alpha".into(),
+                package_name: "a".into(),
+                last_used_ms: 20,
+            },
         ];
         sort_unused_apps(&mut apps, AnalysisSort::SizeDesc);
         assert_eq!(apps[0].package_name, "z");

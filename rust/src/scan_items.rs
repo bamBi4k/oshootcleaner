@@ -84,20 +84,31 @@ mod tests {
         let coordinator = ScanCoordinator::default();
         let session = coordinator.start();
 
-        let result = process_items(
-            &session,
-            ScanStage::LargeFiles,
-            [2, 0, 3, 0, 5],
-            |value| {
-                if value == 0 { Err("unreadable") } else { Ok(value * 2) }
-            },
-        )
+        let result = process_items(&session, ScanStage::LargeFiles, [2, 0, 3, 0, 5], |value| {
+            if value == 0 {
+                Err("unreadable")
+            } else {
+                Ok(value * 2)
+            }
+        })
         .unwrap();
 
         assert_eq!(result.successful_items, vec![4, 6, 10]);
         assert_eq!(result.failures.len(), 2);
-        assert_eq!(result.failures[0], ItemFailure { index: 1, error: "unreadable" });
-        assert_eq!(result.failures[1], ItemFailure { index: 3, error: "unreadable" });
+        assert_eq!(
+            result.failures[0],
+            ItemFailure {
+                index: 1,
+                error: "unreadable"
+            }
+        );
+        assert_eq!(
+            result.failures[1],
+            ItemFailure {
+                index: 3,
+                error: "unreadable"
+            }
+        );
         assert_eq!(result.processed_items, 5);
         assert_eq!(result.failed_item_count(), 2);
         assert!(!result.is_complete());
@@ -112,8 +123,9 @@ mod tests {
             &session,
             ScanStage::LargeFiles,
             Vec::<u8>::new(),
-            |value| Ok::<u8, ()>(value),
-        ).unwrap();
+            Ok::<u8, ()>,
+        )
+        .unwrap();
 
         assert!(result.successful_items.is_empty());
         assert!(result.failures.is_empty());
@@ -126,17 +138,12 @@ mod tests {
         let session = ScanSession::new(2);
         let worker = session.clone();
 
-        let result = process_items(
-            &session,
-            ScanStage::LargeFiles,
-            [1, 2, 3],
-            move |value| {
-                if value == 2 {
-                    worker.request_cancel();
-                }
-                Ok::<u8, ()>(value)
-            },
-        );
+        let result = process_items(&session, ScanStage::LargeFiles, [1, 2, 3], move |value| {
+            if value == 2 {
+                worker.request_cancel();
+            }
+            Ok::<u8, ()>(value)
+        });
 
         assert_eq!(result, Err(ScanError::Cancelled));
         assert_eq!(session.progress().status, ScanStatus::Cancelled);
@@ -160,7 +167,8 @@ mod tests {
                 }
                 Ok::<u8, ()>(value)
             },
-        ).unwrap();
+        )
+        .unwrap();
 
         assert_eq!(result.processed_items, 3);
         assert_eq!(session.progress().completed_stages, 1);

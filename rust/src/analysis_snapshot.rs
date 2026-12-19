@@ -35,32 +35,53 @@ pub struct AnalysisSection<T> {
 
 impl<T> AnalysisSection<T> {
     pub fn not_run() -> Self {
-        Self { status: SectionStatus::NotRun, data: None }
+        Self {
+            status: SectionStatus::NotRun,
+            data: None,
+        }
     }
 
     pub fn complete(data: T) -> Self {
-        Self { status: SectionStatus::Complete, data: Some(data) }
+        Self {
+            status: SectionStatus::Complete,
+            data: Some(data),
+        }
     }
 
     pub fn partial(data: T, failed_items: u64) -> Self {
-        Self { status: SectionStatus::Partial { failed_items }, data: Some(data) }
+        Self {
+            status: SectionStatus::Partial { failed_items },
+            data: Some(data),
+        }
     }
 
     pub fn permission_denied() -> Self {
-        Self { status: SectionStatus::PermissionDenied, data: None }
+        Self {
+            status: SectionStatus::PermissionDenied,
+            data: None,
+        }
     }
 
     pub fn unsupported() -> Self {
-        Self { status: SectionStatus::Unsupported, data: None }
+        Self {
+            status: SectionStatus::Unsupported,
+            data: None,
+        }
     }
 
     pub fn failed(partial_data: Option<T>) -> Self {
-        Self { status: SectionStatus::Failed, data: partial_data }
+        Self {
+            status: SectionStatus::Failed,
+            data: partial_data,
+        }
     }
 
     #[inline]
     pub fn is_available(&self) -> bool {
-        matches!(&self.status, SectionStatus::Complete | SectionStatus::Partial { .. })
+        matches!(
+            &self.status,
+            SectionStatus::Complete | SectionStatus::Partial { .. }
+        )
     }
 }
 
