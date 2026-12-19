@@ -1,6 +1,6 @@
 # Android integration architecture
 
-Status: Stage 2 JNI session lifecycle implemented; local validation pending
+Status: Stage 2 JNI session lifecycle validated on a physical Android device; Stage 3 adapter parity in progress
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
@@ -139,3 +139,29 @@ execution is included in this stage.
 The Android adapter uses the `jni` crate for safe JNI array construction.
 The existing bridge version remains 1 because the lifecycle API is additive
 and does not change the existing version method's behavior.
+
+
+## Stage 2 device validation
+
+Validated on a physical Android device on 2026-12-19 using the opt-in Rust
+debug APK. Logcat confirmed both:
+
+- `JNI smoke test PASSED: bridge version=1`
+- `JNI session lifecycle smoke test PASSED`
+
+This verifies shared-library loading, JNI symbol resolution, session creation,
+progress retrieval, cancellation, destruction, and invalid-handle behavior.
+It does not verify MediaStore descriptor transfer or native duplicate scans.
+
+## Stage 3: adapter parity progress
+
+The first Rust integration-test fixture suite now covers Kotlin-compatible
+copy-marker suffix normalization, Kotlin's numeric-suffix bracket behavior,
+canonical identity deduplication, case-insensitive names/extensions, minimum
+size, and extension matching. A discovered mismatch for suffixes such as
+`holiday copy 2.jpg` has been corrected in the Rust normalizer.
+
+These fixtures codify observed Kotlin behavior but are not yet a live
+cross-language test harness. Remaining work includes the full candidate
+eligibility contract, weak-suffix edge cases, result ordering, content
+verification boundaries, and failure/cancellation parity.

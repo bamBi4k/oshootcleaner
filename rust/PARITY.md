@@ -62,3 +62,21 @@ The duplicate candidate normalizer is tested against marker boundaries to avoid 
 ## Benchmark baseline
 
 No valid hardware baseline has been collected yet. The Criterion suite measures streaming full SHA-256 and candidate fingerprint at 64 KiB, 128 KiB, 1 MiB and 16 MiB, plus candidate grouping at 1,000, 10,000 and 50,000 files including weak-suffix-heavy inputs. Record device/CPU, OS, Rust version, build profile, warm/cold state, throughput and peak RSS with every comparison. Never compare a desktop benchmark to Android and call it an Android speedup.
+
+
+## Duplicate adapter parity work (Stage 3)
+
+The first Rust integration fixture suite is in
+`tests/duplicate_candidate_parity.rs`. It records the current Kotlin
+`DuplicateFinder` behavior for:
+
+- Copy-marker suffix forms with numeric suffixes, including
+  `copy 2`, `copy(2)`, and `copy-2`.
+- Kotlin's numeric suffix regular-expression behavior for bracket pairs.
+- Canonical identity deduplication and case-insensitive candidate names.
+- Minimum size and extension boundaries.
+
+The Rust normalizer was adjusted to match the Kotlin suffix rules found during
+source comparison. This is a staged parity suite, not a live Kotlin-vs-Rust
+execution harness; Android row eligibility and final result presentation still
+need their own fixtures and adapter contract checks.
