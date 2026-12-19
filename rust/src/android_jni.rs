@@ -14,14 +14,14 @@ use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::OnceLock;
 
-use crate::duplicates::{build_candidate_groups, CandidateGroup, DuplicateInput};
 use crate::duplicate_verification::{
     verify_candidate_files, DuplicateHashFailureKind, DuplicateHashStage,
 };
+use crate::duplicates::{build_candidate_groups, CandidateGroup, DuplicateInput};
 use crate::hashing::content_fingerprint_cancellable;
 use crate::jni_contract::{
-    validate_request, NativeDuplicateScanRequest, NativeFileMetadata, NativeProgressSnapshot,
-    NativeFailureStage, NativeFileFailure, NativeDuplicateScanResult, NativeStatusCode,
+    validate_request, NativeDuplicateScanRequest, NativeDuplicateScanResult, NativeFailureStage,
+    NativeFileFailure, NativeFileMetadata, NativeProgressSnapshot, NativeStatusCode,
     NativeVerifiedGroup, DUPLICATE_SCAN_CONTRACT_VERSION,
 };
 use crate::native_sessions::NativeSessionRegistry;
@@ -297,7 +297,6 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     }
 }
 
-
 /// Creates a session for native content verification after Kotlin has completed
 /// the MediaStore and candidate-preparation stages.
 #[no_mangle]
@@ -410,33 +409,26 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 
         let session = registry().session(handle as u64).map_err(|_| ())?;
         let provider = unsafe { JObject::from_raw(raw_provider) };
-        let verification = verify_candidate_files(
-            &session,
-            &files,
-            &candidates,
-            |index| {
-                let callback = env.call_method(
-                    &provider,
-                    "openDetachedDescriptor",
-                    "(I)I",
-                    &[JValue::Int(index as jint)],
-                );
-                let raw_fd = match callback.and_then(|value| value.i()) {
-                    Ok(fd) if fd >= 0 => fd,
-                    _ => {
-                        if env.exception_check().unwrap_or(false) {
-                            let _ = env.exception_clear();
-                        }
-                        return Err(std::io::Error::other(
-                            "Kotlin descriptor provider failed",
-                        ));
+        let verification = verify_candidate_files(&session, &files, &candidates, |index| {
+            let callback = env.call_method(
+                &provider,
+                "openDetachedDescriptor",
+                "(I)I",
+                &[JValue::Int(index as jint)],
+            );
+            let raw_fd = match callback.and_then(|value| value.i()) {
+                Ok(fd) if fd >= 0 => fd,
+                _ => {
+                    if env.exception_check().unwrap_or(false) {
+                        let _ = env.exception_clear();
                     }
-                };
-                // SAFETY: the Kotlin callback transfers exclusive ownership
-                // of this freshly detached descriptor to the native caller.
-                unsafe { take_owned_file_descriptor(raw_fd) }
-            },
-        )
+                    return Err(std::io::Error::other("Kotlin descriptor provider failed"));
+                }
+            };
+            // SAFETY: the Kotlin callback transfers exclusive ownership
+            // of this freshly detached descriptor to the native caller.
+            unsafe { take_owned_file_descriptor(raw_fd) }
+        })
         .map_err(|_| ())?;
 
         let failures = verification
@@ -482,9 +474,11 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
             total_operations: verification.total_file_operations,
         };
         let values = result.encode(overall_status).ok_or(())?;
-        let array = env.new_long_array(i32::try_from(values.len()).map_err(|_| ())?)
+        let array = env
+            .new_long_array(i32::try_from(values.len()).map_err(|_| ())?)
             .map_err(|_| ())?;
-        env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &values)
+            .map_err(|_| ())?;
         Ok::<JLongArrayRaw, ()>(array.into_raw())
     }));
 
