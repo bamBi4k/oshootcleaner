@@ -87,8 +87,8 @@ pub struct NativeDuplicateScanResult {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ContractValidationError {
-    UnsupportedVersion, EmptyCanonicalKey, EmptyDisplayName, SizeBelowMinimum,
-    TooManyFiles, IndexOutOfBounds, DuplicateIndex, EmptyGroup,
+    UnsupportedVersion, EmptyCanonicalKey, TooManyFiles, IndexOutOfBounds,
+    DuplicateIndex, EmptyGroup,
     IndexDoesNotFitNative,
 }
 
@@ -105,12 +105,6 @@ pub fn validate_request(
     for file in &request.files {
         if file.canonical_key.is_empty() {
             return Err(ContractValidationError::EmptyCanonicalKey);
-        }
-        if file.display_name.is_empty() {
-            return Err(ContractValidationError::EmptyDisplayName);
-        }
-        if file.size_bytes < request.minimum_size_bytes.max(64) {
-            return Err(ContractValidationError::SizeBelowMinimum);
         }
     }
     Ok(())
@@ -172,21 +166,18 @@ mod tests {
     }
 
     #[test]
-    fn rejects_missing_identity_and_display_metadata() {
+    fn rejects_missing_canonical_identity() {
         let mut value = request();
         value.files[0].canonical_key.clear();
         assert_eq!(validate_request(&value), Err(ContractValidationError::EmptyCanonicalKey));
 
-        let mut value = request();
-        value.files[0].display_name.clear();
-        assert_eq!(validate_request(&value), Err(ContractValidationError::EmptyDisplayName));
     }
 
     #[test]
-    fn rejects_files_below_the_effective_minimum() {
+    fn accepts_non_candidates_below_the_duplicate_size_threshold() {
         let mut value = request();
         value.files[0].size_bytes = 63;
-        assert_eq!(validate_request(&value), Err(ContractValidationError::SizeBelowMinimum));
+        assert_eq!(validate_request(&value), Ok(()));
     }
 
     #[test]
