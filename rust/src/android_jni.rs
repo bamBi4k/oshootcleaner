@@ -5,8 +5,7 @@
 //! cross this boundary.
 
 use core::ffi::c_void;
-use jni::objects::JLongArray;
-use jni::sys::{jint, jlong, jobject, JNIEnv as JniNativeEnv};
+use jni::sys::{jint, jlong, jlongArray as JLongArrayRaw, jobject, JNIEnv as JniNativeEnv};
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::OnceLock;
@@ -92,7 +91,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     raw_env: *mut JniNativeEnv,
     _receiver: jobject,
     handle: jlong,
-) -> JLongArray {
+) -> JLongArrayRaw {
     if handle <= 0 {
         return core::ptr::null_mut();
     }
