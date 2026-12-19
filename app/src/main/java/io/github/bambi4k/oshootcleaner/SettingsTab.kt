@@ -173,7 +173,8 @@ fun SettingsTab(
             DropdownMenu(
                 expanded = languageMenuOpen,
                 onDismissRequest = { languageMenuOpen = false },
-                modifier = Modifier.background(theme.bgSurface)
+                modifier = Modifier.background(theme.bgSurface),
+                shape = theme.cornerShape(8)
             ) {
                 LanguageStore.choices.forEach { choice ->
                     val displayName = if (choice.tag == LanguageStore.SYSTEM)
@@ -353,6 +354,7 @@ fun SettingsTab(
                 }
             },
             containerColor = theme.bgSurface,
+            shape = theme.cornerShape(16),
             titleContentColor = theme.fontsHeadings,
             textContentColor = theme.fontsPrimary
         )
