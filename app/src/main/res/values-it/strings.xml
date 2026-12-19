@@ -94,17 +94,17 @@
     <string name="perf_setup_modify">Modifica impostazioni</string>
     <string name="perf_setup_dnd">Accesso Non disturbare</string>
     <string name="perf_devtools">Strumenti sviluppatore</string>
-    <string name="perf_devtools_explainer">Sono veri interruttori Settings.Global, ma Android consente la scrittura solo con ADB o root — non esiste alcun percorso dall\'app o dalle Impostazioni.</string>
+    <string name="perf_devtools_explainer">Sono veri interruttori Settings.Global, ma Android consente la scrittura solo con ADB o root , non esiste alcun percorso dall\'app o dalle Impostazioni.</string>
     <string name="perf_not_granted">Non concesso. Esegui questo una volta da un computer:</string>
     <string name="perf_copy_command">Copia comando</string>
-    <string name="perf_ran_it">L\'ho eseguito — ricontrolla</string>
+    <string name="perf_ran_it">L\'ho eseguito , ricontrolla</string>
     <string name="perf_toggle_dont_keep">Non conservare le attività</string>
     <string name="perf_toggle_dont_keep_desc">Distruggi ogni attività appena va in background</string>
     <string name="perf_toggle_gpu">Forza rendering GPU</string>
     <string name="perf_toggle_gpu_desc">Forza l\'accelerazione hardware 2D per tutte le app</string>
     <string name="perf_toggle_usb">Debug USB</string>
     <string name="perf_toggle_usb_desc">Consenti connessioni ADB via USB</string>
-    <string name="perf_dev_options_explainer">Il limite dei processi in background e la visualizzazione GPU overdraw non sono supportati da una chiave Settings pubblica sulla maggior parte delle versioni di Android, quindi nessun permesso li rende commutabili qui — apre invece le Opzioni sviluppatore.</string>
+    <string name="perf_dev_options_explainer">Il limite dei processi in background e la visualizzazione GPU overdraw non sono supportati da una chiave Settings pubblica sulla maggior parte delle versioni di Android, quindi nessun permesso li rende commutabili qui , apre invece le Opzioni sviluppatore.</string>
     <string name="perf_open_dev_options">Apri Opzioni sviluppatore</string>
     <string name="perf_open_display">Impostazioni display e frequenza di aggiornamento</string>
     <string name="perf_reset_defaults">Ripristina gli interruttori sopra ai valori predefiniti</string>
@@ -146,7 +146,7 @@
     <string name="battery_push_settings">Impostazioni notifiche push</string>
     <string name="battery_screen_timeout">Timeout dello schermo</string>
     <string name="battery_system_settings">Impostazioni di sistema</string>
-    <string name="battery_system_settings_desc">Risparmio batteria e modalità scura richiedono WRITE_SECURE_SETTINGS — solo ADB/root, come nella scheda Strumenti sviluppatore. Concedilo lì una volta e funzioneranno anche qui.</string>
+    <string name="battery_system_settings_desc">Risparmio batteria e modalità scura richiedono WRITE_SECURE_SETTINGS , solo ADB/root, come nella scheda Strumenti sviluppatore. Concedilo lì una volta e funzioneranno anche qui.</string>
     <string name="battery_saver">Risparmio batteria</string>
     <string name="battery_saver_desc">Riduci le prestazioni per prolungare la batteria</string>
     <string name="battery_dark_mode">Modalità scura</string>
@@ -155,7 +155,7 @@
     <string name="battery_open_display">Impostazioni display e frequenza di aggiornamento</string>
 
     <string name="perm_title">Autorizzazioni</string>
-    <string name="perm_subtitle">Concedile una alla volta. Tutto è opzionale — l\'app funziona in modo degradato e mostra cosa sblocca ciascuna autorizzazione.</string>
+    <string name="perm_subtitle">Concedile una alla volta. Tutto è opzionale , l\'app funziona in modo degradato e mostra cosa sblocca ciascuna autorizzazione.</string>
     <string name="perm_granted">Concessa</string>
     <string name="perm_not_granted">Non concessa</string>
     <string name="perm_recheck">Ricontrolla</string>
@@ -186,7 +186,7 @@
     <string name="settings_language_system">Predefinita di sistema</string>
     <string name="settings_about">Informazioni</string>
     <string name="settings_about_name">Oh Shoot</string>
-    <string name="settings_about_desc">Uno strumento di pulizia e diagnostica di sistema per Android in un tocco. Ogni azione è una vera chiamata di sistema — niente barre di progresso finte, niente interruttori placebo.</string>
+    <string name="settings_about_desc">Uno strumento di pulizia e diagnostica di sistema per Android in un tocco. Ogni azione è una vera chiamata di sistema , niente barre di progresso finte, niente interruttori placebo.</string>
     <string name="settings_about_author">Creato da bamBi4k</string>
     <string name="settings_light">Chiaro</string>
     <string name="settings_dark">Scuro</string>
@@ -222,7 +222,7 @@
     <string name="battery_exempt_title">Affidabilità in background</string>
     <string name="battery_exempt_desc">Esenta Oh Shoot dall\'ottimizzazione della batteria così le pulizie programmate e i widget vengono eseguiti puntualmente. Senza questo, Android può posticiparli di ore.</string>
     <string name="battery_exempt_grant">Richiedi esenzione</string>
-    <string name="battery_exempt_granted">Esentato — il lavoro in background verrà eseguito in modo affidabile</string>
+    <string name="battery_exempt_granted">Esentato , il lavoro in background verrà eseguito in modo affidabile</string>
     <string name="battery_exempt_open_settings">Apri impostazioni ottimizzazione batteria</string>
 
     <string name="tile_label">Pulisci</string>
@@ -272,7 +272,7 @@
     <string name="boost_evicted">%1$d app re-suggerite</string>
     <string name="boost_mem">%1$d MB di RAM recuperati</string>
     <string name="dash_deep_clean">Pulizia profonda (manuale per app)</string>
-    <string name="dash_deep_clean_hint">Android blocca la cancellazione automatica delle cache altrui. La pulizia profonda ti guida manualmente — 30 secondi, GB reali.</string>
+    <string name="dash_deep_clean_hint">Android blocca la cancellazione automatica delle cache altrui. La pulizia profonda ti guida manualmente , 30 secondi, GB reali.</string>
 
     <string name="tile_summary">%1$s liberati da %2$d app in %3$s</string>
     <string name="tile_summary_no_cache">%1$d app preparate in %2$s</string>
@@ -286,7 +286,7 @@
     <string name="network_edit_plan">Modifica piano</string>
     <string name="network_set_plan">Configura piano</string>
     <string name="network_mobile_of_cap">%1$s di %2$s usati</string>
-    <string name="network_no_plan_set">Nessun piano — tocca per configurare</string>
+    <string name="network_no_plan_set">Nessun piano , tocca per configurare</string>
     <string name="network_remaining">%1$s rimanenti</string>
     <string name="network_over_cap">Hai superato il limite</string>
     <string name="network_wifi">Wi-Fi: %1$s</string>
@@ -319,14 +319,14 @@
     <string name="data_widget_of_cap">di %1$s del piano</string>
     <string name="data_widget_of_cap_short">di %1$s</string>
     <string name="data_widget_remaining_word">rimanenti</string>
-    <string name="data_widget_no_cap">Nessun piano — tocca per configurare</string>
+    <string name="data_widget_no_cap">Nessun piano , tocca per configurare</string>
 
-    <string name="analysis_unused_none">Nessuna app inutilizzata rilevata — tutte vengono aperte regolarmente.</string>
+    <string name="analysis_unused_none">Nessuna app inutilizzata rilevata , tutte vengono aperte regolarmente.</string>
 
     <string name="settings_about_hint">Continua a toccare… %1$d/10</string>
     <string name="easter_egg_title">L\'hai trovato! 🎉</string>
     <string name="easter_egg_body">Benvenuto, tester alpha. Hai toccato questa scheda 10 volte. Nessuno te l\'ha chiesto. L\'hai semplicemente fatto. È esattamente l\'energia su cui è costruita questa app.\n\nGrazie per essere qui dall\'inizio. Grazie per i bug report. Grazie per preoccuparti dei piccoli dettagli. Questo è per te.</string>
-    <string name="easter_egg_signature">— bamBi4k</string>
+    <string name="easter_egg_signature">bamBi4k</string>
     <string name="easter_egg_close">Chiudi</string>
 
     <string name="analysis_unused_truncated">Il tuo telefono conserva solo circa %1$d giorni di cronologia di utilizzo. Non è possibile determinare quali app non sono state aperte da 60 giorni. È una limitazione del sistema, non di Oh Shoot.</string>
@@ -337,9 +337,9 @@
     <string name="dash_charge_na">Contatore di carica non disponibile</string>
 
 
-    <string name="perf_power_saver_desc" formatted="false">Imposta la luminosità al 15%, il timeout dello schermo a 15s, disattiva il feedback aptico e i suoni al tocco e riduce il volume multimediale.</string>
-    <string name="perf_balanced_desc" formatted="false">Imposta la luminosità al 50%, il timeout dello schermo a 1min, attiva il feedback aptico e imposta il volume multimediale al 60%.</string>
-    <string name="perf_performance_desc" formatted="false">Luminosità massima (100%), timeout dello schermo di 10min, attiva il feedback aptico e i suoni al tocco e imposta il volume multimediale all\'80%.</string>
+    <string name="perf_power_saver_desc" formatted="false">Luminosità 15%, timeout schermo 15 s, feedback aptico, suoni al tocco e vibrazione per le chiamate disattivati, volume multimediale 30%. Manualmente: attiva Risparmio energetico, imposta una frequenza di aggiornamento bassa e porta la scala animazioni a 0,5x.</string>
+    <string name="perf_balanced_desc" formatted="false">Luminosità 50%, timeout schermo 30 s, feedback aptico e vibrazione per le chiamate attivati, suoni al tocco disattivati, volume multimediale 60%. Manualmente: disattiva Risparmio energetico, mantieni la frequenza di aggiornamento predefinita e imposta la scala animazioni a 1x.</string>
+    <string name="perf_performance_desc" formatted="false">Luminosità 100%, timeout schermo 10 min, feedback aptico, suoni al tocco e vibrazione per le chiamate attivati, volume multimediale 80%. Manualmente: disattiva Risparmio energetico, imposta la frequenza di aggiornamento massima e disattiva le animazioni.</string>
 
     <string name="perf_action_brightness">Luminosità impostata al %1$d%%</string>
     <string name="perf_action_timeout">Timeout dello schermo impostato a %1$s</string>
@@ -350,8 +350,8 @@
     <string name="perf_action_vibrate_ring_on">Vibrazione alla suoneria attivata</string>
     <string name="perf_action_vibrate_ring_off">Vibrazione alla suoneria disattivata</string>
     <string name="perf_action_media_volume">Volume multimediale impostato al %1$d%%</string>
-    <string name="perf_action_brightness_mode_skipped">Luminosità automatica attiva — modalità manuale saltata</string>
-    <string name="perf_action_write_settings_skipped">Modifica impostazioni non concessa — impostazioni di sistema saltate</string>
+    <string name="perf_action_brightness_mode_skipped">Luminosità automatica attiva , modalità manuale saltata</string>
+    <string name="perf_action_write_settings_skipped">Modifica impostazioni non concessa , impostazioni di sistema saltate</string>
 
     <string name="perf_manual_battery_saver_on">Risparmio batteria attivato</string>
     <string name="perf_manual_battery_saver_off">Risparmio batteria disattivato</string>
@@ -370,8 +370,8 @@
     <string name="perf_power_saver_short">Risparmio batteria</string>
     <string name="perf_balanced_short">Uso quotidiano</string>
     <string name="perf_performance_short">Max velocità</string>
-    <string name="perf_preset_info_action">Got it</string>
-    <string name="perf_preset_info_title">Preset details</string>
+    <string name="perf_preset_info_action">Capito</string>
+    <string name="perf_preset_info_title">Dettagli del preset</string>
 
     <string name="perf_kill_all_confirm_title">Pulire i processi in background?</string>
     <string name="perf_kill_all_confirm_message">Ciò richiederà ad Android di espellere tutti i processi in background non essenziali. App in primo piano, musica, navigazione e chiamate non verranno interrotte.</string>
@@ -387,7 +387,7 @@
     <string name="dash_temperature_short">Temp.</string>
 
     <string name="easter_egg_unlock_title">★ ALPHA FOUNDER SBLOCCATO ★</string>
-    <string name="easter_egg_unlock_body">Hai trovato l\'easter egg nella versione alpha. Come ringraziamento, il tema Alpha Founder è tuo — per sempre. Non sparirà mai, nemmeno nei futuri aggiornamenti.</string>
+    <string name="easter_egg_unlock_body">Hai trovato l\'easter egg nella versione alpha. Come ringraziamento, il tema Alpha Founder è tuo , per sempre. Non sparirà mai, nemmeno nei futuri aggiornamenti.</string>
     <string name="easter_egg_apply_theme">Applica il tema Alpha Founder</string>
     <string name="settings_founder_theme_name">Alpha Founder</string>
 
@@ -397,7 +397,7 @@
     <string name="analysis_sort_title">Ordina per</string>
     <string name="analysis_sort_size_desc">Dimensione (maggiore prima)</string>
     <string name="analysis_sort_size_asc">Dimensione (minore prima)</string>
-    <string name="analysis_sort_name">Nome (A–Z)</string>
+    <string name="analysis_sort_name">Nome (A-Z)</string>
     <string name="analysis_sort_date">Data (più recente)</string>
     <string name="analysis_no_matches">Nessun file corrisponde alla ricerca.</string>
 
@@ -414,7 +414,7 @@
     <string name="analysis_btn_search">Cerca</string>
     <string name="analysis_btn_sort">Ordina</string>
 
-    <string name="analysis_stale_message">I dati potrebbero essere obsoleti — l\'app è stata pulita dall\'ultima analisi.</string>
+    <string name="analysis_stale_message">I dati potrebbero essere obsoleti , l\'app è stata pulita dall\'ultima analisi.</string>
     <string name="analysis_stale_action">Rianalizza</string>
 
     <string name="row_menu_preview">Anteprima</string>
@@ -442,14 +442,15 @@
 
 
     <string name="info_got_it">Capito</string>
+    <string name="info_button_description">Altre informazioni</string>
     <string name="info_battery_time_title">Informazioni sul tempo batteria</string>
-    <string name="info_battery_time_body">Tempo stimato prima che la batteria si esaurisca, in base al livello di carica e al consumo attuale. L\'uso reale varia — aprire un gioco o attivare il GPS lo accorcia; in standby con schermo spento si allunga.\n\nSui dispositivi senza un indicatore di carica funzionante (come la maggior parte dei Samsung), questa stima non è disponibile e la scheda mostra solo il tempo dall\'ultima ricarica completa.</string>
+    <string name="info_battery_time_body">Tempo stimato prima che la batteria si esaurisca, in base al livello di carica e al consumo attuale. L\'uso reale varia , aprire un gioco o attivare il GPS lo accorcia; in standby con schermo spento si allunga.\n\nSui dispositivi senza un indicatore di carica funzionante (come la maggior parte dei Samsung), questa stima non è disponibile e la scheda mostra solo il tempo dall\'ultima ricarica completa.</string>
     <string name="info_thermal_title">Informazioni sul termico</string>
-    <string name="info_thermal_body">Android segnala uno \"stato termico\" in base a quanto sono caldi CPU e batteria. Quando il telefono si surriscalda, Android rallenta le prestazioni per proteggersi — è ciò che mostra questa scheda.\n\nNominale: nessuna limitazione.\nLeggero / Moderato / Grave: Android riduce progressivamente le prestazioni.\nCritico e oltre: il telefono potrebbe spegnersi per raffreddarsi.</string>
+    <string name="info_thermal_body">Android segnala uno \"stato termico\" in base a quanto sono caldi CPU e batteria. Quando il telefono si surriscalda, Android rallenta le prestazioni per proteggersi , è ciò che mostra questa scheda.\n\nNominale: nessuna limitazione.\nLeggero / Moderato / Grave: Android riduce progressivamente le prestazioni.\nCritico e oltre: il telefono potrebbe spegnersi per raffreddarsi.</string>
     <string name="info_network_title">Informazioni sull\'uso di rete</string>
-    <string name="info_network_body">Il tuo consumo di dati mobili nel ciclo di fatturazione attuale, confrontato con il limite che hai impostato. Il Wi-Fi è conteggiato separatamente e non influisce sul piano.\n\nLa data di inizio del ciclo conta — se è sbagliata, i numeri non coincideranno con quelli del gestore. Tocca \"Modifica piano\" per cambiarla.</string>
+    <string name="info_network_body">Il tuo consumo di dati mobili nel ciclo di fatturazione attuale, confrontato con il limite che hai impostato. Il Wi-Fi è conteggiato separatamente e non influisce sul piano.\n\nLa data di inizio del ciclo conta , se è sbagliata, i numeri non coincideranno con quelli del gestore. Tocca \"Modifica piano\" per cambiarla.</string>
     <string name="info_cpu_title">Informazioni sul carico CPU</string>
-    <string name="info_cpu_body">Utilizzo CPU totale di tutte le app. Da Android 8, questo dato è disponibile solo alle app di sistema — per questo la maggior parte dei telefoni lo mostra come non disponibile. Usiamo una stima approssimativa quando il dispositivo lo consente.</string>
+    <string name="info_cpu_body">Utilizzo CPU totale di tutte le app. Da Android 8, questo dato è disponibile solo alle app di sistema , per questo la maggior parte dei telefoni lo mostra come non disponibile. Usiamo una stima approssimativa quando il dispositivo lo consente.</string>
 
     <string name="dash_battery_time">Tempo batteria</string>
     <string name="battery_time_to_empty">all\'esaurimento</string>
@@ -457,11 +458,11 @@
     <string name="battery_time_estimate_subtitle">Stima in tempo reale dall\'indicatore</string>
     <string name="battery_time_last_full_subtitle">Ultima carica completa</string>
     <string name="battery_time_last_full_unavailable">Ricarica al 100% per iniziare il monitoraggio</string>
-    <string name="battery_time_na">—</string>
+    <string name="battery_time_na">N/A</string>
     <string name="battery_time_ago">fa</string>
     <string name="battery_time_just_now">Proprio ora</string>
 
-    <string name="battery_time_live_hint">Stima in tempo reale — varia con l\'uso</string>
+    <string name="battery_time_live_hint">Stima in tempo reale , varia con l\'uso</string>
 
     <string name="storage_guided_clean">Pulizia manuale della cache</string>
     <string name="cache_clean_title">Pulizia manuale della cache</string>
@@ -488,11 +489,11 @@
 
     <string name="a11y_service_label">Pulitore automatico cache</string>
     <string name="a11y_service_summary">Automatizza la pulizia della cache nelle Impostazioni</string>
-    <string name="a11y_service_description">Automatizza i tocchi necessari per svuotare la cache di altre app. Si esegue solo quando avvii una pulizia da Oh Shoot — il servizio non fa nulla altrimenti e non legge né memorizza alcun dato.</string>
+    <string name="a11y_service_description">Automatizza i tocchi necessari per svuotare la cache di altre app. Si esegue solo quando avvii una pulizia da Oh Shoot , il servizio non fa nulla altrimenti e non legge né memorizza alcun dato.</string>
 
     <string name="a11y_onboarding_title">Pulizia automatica disponibile</string>
     <string name="a11y_onboarding_subtitle">Configurazione una tantum, senza computer</string>
-    <string name="a11y_onboarding_explain">Attiva il servizio \"Pulitore automatico cache\" in Accessibilità. Oh Shoot navigherà le Impostazioni al posto tuo e svuoterà la cache di ogni app automaticamente — senza tocchi. Il servizio non fa nulla a meno che tu non avvii una pulizia dall\'app.</string>
+    <string name="a11y_onboarding_explain">Attiva il servizio \"Pulitore automatico cache\" in Accessibilità. Oh Shoot navigherà le Impostazioni al posto tuo e svuoterà la cache di ogni app automaticamente , senza tocchi. Il servizio non fa nulla a meno che tu non avvii una pulizia dall\'app.</string>
     <string name="a11y_onboarding_action">Attiva in Accessibilità</string>
     <string name="a11y_onboarding_privacy">Privacy: il servizio si esegue solo durante una pulizia che avvii tu. Non legge mai il contenuto dello schermo né memorizza nulla. Puoi disattivarlo in qualsiasi momento in Impostazioni → Accessibilità.</string>
 
@@ -502,7 +503,7 @@
 
     <string name="storage_try_again_lower_threshold">Prova con app più piccole (1 MB+)</string>
 
-    <string name="auto_clean_mass_failure">La pulizia automatica non ha funzionato su questo dispositivo — la maggior parte delle app non è stata svuotata. Prova la pulizia guidata qui sotto.</string>
+    <string name="auto_clean_mass_failure">La pulizia automatica non ha funzionato su questo dispositivo , la maggior parte delle app non è stata svuotata. Prova la pulizia guidata qui sotto.</string>
     <string name="storage_auto_clean_working">In corso…</string>
     <string name="storage_auto_clean_cancel">Annulla pulizia automatica</string>
 
@@ -528,7 +529,7 @@
 
     <string name="shizuku_info_unlock_2">Gestire davvero le app in background, non solo chiederlo gentilmente</string>
     <string name="shizuku_info_unlock_3">Modificare impostazioni sicure del sistema senza computer</string>
-    <string name="shizuku_info_body_2">Shizuku è completamente opzionale. Tutto in questa app funziona senza — Shizuku rende solo le funzioni avanzate più veloci e affidabili. Puoi disconnetterlo in qualsiasi momento fermandolo nella sua app.</string>
+    <string name="shizuku_info_body_2">Shizuku è completamente opzionale. Tutto in questa app funziona senza , Shizuku rende solo le funzioni avanzate più veloci e affidabili. Puoi disconnetterlo in qualsiasi momento fermandolo nella sua app.</string>
 
     
     <string name="perf_enhanced_title">Controlli avanzati</string>
@@ -563,7 +564,7 @@
     <string name="perf_enhanced_unavailable">I controlli avanzati richiedono Shizuku. Collegalo nella scheda Autorizzazioni per sbloccare queste opzioni.</string>
 
     <string name="shizuku_body_ready">Tutte le funzioni avanzate sono attive.</string>
-    <string name="shizuku_info_unlock_1">Arrestare le app in modo affidabile — lo stesso arresto usato dalle Impostazioni</string>
+    <string name="shizuku_info_unlock_1">Arrestare le app in modo affidabile , lo stesso arresto usato dalle Impostazioni</string>
 
     <string name="widget_help_title">Sincronizzazione widget</string>
     <string name="widget_help_body">I widget possono ritardare di qualche secondo rispetto a un cambio di tema o lingua.\n\nSe un widget sembra non aggiornato, apri e chiudi l\'app una volta, oppure rimuovi e riaggiungi il widget per aggiornarlo subito.</string>
