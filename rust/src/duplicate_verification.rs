@@ -79,8 +79,12 @@ where
         let mut seen = vec![false; files.len()];
         let mut indices = Vec::new();
         let mut failures = Vec::new();
+        let mut normalized_candidates: Vec<CandidateGroup> = Vec::with_capacity(candidates.len());
 
         for candidate in candidates {
+            let mut candidate_seen = HashSet::with_capacity(candidate.file_indices.len());
+            let mut valid_indices = Vec::with_capacity(candidate.file_indices.len());
+
             for &index in &candidate.file_indices {
                 if index >= files.len() {
                     failures.push(DuplicateHashFailure {
@@ -88,13 +92,28 @@ where
                         stage: DuplicateHashStage::Fingerprint,
                         kind: DuplicateHashFailureKind::InvalidIndex,
                     });
-                } else if !seen[index] {
+                    continue;
+                }
+
+                if !candidate_seen.insert(index) {
+                    continue;
+                }
+
+                valid_indices.push(index);
+
+                if !seen[index] {
                     seen[index] = true;
                     indices.push(index);
                 }
             }
-        }
 
+            normalized_candidates.push(CandidateGroup {
+                file_indices: valid_indices,
+                size_bytes: candidate.size_bytes,
+                normalized_stem: candidate.normalized_stem.clone(),
+                extension: candidate.extension.clone(),
+            });
+        }
         let mut fingerprints = vec![None; files.len()];
         let mut processed = 0u64;
         let mut total = indices.len() as u64;
@@ -130,7 +149,7 @@ where
         let mut full_hash_indices = Vec::new();
         let mut full_hash_seen = HashSet::new();
 
-        for candidate in candidates {
+        for candidate in &normalized_candidates {
             if candidate.size_bytes <= FINGERPRINT_FULL_THRESHOLD {
                 continue;
             }
@@ -182,7 +201,7 @@ where
             session.checkpoint(ScanStage::DuplicateVerification, processed, total)?;
         }
 
-        let groups = verify_candidate_groups(candidates, &fingerprints, &full_hashes);
+        let groups = verify_candidate_groups(&normalized_candidates, &fingerprints, &full_hashes);
 
         Ok(DuplicateVerificationResult {
             groups,
@@ -356,5 +375,102 @@ mod tests {
         assert!(matches!(result, Err(ScanError::Cancelled)));
         assert_eq!(session.progress().status, ScanStatus::Cancelled);
         assert_eq!(session.progress().completed_stages, 3);
+    }
+
+    #[test]
+    fn invalid_indices_are_reported_without_affecting_valid_files() {
+        let bytes = vec![0x42; 4096];
+        let files = vec![file("a", 4096), file("b", 4096)];
+        let candidates = [candidate(vec![0, 99, 1, 100], 4096)];
+
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |_| {
+                Ok::<_, ()>(Cursor::new(bytes.clone()))
+            })
+            .unwrap();
+
+        assert_eq!(result.groups.len(), 1);
+        assert_eq!(result.groups[0].file_indices, vec![0, 1]);
+        assert_eq!(result.failures.len(), 2);
+        assert!(result.failures.iter().all(|failure| {
+            failure.stage == DuplicateHashStage::Fingerprint
+                && matches!(&failure.kind, DuplicateHashFailureKind::InvalidIndex)
+        }));
+        assert_eq!(result.processed_files, 2);
+        assert_eq!(result.total_file_operations, 2);
+        assert!(!result.is_complete());
+    }
+
+    #[test]
+    fn invalid_only_candidates_do_not_attempt_file_reads() {
+        let files = vec![file("a", 4096)];
+        let candidates = [candidate(vec![10, 20], 4096)];
+        let mut reader_calls = 0;
+
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |_| {
+                reader_calls += 1;
+                Ok::<_, ()>(Cursor::new(vec![0x42; 4096]))
+            })
+            .unwrap();
+
+        assert!(result.groups.is_empty());
+        assert_eq!(result.failures.len(), 2);
+        assert_eq!(reader_calls, 0);
+        assert_eq!(result.processed_files, 0);
+        assert_eq!(result.total_file_operations, 0);
+    }
+
+    #[test]
+    fn repeated_candidate_indices_are_verified_only_once() {
+        let bytes = vec![0x42; 4096];
+        let files = vec![file("a", 4096), file("b", 4096)];
+        let candidates = [candidate(vec![0, 0, 1, 1, 0], 4096)];
+        let mut reader_calls = 0;
+
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |_| {
+                reader_calls += 1;
+                Ok::<_, ()>(Cursor::new(bytes.clone()))
+            })
+            .unwrap();
+
+        assert_eq!(result.groups.len(), 1);
+        assert_eq!(result.groups[0].file_indices, vec![0, 1]);
+        assert_eq!(result.groups[0].wasted_bytes, 4096);
+        assert_eq!(reader_calls, 2);
+        assert_eq!(result.processed_files, 2);
+        assert_eq!(result.total_file_operations, 2);
+        assert!(result.failures.is_empty());
+    }
+
+    #[test]
+    fn malformed_candidate_does_not_change_other_valid_groups() {
+        let bytes = vec![0x42; 4096];
+        let files = vec![
+            file("a", 4096),
+            file("b", 4096),
+            file("c", 4096),
+            file("d", 4096),
+        ];
+
+        let candidates = [
+            candidate(vec![0, 1, 999], 4096),
+            candidate(vec![2, 3], 4096),
+        ];
+
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |_| {
+                Ok::<_, ()>(Cursor::new(bytes.clone()))
+            })
+            .unwrap();
+
+        assert_eq!(result.groups.len(), 2);
+        assert_eq!(result.groups[0].file_indices, vec![0, 1]);
+        assert_eq!(result.groups[1].file_indices, vec![2, 3]);
+        assert_eq!(result.failures.len(), 1);
+        assert_eq!(result.failures[0].file_index, 999);
+        assert_eq!(result.processed_files, 4);
+        assert_eq!(result.total_file_operations, 4);
     }
 }

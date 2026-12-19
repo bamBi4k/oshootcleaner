@@ -14,7 +14,7 @@ cargo bench
 cargo build --release
 ```
 
-## Current alpha.21 scope
+## Current alpha.22 scope
 
 - Streaming SHA-256 with exact reported-length validation, plus cooperative cancellation checks between bounded reads. Candidate fingerprinting supports the same cancellation behavior for both head and tail reads.
 - Head/tail candidate fingerprints. These are prefilters only; large-file matches require full SHA-256.
@@ -49,4 +49,4 @@ The Android host must still acquire MediaStore rows, content descriptors, usage 
 
 No unsafe Rust is used. Do not report a duplicate until the complete content hash matches and the stream length is unchanged. Candidate grouping only narrows work; it does not prove file equality.
 
-Version: 0.1.0-alpha.21
+Version: 0.1.0-alpha.22

@@ -16,7 +16,7 @@ The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP 
 - Background: WorkManager jobs, accessibility service, foreground scan service, Quick Settings tile and three widget families.
 - Safety: sensitive package exclusions, no false duplicate positives, permission-aware unavailable states, and no false claims about system cache deletion.
 
-## Rust ownership in alpha.21
+## Rust ownership in alpha.22
 
 - Battery fuel-gauge calculations, data-plan math, storage breakdown arithmetic, and analysis sorting/search are implemented as pure Rust helpers.
 - App inventory processing classifies launcher/system apps, combines supplied StorageStats snapshots, excludes self/missing/zero-stat entries, and deterministically ranks by footprint.
