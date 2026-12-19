@@ -598,7 +598,7 @@ mod tests {
             },
         );
 
-        assert_eq!(result, Err(ScanError::Cancelled));
+        assert!(matches!(result, Err(ScanError::Cancelled)));
         assert_eq!(snapshot.duplicates.status, AnalysisSection::complete(Vec::new()).status);
         assert_eq!(snapshot.generated_at_ms, 99);
         assert_eq!(session.progress().status, ScanStatus::Cancelled);
