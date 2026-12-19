@@ -396,9 +396,7 @@ pub fn build_candidate_groups(
                         .cmp(&eb.2.encode_utf16().count())
                 })
                 .then_with(|| compare_utf16(&ea.2, &eb.2))
-                .then_with(|| {
-                    compare_utf16(&files[ea.0].location, &files[eb.0].location)
-                })
+                .then_with(|| compare_utf16(&files[ea.0].location, &files[eb.0].location))
         });
         let first = &entries[ordered[0]];
         output.push(CandidateGroup {
