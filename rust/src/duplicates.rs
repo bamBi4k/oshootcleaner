@@ -44,7 +44,8 @@ fn trim_separators(value: &str) -> &str {
 fn strip_numeric_suffix(value: &str) -> &str {
     let Some(open) = value.rfind(|c| c == '(' || c == '[') else { return value };
     let Some(close) = value.chars().last() else { return value };
-    if !matches!((value.as_bytes().get(open), close), (Some(b'('), ')') | (Some(b'['), ']')) {
+    let opening = value.as_bytes().get(open).copied();
+    if !matches!((opening, close), (Some(b'('), ')') | (Some(b'['), ']')) {
         return value;
     }
     let digits = &value[open + 1..value.len() - 1];
@@ -67,7 +68,7 @@ fn strip_copy_prefix(value: &str) -> &str {
                 continue;
             }
             tail.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c))
-        } else if after_word.starts_with(|c: char| c.is_whitespace() || "._-".contains(c)) {
+        } else if after_word.chars().next().is_some_and(|c: char| c.is_whitespace() || "._-".contains(c)) {
             after_word.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c))
         } else {
             continue;
@@ -76,7 +77,7 @@ fn strip_copy_prefix(value: &str) -> &str {
             .trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
         for connector in OF_WORDS {
             if let Some(after) = rest.strip_prefix(connector) {
-                if after.starts_with(|c: char| c.is_whitespace() || "._-".contains(c)) {
+                if after.chars().next().is_some_and(|c: char| c.is_whitespace() || "._-".contains(c)) {
                     let result = after.trim_start_matches(|c: char| c.is_whitespace() || "._-".contains(c));
                     if !result.is_empty() { return result; }
                 }
@@ -105,8 +106,10 @@ fn strip_leading_number(value: &str) -> &str {
 fn strip_copy_suffix(value: &str) -> &str {
     for word in COPY_WORDS {
         if let Some(prefix) = value.strip_suffix(word) {
-            let prefix = trim_separators(prefix);
-            if prefix.len() != value.len() { return prefix; }
+            if prefix.chars().last().is_some_and(|c: char| c.is_whitespace() || "._-".contains(c)) {
+                let prefix = trim_separators(prefix);
+                if !prefix.is_empty() { return prefix; }
+            }
         }
     }
     value
@@ -269,6 +272,8 @@ mod tests {
         assert_eq!(normalize_strong_stem("copy (2) holiday"), "holiday");
         assert_eq!(normalize_strong_stem("copycat"), "copycat");
         assert_eq!(normalize_strong_stem("copyright"), "copyright");
+        assert_eq!(normalize_strong_stem("holidaycopy"), "holidaycopy");
+        assert_eq!(normalize_strong_stem("holiday copy (2)"), "holiday");
     }
 
     #[test]
