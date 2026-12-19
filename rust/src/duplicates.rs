@@ -378,12 +378,22 @@ pub fn build_candidate_groups(
         ordered.sort_by(|&a, &b| {
             let ea = &entries[a];
             let eb = &entries[b];
-            (ea.5 != ea.4, ea.6, files[ea.0].modified_time_ms, ea.0).cmp(&(
-                eb.5 != eb.4,
-                eb.6,
-                files[eb.0].modified_time_ms,
-                eb.0,
-            ))
+            (
+                ea.5 != ea.4,
+                ea.6,
+                files[ea.0].modified_time_ms,
+                ea.2.chars().count(),
+                ea.2.as_str(),
+                files[ea.0].location.as_str(),
+            )
+                .cmp(&(
+                    eb.5 != eb.4,
+                    eb.6,
+                    files[eb.0].modified_time_ms,
+                    eb.2.chars().count(),
+                    eb.2.as_str(),
+                    files[eb.0].location.as_str(),
+                ))
         });
         let first = &entries[ordered[0]];
         output.push(CandidateGroup {

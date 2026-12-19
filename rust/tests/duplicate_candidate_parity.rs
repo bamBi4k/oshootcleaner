@@ -84,3 +84,46 @@ fn candidate_grouping_enforces_minimum_size_and_extension() {
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].file_indices, vec![0, 1]);
 }
+
+#[test]
+fn weak_numeric_suffix_joins_only_when_an_unmarked_original_exists() {
+    assert_eq!(
+        candidate_indices(&["photo.jpg", "photo-1.jpg"]),
+        vec![vec![0, 1]]
+    );
+    assert!(candidate_indices(&["photo-1.jpg", "photo-2.jpg"]).is_empty());
+}
+
+#[test]
+fn weak_suffix_reassignment_preserves_kotlin_sequential_eligibility() {
+    assert_eq!(
+        candidate_indices(&["photo.jpg", "photo-1.jpg", "photo-1-2.jpg"]),
+        vec![vec![0, 1]]
+    );
+}
+
+#[test]
+fn candidate_file_order_matches_kotlin_filename_tiebreakers() {
+    let mut first = file("first", "photo copy 3.jpg", 4096);
+    first.modified_time_ms = 10;
+    let mut second = file("second", "photo copy 2.jpg", 4096);
+    second.modified_time_ms = 10;
+
+    let groups = build_candidate_groups(&[first, second], 64);
+
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].file_indices, vec![1, 0]);
+}
+
+#[test]
+fn candidate_file_order_prefers_camera_location_after_marker_and_time() {
+    let mut download = file("download", "photo copy.jpg", 4096);
+    download.location = "Download".to_owned();
+    let mut camera = file("camera", "photo (2).jpg", 4096);
+    camera.location = "DCIM/Camera".to_owned();
+
+    let groups = build_candidate_groups(&[download, camera], 64);
+
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].file_indices, vec![1, 0]);
+}
