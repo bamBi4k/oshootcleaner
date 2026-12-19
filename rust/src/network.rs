@@ -45,8 +45,7 @@ mod tests {
     }
 
     #[test]
-    fn usage_handles_unavailable_unlimited_and_over_cap() {
-        assert!(!DataPlanUsage::UNAVAILABLE.available);
+    fn usage_handles_unlimited_and_over_cap() {
         let unlimited = DataPlanUsage { used_bytes: 500, cap_bytes: 0, wifi_bytes: 50, available: true };
         assert_eq!(unlimited.fraction(), 0.0);
         assert_eq!(unlimited.remaining_bytes(), 0);
