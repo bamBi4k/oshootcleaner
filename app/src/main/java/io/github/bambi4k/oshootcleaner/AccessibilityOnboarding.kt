@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -83,6 +85,7 @@ fun AccessibilityOnboarding(
             label = stringResource(R.string.a11y_onboarding_action),
             theme = theme,
             enabled = true,
+            leadingIcon = Icons.Filled.Settings,
             onClick = onEnable
         )
 
