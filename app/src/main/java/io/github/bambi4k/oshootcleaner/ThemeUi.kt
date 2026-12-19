@@ -67,7 +67,7 @@ fun StatCard(
                 if (onClick != null) Modifier.clickable(onClick = onClick)
                 else Modifier
             )
-            .padding(16.dp)
+            .padding(if (theme.id == "vgui") 14.dp else 16.dp)
     ) {
         // ---- Title row: title | info glyph | value | chevron ----
         Row(
@@ -113,13 +113,13 @@ fun StatCard(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 6.dp else 10.dp))
 
         // ---- Progress bar ----
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(if (theme.id == "vgui") 6.dp else 8.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(theme.bgCrust)
         ) {
@@ -136,7 +136,7 @@ fun StatCard(
             )
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 6.dp else 8.dp))
 
         // ---- Subtitle ----
         Text(
@@ -238,7 +238,7 @@ fun ActionRow(label: String, theme: ThemeSpec, onClick: () -> Unit) {
             .background(theme.surfaceBrush())
             .then(theme.themedBevel(shape))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = if (theme.id == "vgui") 11.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -271,7 +271,7 @@ fun ToggleRow(
             .clip(shape)
             .background(theme.surfaceBrush())
             .then(theme.themedBevel(shape))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = if (theme.id == "vgui") 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
