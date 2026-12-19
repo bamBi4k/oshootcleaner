@@ -124,24 +124,24 @@ fun StatCard(
                     fontSize = if (compactHeader) 10.sp else 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = if (compactHeader) 0.35.sp else 1.sp,
-                    modifier = Modifier.weight(1f, fill = false),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.weight(if (compactHeader) 0.42f else 0.44f),
+                    maxLines = 2,
+                    softWrap = true
                 )
 
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     valueText,
                     color = theme.fontsHeadings,
                     fontSize = if (compactHeader) 13.sp else 15.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.weight(if (compactHeader) 0.58f else 0.56f),
+                    maxLines = 2,
+                    softWrap = true,
+                    textAlign = TextAlign.End
                 )
                 if (onClick != null) {
-                    Spacer(Modifier.width(if (compactHeader) 3.dp else 6.dp))
+                    Spacer(Modifier.width(if (compactHeader) 2.dp else 4.dp))
                     Icon(
                         imageVector = Icons.Filled.ChevronRight,
                         contentDescription = null,
