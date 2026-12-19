@@ -44,7 +44,6 @@ fun Modifier.vguiOutset(theme: ThemeSpec): Modifier = this
         val topLeft = Offset.Zero
         val topRight = Offset(size.width, 0f)
         val bottomLeft = Offset(0f, size.height)
-        val bottomRight = Offset(size.width, size.height)
 
         onDrawWithContent {
             drawContent()
