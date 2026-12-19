@@ -19,6 +19,10 @@ data class AppSizeEntry(
 )
 
 object AppSizeScanner {
+    private const val CACHE_TTL_MS = 120_000L
+
+    @Volatile private var cached: List<AppSizeEntry>? = null
+    @Volatile private var cachedAtMs: Long = 0L
 
     /**
      * Returns every installed app's on-disk footprint via StorageStatsManager.
@@ -29,14 +33,23 @@ object AppSizeScanner {
      * are safe targets for the auto-clean automation) from system
      * services (which should never be touched by automation).
      */
+    @Synchronized
     fun scanAll(context: Context): List<AppSizeEntry> {
         if (!StorageBreakdownManager.hasUsageAccess(context)) return emptyList()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return emptyList()
+
+        val now = android.os.SystemClock.elapsedRealtime()
+        cached?.let { hit ->
+            if (now - cachedAtMs < CACHE_TTL_MS) return hit
+        }
 
         val statsManager = context.getSystemService(Context.STORAGE_STATS_SERVICE)
                 as StorageStatsManager
         val pm = context.packageManager
         val uuid = StorageManager.UUID_DEFAULT
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val launcherPackages = pm.queryIntentActivities(launcherIntent, 0)
+            .mapTo(HashSet()) { it.activityInfo.packageName }
 
         val out = mutableListOf<AppSizeEntry>()
         for (app in pm.getInstalledApplications(0)) {
@@ -52,13 +65,21 @@ object AppSizeScanner {
                     appBytes = stats.appBytes,
                     dataBytes = stats.dataBytes,
                     cacheBytes = stats.cacheBytes,
-                    isUserApp = isUserApp(context, app, pm)
+                    isUserApp = isUserApp(app, launcherPackages)
                 )
             } catch (_: Exception) {
                 // Skip apps we can't query — OEM restriction or mid-uninstall.
             }
         }
-        return out.sortedByDescending { it.totalBytes }
+        return out.sortedByDescending { it.totalBytes }.also {
+            cached = it
+            cachedAtMs = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+
+    fun invalidate() {
+        cached = null
+        cachedAtMs = 0L
     }
 
     /**
@@ -69,44 +90,23 @@ object AppSizeScanner {
         return try {
             val pm = context.packageManager
             val info = pm.getApplicationInfo(packageName, 0)
-            isUserApp(context, info, pm)
+            val launcherIntent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(packageName)
+            pm.queryIntentActivities(launcherIntent, 0).isNotEmpty() &&
+                !((info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                    (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0)
         } catch (_: Exception) {
             false
         }
     }
 
-    /**
-     * True if the app is user-installed and safe to target for automated
-     * cache cleaning. We require BOTH:
-     *
-     *   1. Not a system-only app — i.e., the FLAG_SYSTEM bit is clear, OR
-     *      the FLAG_UPDATED_SYSTEM_APP bit is set (preinstalled app that
-     *      the user has since updated, so it behaves like a user app).
-     *
-     *   2. Has a launcher icon — i.e., it responds to ACTION_MAIN +
-     *      CATEGORY_LAUNCHER. This excludes system services, background
-     *      providers, keyboards, launchers, wallpapers, etc.
-     *
-     * Together these filters exclude every system-only package that would
-     * appear in StorageStatsManager results but shouldn't be cleaned.
-     */
     private fun isUserApp(
-        context: Context,
         info: ApplicationInfo,
-        pm: PackageManager
+        launcherPackages: Set<String>
     ): Boolean {
         val isSystemOnly = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
-                (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
-        if (isSystemOnly) return false
-
-        val launcherIntent = Intent(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .setPackage(info.packageName)
-
-        return try {
-            pm.queryIntentActivities(launcherIntent, 0).isNotEmpty()
-        } catch (_: Exception) {
-            false
-        }
+            (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+        return !isSystemOnly && info.packageName in launcherPackages
     }
 }
