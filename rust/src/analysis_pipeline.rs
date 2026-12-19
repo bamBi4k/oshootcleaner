@@ -5,6 +5,7 @@
 //! queries or file I/O.
 
 use crate::duplicates::{build_candidate_groups, DuplicateInput};
+use crate::scan_lifecycle::{ScanError, ScanSession, ScanStage};
 use crate::storage_scan::{
     filter_large_files, summarize_downloads, DownloadsInfo, LargeFileScope,
     MediaFileRecord,
@@ -40,6 +41,17 @@ pub struct AnalysisPipelineResult {
     pub duplicate_candidate_file_count: usize,
 }
 
+fn execute_stage<T>(
+    session: Option<&ScanSession>,
+    stage: ScanStage,
+    operation: impl FnOnce() -> T,
+) -> Result<T, ScanError> {
+    match session {
+        Some(session) => session.run_stage(stage, operation),
+        None => Ok(operation()),
+    }
+}
+
 impl AnalysisPipelineResult {
     /// Runs all platform-independent analysis stages over one input snapshot.
     ///
@@ -47,38 +59,78 @@ impl AnalysisPipelineResult {
     /// permission denials and per-file read failures must be tracked by the
     /// Android host and represented in the surrounding AnalysisSnapshot.
     pub fn run(input: AnalysisPipelineInput) -> Self {
-        let large_files = filter_large_files(input.media_records, input.large_file_scope);
-        let downloads = summarize_downloads(input.download_rows);
+        Self::run_inner(input, None).expect("an uncontrolled analysis pipeline cannot be cancelled")
+    }
 
-        let candidates = build_candidate_groups(
-            &input.duplicate_files,
-            input.duplicate_min_size_bytes,
-        );
-        let duplicate_candidate_group_count = candidates.len();
-        let duplicate_candidate_file_count = candidates
-            .iter()
-            .map(|group| group.file_indices.len())
-            .sum();
+    /// Runs the pipeline with ordered progress and stage-boundary cancellation.
+    ///
+    /// The session must be fresh and its run ID should still be current before
+    /// the caller publishes the returned result. Cancellation discards the
+    /// in-flight result; previously published snapshots remain the host's
+    /// responsibility and should not be overwritten.
+    pub fn run_cancellable(
+        input: AnalysisPipelineInput,
+        session: &ScanSession,
+    ) -> Result<Self, ScanError> {
+        Self::run_inner(input, Some(session))
+    }
 
-        let duplicate_groups = verify_candidate_groups(
-            &candidates,
-            &input.duplicate_fingerprints,
-            &input.duplicate_full_hashes,
-        );
+    fn run_inner(
+        input: AnalysisPipelineInput,
+        session: Option<&ScanSession>,
+    ) -> Result<Self, ScanError> {
+        let large_files = execute_stage(session, ScanStage::LargeFiles, || {
+            filter_large_files(input.media_records, input.large_file_scope)
+        })?;
 
-        Self {
+        let downloads = execute_stage(session, ScanStage::Downloads, || {
+            summarize_downloads(input.download_rows)
+        })?;
+
+        let (candidates, duplicate_candidate_group_count, duplicate_candidate_file_count) =
+            execute_stage(session, ScanStage::DuplicateCandidates, || {
+                let candidates = build_candidate_groups(
+                    &input.duplicate_files,
+                    input.duplicate_min_size_bytes,
+                );
+                let group_count = candidates.len();
+                let file_count = candidates
+                    .iter()
+                    .map(|group| group.file_indices.len())
+                    .sum();
+                (candidates, group_count, file_count)
+            })?;
+
+        let duplicate_groups = execute_stage(
+            session,
+            ScanStage::DuplicateVerification,
+            || {
+                verify_candidate_groups(
+                    &candidates,
+                    &input.duplicate_fingerprints,
+                    &input.duplicate_full_hashes,
+                )
+            },
+        )?;
+
+        if let Some(session) = session {
+            session.finish()?;
+        }
+
+        Ok(Self {
             large_files,
             downloads,
             duplicate_groups,
             duplicate_candidate_group_count,
             duplicate_candidate_file_count,
-        }
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scan_lifecycle::{ScanCoordinator, ScanStatus};
     use crate::storage_scan::{MediaCategory, StorageVolume};
     use crate::FINGERPRINT_FULL_THRESHOLD;
 
@@ -207,5 +259,32 @@ mod tests {
         assert!(result.duplicate_groups.is_empty());
         assert_eq!(result.duplicate_candidate_group_count, 0);
         assert_eq!(result.duplicate_candidate_file_count, 0);
+    }
+
+    #[test]
+    fn cancellable_pipeline_completes_all_stages_and_reports_progress() {
+        let coordinator = ScanCoordinator::default();
+        let session = coordinator.start();
+
+        let result = AnalysisPipelineResult::run_cancellable(base_input(), &session).unwrap();
+
+        assert!(result.large_files.is_empty());
+        let progress = session.progress();
+        assert_eq!(progress.status, ScanStatus::Completed);
+        assert_eq!(progress.completed_stages, 4);
+        assert_eq!(progress.run_id, 1);
+    }
+
+    #[test]
+    fn cancelled_pipeline_does_not_publish_a_result() {
+        let coordinator = ScanCoordinator::default();
+        let session = coordinator.start();
+        session.request_cancel();
+
+        assert_eq!(
+            AnalysisPipelineResult::run_cancellable(base_input(), &session),
+            Err(ScanError::Cancelled)
+        );
+        assert_eq!(session.progress().status, ScanStatus::Cancelled);
     }
 }
