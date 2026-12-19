@@ -16,11 +16,12 @@ The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP 
 - Background: WorkManager jobs, accessibility service, foreground scan service, Quick Settings tile and three widget families.
 - Safety: sensitive package exclusions, no false duplicate positives, permission-aware unavailable states, and no false claims about system cache deletion.
 
-## Rust ownership in alpha.12
+## Rust ownership in alpha.13
 
 - Battery fuel-gauge calculations, data-plan math, storage breakdown arithmetic, and analysis sorting/search are implemented as pure Rust helpers.
 - App inventory processing classifies launcher/system apps, combines supplied StorageStats snapshots, excludes self/missing/zero-stat entries, and deterministically ranks by footprint.
-- Storage scan processing filters large-file metadata by threshold, media category and storage-volume scope; removes duplicate URIs; ranks by size; and summarizes download/cache totals.
+- Storage scan processing filters large-file metadata by threshold, media category and explicit storage-volume identity; removes duplicate URIs; ranks by size; and summarizes download/cache totals.
+- Storage volume classification is explicit. Display paths are presentation data only; the Android adapter must map MediaStore volume identity to internal, removable, or unknown.
 - Rust remains a library core only. The Android app still uses Kotlin and has not yet been connected through JNI.
 
 The duplicate candidate normalizer is tested against marker boundaries to avoid stripping ordinary words such as `copycat`. Candidate buckets remain pre-verification only.
