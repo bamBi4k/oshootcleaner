@@ -126,7 +126,7 @@ private fun WidgetRoot(
                     value = formatBytesMbGb(usage.wifiBytes),
                     subtitle = context.getString(R.string.data_widget_wifi_subtitle),
                     fraction = 0.6f,
-                    barColor = theme.accentLavender,
+                    barColor = ProgressPalette.primary,
                     theme = theme,
                     tabHint = "DASHBOARD",
                     modifier = GlanceModifier.defaultWeight()
@@ -151,7 +151,7 @@ private fun WidgetRoot(
                     fraction = if (usage.hasCap)
                         (1f - usage.fraction).coerceIn(0f, 1f)
                     else 0f,
-                    barColor = if (usage.overCap) theme.consoleError else theme.accentGreen,
+                    barColor = if (usage.overCap) ProgressPalette.danger else ProgressPalette.success,
                     theme = theme,
                     tabHint = "DASHBOARD",
                     modifier = GlanceModifier.defaultWeight()
@@ -296,7 +296,7 @@ private fun ProgressBar(
 }
 
 private fun barColorFor(theme: ThemeSpec, usage: DataPlanUsage): Color = when {
-    usage.overCap -> theme.consoleError
-    usage.fraction >= 0.8f -> theme.consoleWarning
-    else -> theme.accentGreen
+    usage.overCap -> ProgressPalette.danger
+    usage.fraction >= 0.8f -> ProgressPalette.warning
+    else -> ProgressPalette.success
 }
