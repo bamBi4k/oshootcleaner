@@ -1,7 +1,9 @@
 package io.github.bambi4k.oshootcleaner
 
 import android.content.Context
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 
 enum class ThemeMode { DAY, DARK }
 
@@ -51,7 +53,15 @@ data class ThemeSpec(
     val accentTeal: Color,
     val accentSky: Color,
     val accentLavender: Color
-)
+) {
+    // ThemeCatalog instances are long-lived. Cache the immutable surface
+    // brush so tab recompositions do not allocate a new SolidColor wrapper.
+    private val cachedSurfaceBrush: Brush by lazy(LazyThreadSafetyMode.NONE) {
+        SolidColor(bgSurface)
+    }
+
+    fun surfaceBrush(): Brush = cachedSurfaceBrush
+}
 
 object ThemeCatalog {
 
