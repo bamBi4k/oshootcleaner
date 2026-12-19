@@ -66,7 +66,8 @@ fun BatteryTab(theme: ThemeSpec) {
             subtitle = SystemStats.batteryStatusLabel(context) + " · " +
                     stringResource(R.string.battery_health, SystemStats.batteryHealth(context)),
             fraction = battery.percent / 100f,
-            theme = theme
+            theme = theme,
+            barColor = ProgressPalette.batteryLevel(battery.percent / 100f)
         )
 
         Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
