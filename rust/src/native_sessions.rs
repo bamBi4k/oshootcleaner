@@ -37,6 +37,20 @@ impl NativeSessionRegistry {
 
     /// Creates a running session and returns its opaque non-zero handle.
     pub fn create_session(&self) -> u64 {
+        self.insert_session(Arc::new(self.coordinator.start()))
+    }
+
+    /// Creates a session whose first three stages were completed by the
+    /// Kotlin MediaStore/candidate pipeline. Native content verification is
+    /// therefore the next stage and remains visible as stage four.
+    pub fn create_verification_session(&self) -> u64 {
+        let run_id = self.coordinator.latest_run_id().wrapping_add(1);
+        // Keep run IDs monotonic under concurrent session creation.
+        let session = Arc::new(self.coordinator.start_for_duplicate_verification(run_id));
+        self.insert_session(session)
+    }
+
+    fn insert_session(&self, session: Arc<ScanSession>) -> u64 {
         let mut state = self.lock_state();
         let handle = loop {
             state.next_handle = state.next_handle.wrapping_add(1);
@@ -44,7 +58,6 @@ impl NativeSessionRegistry {
                 break state.next_handle;
             }
         };
-        let session = Arc::new(self.coordinator.start());
         state.sessions.insert(handle, session);
         handle
     }

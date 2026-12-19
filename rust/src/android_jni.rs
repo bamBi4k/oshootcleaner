@@ -5,7 +5,7 @@
 //! cross this boundary.
 
 use core::ffi::c_void;
-use jni::objects::{JObjectArray, JString};
+use jni::objects::{JObject, JObjectArray, JString, JValue};
 use jni::sys::{
     jint, jlong, jlongArray as JLongArrayRaw, jobject, jobjectArray as JObjectArrayRaw, jstring,
     JNIEnv as JniNativeEnv,
@@ -14,11 +14,15 @@ use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::OnceLock;
 
-use crate::duplicates::build_candidate_groups;
+use crate::duplicates::{build_candidate_groups, CandidateGroup, DuplicateInput};
+use crate::duplicate_verification::{
+    verify_candidate_files, DuplicateHashFailureKind, DuplicateHashStage,
+};
 use crate::hashing::content_fingerprint_cancellable;
 use crate::jni_contract::{
     validate_request, NativeDuplicateScanRequest, NativeFileMetadata, NativeProgressSnapshot,
-    NativeStatusCode, DUPLICATE_SCAN_CONTRACT_VERSION,
+    NativeFailureStage, NativeFileFailure, NativeDuplicateScanResult, NativeStatusCode,
+    NativeVerifiedGroup, DUPLICATE_SCAN_CONTRACT_VERSION,
 };
 use crate::native_sessions::NativeSessionRegistry;
 use crate::owned_fd::take_owned_file_descriptor;
@@ -289,6 +293,202 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 
     match result {
         Ok(Ok(value)) => value,
+        _ => core::ptr::null_mut(),
+    }
+}
+
+
+/// Creates a session for native content verification after Kotlin has completed
+/// the MediaStore and candidate-preparation stages.
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeCreateVerificationSession(
+    _env: *mut JniNativeEnv,
+    _receiver: jobject,
+) -> jlong {
+    catch_unwind(|| as_jlong(registry().create_verification_session())).unwrap_or(0)
+}
+
+fn decode_candidate_groups(values: &[jlong], file_count: usize) -> Result<Vec<CandidateGroup>, ()> {
+    let Some(&group_count) = values.first() else {
+        return Err(());
+    };
+    let group_count = usize::try_from(group_count).map_err(|_| ())?;
+    let mut cursor = 1usize;
+    let mut groups = Vec::with_capacity(group_count);
+
+    for _ in 0..group_count {
+        if values.len().saturating_sub(cursor) < 2 {
+            return Err(());
+        }
+        let size_bytes = u64::try_from(values[cursor]).map_err(|_| ())?;
+        cursor += 1;
+        let index_count = usize::try_from(values[cursor]).map_err(|_| ())?;
+        cursor += 1;
+        if index_count < 2 || index_count > values.len().saturating_sub(cursor) {
+            return Err(());
+        }
+
+        let mut file_indices = Vec::with_capacity(index_count);
+        for &raw_index in &values[cursor..cursor + index_count] {
+            let index = usize::try_from(raw_index).map_err(|_| ())?;
+            if index >= file_count || file_indices.contains(&index) {
+                return Err(());
+            }
+            file_indices.push(index);
+        }
+        cursor += index_count;
+        groups.push(CandidateGroup {
+            file_indices,
+            size_bytes,
+            normalized_stem: String::new(),
+            extension: String::new(),
+        });
+    }
+
+    if cursor != values.len() {
+        return Err(());
+    }
+    Ok(groups)
+}
+
+fn failure_status<E>(kind: &DuplicateHashFailureKind<E>) -> NativeStatusCode {
+    match kind {
+        DuplicateHashFailureKind::Open(_) | DuplicateHashFailureKind::Io(_) => {
+            NativeStatusCode::IoFailure
+        }
+        DuplicateHashFailureKind::InvalidIndex | DuplicateHashFailureKind::MetadataMismatch => {
+            NativeStatusCode::InvalidArgument
+        }
+    }
+}
+
+/// Verifies candidate file contents using a Kotlin descriptor-provider callback.
+///
+/// The callback must return a freshly detached, seekable descriptor for every
+/// invocation. Rust adopts and closes each descriptor. Any open/read/seek
+/// failure is retained in the encoded result so Kotlin can fall back to its
+/// authoritative verifier rather than publishing partial native groups.
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeVerifyDuplicateCandidates(
+    raw_env: *mut JniNativeEnv,
+    _receiver: jobject,
+    handle: jlong,
+    raw_sizes: jni::sys::jlongArray,
+    raw_candidates: jni::sys::jlongArray,
+    raw_provider: jobject,
+) -> JLongArrayRaw {
+    if raw_env.is_null()
+        || handle <= 0
+        || raw_sizes.is_null()
+        || raw_candidates.is_null()
+        || raw_provider.is_null()
+    {
+        return core::ptr::null_mut();
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let sizes = read_long_array(&mut env, raw_sizes)?;
+        let encoded_candidates = read_long_array(&mut env, raw_candidates)?;
+        let mut file_sizes = Vec::with_capacity(sizes.len());
+        for size in sizes {
+            file_sizes.push(u64::try_from(size).map_err(|_| ())?);
+        }
+        let candidates = decode_candidate_groups(&encoded_candidates, file_sizes.len())?;
+        let files = file_sizes
+            .iter()
+            .enumerate()
+            .map(|(index, size_bytes)| DuplicateInput {
+                canonical_key: index.to_string(),
+                name: String::new(),
+                size_bytes: *size_bytes,
+                location: String::new(),
+                modified_time_ms: 0,
+            })
+            .collect::<Vec<_>>();
+
+        let session = registry().session(handle as u64).map_err(|_| ())?;
+        let provider = unsafe { JObject::from_raw(raw_provider) };
+        let verification = verify_candidate_files(
+            &session,
+            &files,
+            &candidates,
+            |index| {
+                let callback = env.call_method(
+                    &provider,
+                    "openDetachedDescriptor",
+                    "(I)I",
+                    &[JValue::Int(index as jint)],
+                );
+                let raw_fd = match callback.and_then(|value| value.i()) {
+                    Ok(fd) if fd >= 0 => fd,
+                    _ => {
+                        if env.exception_check().unwrap_or(false) {
+                            let _ = env.exception_clear();
+                        }
+                        return Err(std::io::Error::other(
+                            "Kotlin descriptor provider failed",
+                        ));
+                    }
+                };
+                // SAFETY: the Kotlin callback transfers exclusive ownership
+                // of this freshly detached descriptor to the native caller.
+                unsafe { take_owned_file_descriptor(raw_fd) }
+            },
+        )
+        .map_err(|_| ())?;
+
+        let failures = verification
+            .failures
+            .iter()
+            .map(|failure| NativeFileFailure {
+                file_index: u32::try_from(failure.file_index).unwrap_or(u32::MAX),
+                stage: match failure.stage {
+                    DuplicateHashStage::Fingerprint => NativeFailureStage::Fingerprint,
+                    DuplicateHashStage::FullHash => NativeFailureStage::FullHash,
+                },
+                status: failure_status(&failure.kind),
+            })
+            .collect::<Vec<_>>();
+        let groups = verification
+            .groups
+            .into_iter()
+            .map(|group| {
+                Some(NativeVerifiedGroup {
+                    file_indices: group
+                        .file_indices
+                        .iter()
+                        .map(|index| u32::try_from(*index).ok())
+                        .collect::<Option<Vec<_>>>()?,
+                    size_bytes: group.size_bytes,
+                    wasted_bytes: group.wasted_bytes,
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or(())?;
+
+        session.finish().map_err(|_| ())?;
+        let overall_status = if failures.is_empty() {
+            NativeStatusCode::Ok
+        } else {
+            NativeStatusCode::IoFailure
+        };
+        let result = NativeDuplicateScanResult {
+            contract_version: DUPLICATE_SCAN_CONTRACT_VERSION,
+            groups,
+            failures,
+            processed_operations: verification.processed_files,
+            total_operations: verification.total_file_operations,
+        };
+        let values = result.encode(overall_status).ok_or(())?;
+        let array = env.new_long_array(i32::try_from(values.len()).map_err(|_| ())?)
+            .map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
+        Ok::<JLongArrayRaw, ()>(array.into_raw())
+    }));
+
+    match result {
+        Ok(Ok(array)) => array,
         _ => core::ptr::null_mut(),
     }
 }

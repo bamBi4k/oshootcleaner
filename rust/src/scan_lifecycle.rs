@@ -65,6 +65,16 @@ pub struct ScanSession {
 
 impl ScanSession {
     pub fn new(run_id: u64) -> Self {
+        Self::with_completed_stages(run_id, 0)
+    }
+
+    /// Creates a session for content verification after Kotlin has completed
+    /// the MediaStore query, filtering, and candidate preparation stages.
+    pub fn new_for_duplicate_verification(run_id: u64) -> Self {
+        Self::with_completed_stages(run_id, 3)
+    }
+
+    fn with_completed_stages(run_id: u64, completed_stages: u8) -> Self {
         Self {
             run_id,
             cancellation: Arc::new(AtomicBool::new(false)),
@@ -72,7 +82,7 @@ impl ScanSession {
                 run_id,
                 status: ScanStatus::Running,
                 current_stage: None,
-                completed_stages: 0,
+                completed_stages,
                 total_stages: TOTAL_SCAN_STAGES,
                 processed_items: 0,
                 total_items: 0,
@@ -219,6 +229,11 @@ impl ScanCoordinator {
     pub fn start(&self) -> ScanSession {
         let run_id = self.latest_run_id.fetch_add(1, Ordering::AcqRel) + 1;
         ScanSession::new(run_id)
+    }
+
+    pub fn start_for_duplicate_verification(&self) -> ScanSession {
+        let run_id = self.latest_run_id.fetch_add(1, Ordering::AcqRel) + 1;
+        ScanSession::new_for_duplicate_verification(run_id)
     }
 
     #[inline]
