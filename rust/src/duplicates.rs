@@ -278,6 +278,22 @@ pub fn build_candidate_groups(
 
     // Weak suffixes such as "photo-1.jpg" join only if an unmarked "photo"
     // exists in the same size/extension strong-key group.
+    //
+    // Track current group membership by raw stem so each move updates counts
+    // in O(1) average time instead of repeatedly scanning and retaining vectors.
+    let mut group_raw_stem_counts: Vec<HashMap<&str, usize>> =
+        (0..groups.len()).map(|_| HashMap::new()).collect();
+    let mut entry_group = vec![0usize; entries.len()];
+
+    for (group_pos, group) in groups.iter().enumerate() {
+        for &entry_pos in group {
+            entry_group[entry_pos] = group_pos;
+            *group_raw_stem_counts[group_pos]
+                .entry(entries[entry_pos].2.as_str())
+                .or_insert(0) += 1;
+        }
+    }
+
     for entry_pos in 0..entries.len() {
         let entry = &entries[entry_pos];
         if entry.5 == entry.4 {
@@ -287,18 +303,43 @@ pub fn build_candidate_groups(
         let Some(&target_pos) = keys.get(&weak_key) else {
             continue;
         };
-        let has_unmarked = groups[target_pos]
-            .iter()
-            .any(|&candidate| entries[candidate].2 == entry.5);
+        let has_unmarked = group_raw_stem_counts[target_pos]
+            .get(entry.5.as_str())
+            .copied()
+            .unwrap_or(0)
+            > 0;
         if !has_unmarked {
             continue;
         }
-        let strong_key = format!("{}|{}|{}", entry.1, entry.4, entry.3);
-        if let Some(&source_pos) = keys.get(&strong_key) {
-            groups[source_pos].retain(|&candidate| candidate != entry_pos);
+
+        let source_pos = entry_group[entry_pos];
+        if source_pos == target_pos {
+            continue;
         }
-        groups[target_pos].push(entry_pos);
+
+        let source_stem = entry.2.as_str();
+        let source_count = group_raw_stem_counts[source_pos]
+            .get_mut(source_stem)
+            .expect("entry must be present in its current group");
+        *source_count -= 1;
+        if *source_count == 0 {
+            group_raw_stem_counts[source_pos].remove(source_stem);
+        }
+
+        *group_raw_stem_counts[target_pos]
+            .entry(source_stem)
+            .or_insert(0) += 1;
+        entry_group[entry_pos] = target_pos;
     }
+
+    // Rebuild buckets once after reassignment. This avoids an O(n) retain for
+    // every weak-suffix member while keeping deterministic entry ordering.
+    let mut reassigned_groups: Vec<Vec<usize>> =
+        (0..groups.len()).map(|_| Vec::new()).collect();
+    for (entry_pos, group_pos) in entry_group.into_iter().enumerate() {
+        reassigned_groups[group_pos].push(entry_pos);
+    }
+    let groups = reassigned_groups;
 
     let mut output = Vec::new();
     for group in groups {
@@ -399,4 +440,35 @@ mod tests {
         let input = vec![file("a", "photo-1.jpg", 500), file("b", "photo-2.jpg", 500)];
         assert!(build_candidate_groups(&input, 64).is_empty());
     }
+    #[test]
+    fn weak_suffix_membership_is_preserved_for_chained_suffixes() {
+        let input = vec![
+            file("base", "photo.jpg", 500),
+            file("weak", "photo-1.jpg", 500),
+            file("chain", "photo-1-2.jpg", 500),
+        ];
+
+        let groups = build_candidate_groups(&input, 64);
+
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].file_indices, vec![0, 1]);
+    }
+
+    #[test]
+    fn large_weak_suffix_buckets_merge_all_members() {
+        let mut input = Vec::with_capacity(4_000);
+        for index in 0..2_000 {
+            input.push(file(&format!("base-{index}"), "photo.jpg", 500));
+        }
+        for index in 0..2_000 {
+            input.push(file(&format!("copy-{index}"), "photo-1.jpg", 500));
+        }
+
+        let groups = build_candidate_groups(&input, 64);
+
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].file_indices.len(), 4_000);
+        assert_eq!(&groups[0].file_indices[..2_000], &(0..2_000).collect::<Vec<_>>());
+    }
+
 }

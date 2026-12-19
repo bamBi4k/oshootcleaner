@@ -16,7 +16,7 @@ The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP 
 - Background: WorkManager jobs, accessibility service, foreground scan service, Quick Settings tile and three widget families.
 - Safety: sensitive package exclusions, no false duplicate positives, permission-aware unavailable states, and no false claims about system cache deletion.
 
-## Rust ownership in alpha.22
+## Rust ownership in alpha.24
 
 - Battery fuel-gauge calculations, data-plan math, storage breakdown arithmetic, and analysis sorting/search are implemented as pure Rust helpers.
 - App inventory processing classifies launcher/system apps, combines supplied StorageStats snapshots, excludes self/missing/zero-stat entries, and deterministically ranks by footprint.
@@ -32,6 +32,7 @@ The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP 
 The duplicate candidate normalizer is tested against marker boundaries to avoid stripping ordinary words such as copycat. Candidate buckets remain pre-verification only.
 
 - Duplicate candidate preparation: exact-size/name/extension buckets, localized copy-marker normalization, weak numeric suffix joining, deterministic ranking and result ordering.
+- Duplicate candidate grouping uses per-bucket raw-stem membership counts and one final bucket rebuild for weak numeric-suffix reassignment. This avoids repeated vector scans/removals on high-cardinality copy groups while preserving sequential suffix eligibility and deterministic ordering. Criterion includes 1,000, 10,000 and 50,000-file weak-suffix workloads.
 - Exact duplicate verification: small files use their complete fingerprint; large files require matching full SHA-256 after matching head/tail fingerprints.
 - Safety predicates: sensitive package tokens and hidden/download/system path checks.
 - Usage analysis: pure eligibility filtering for snapshots supplied by Android UsageStats.
@@ -60,4 +61,4 @@ The duplicate candidate normalizer is tested against marker boundaries to avoid 
 
 ## Benchmark baseline
 
-No valid hardware baseline has been collected yet. The initial Criterion suite measures streaming full SHA-256 and candidate fingerprint at 64 KiB, 128 KiB, 1 MiB and 16 MiB. Record device/CPU, OS, Rust version, build profile, warm/cold state, throughput and peak RSS with every comparison. Never compare a desktop benchmark to Android and call it an Android speedup.
+No valid hardware baseline has been collected yet. The Criterion suite measures streaming full SHA-256 and candidate fingerprint at 64 KiB, 128 KiB, 1 MiB and 16 MiB, plus candidate grouping at 1,000, 10,000 and 50,000 files including weak-suffix-heavy inputs. Record device/CPU, OS, Rust version, build profile, warm/cold state, throughput and peak RSS with every comparison. Never compare a desktop benchmark to Android and call it an Android speedup.
