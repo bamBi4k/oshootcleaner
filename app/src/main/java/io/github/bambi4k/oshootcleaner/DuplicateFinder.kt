@@ -9,7 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
@@ -49,7 +48,7 @@ object DuplicateFinder {
     private const val IO_BUFFER = 128 * 1024
 
     private val maxParallel: Int
-        get() = maxOf(2, Runtime.getRuntime().availableProcessors())
+        get() = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
 
     private const val EMPTY_SHA256 =
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -80,7 +79,7 @@ object DuplicateFinder {
         val weakKey: String get() = "${file.sizeBytes}|$baseWeak|$ext"
     }
 
-    fun findDuplicates(
+    suspend fun findDuplicates(
         context: Context,
         scope: DuplicateScope = DuplicateScope.DEFAULT,
         onProgress: (scanned: Int, total: Int) -> Unit = { _, _ -> }
@@ -163,7 +162,7 @@ object DuplicateFinder {
      *   - > 128 KB: head+tail 64 KB fingerprint first; survivors get full SHA-256.
      * Files that fail verification (unreadable / mismatched content) are dropped.
      */
-    private fun verifyContent(
+    private suspend fun verifyContent(
         context: Context,
         candidateGroups: List<List<Entry>>
     ): List<List<Entry>> {
@@ -172,18 +171,16 @@ object DuplicateFinder {
         val all = candidateGroups.flatten().distinctBy { it.canonicalKey }
         val fingerprints = HashMap<String, String?>()
 
-        runBlocking {
-            withContext(Dispatchers.IO) {
-                all.chunked(maxParallel).forEach { chunk ->
-                    coroutineScope {
-                        chunk.map { e ->
-                            async {
-                                val fp = fingerprint(context, e)
-                                synchronized(fingerprints) {
-                                    fingerprints[e.canonicalKey] = fp
-                                }
-                            }
-                        }.awaitAll()
+        withContext(Dispatchers.IO) {
+            all.chunked(maxParallel).forEach { chunk ->
+                coroutineScope {
+                    chunk.map { e ->
+                        async {
+                            val fp = fingerprint(context, e)
+                            e.canonicalKey to fp
+                        }
+                    }.awaitAll().forEach { (key, fingerprint) ->
+                        fingerprints[key] = fingerprint
                     }
                 }
             }
@@ -206,21 +203,19 @@ object DuplicateFinder {
                 } else {
                     // Large file: confirm with full SHA-256.
                     val byFull = LinkedHashMap<String, MutableList<Entry>>()
-                    runBlocking {
-                        withContext(Dispatchers.IO) {
-                            members.chunked(maxParallel).forEach { chunk ->
-                                coroutineScope {
-                                    val pairs = chunk.map { e ->
-                                        async {
-                                            val full = fullHash(context, e)
-                                            if (full == null) null else e to full
-                                        }
-                                    }.awaitAll()
-                                    for (pair in pairs) {
-                                        if (pair == null) continue
-                                        val (e, full) = pair
-                                        byFull.getOrPut(full) { mutableListOf() }.add(e)
+                    withContext(Dispatchers.IO) {
+                        members.chunked(maxParallel).forEach { chunk ->
+                            coroutineScope {
+                                val pairs = chunk.map { e ->
+                                    async {
+                                        val full = fullHash(context, e)
+                                        if (full == null) null else e to full
                                     }
+                                }.awaitAll()
+                                for (pair in pairs) {
+                                    if (pair == null) continue
+                                    val (e, full) = pair
+                                    byFull.getOrPut(full) { mutableListOf() }.add(e)
                                 }
                             }
                         }
