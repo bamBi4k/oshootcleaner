@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +30,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +59,7 @@ fun DashboardTab(theme: ThemeSpec) {
     var planPickerOpen by remember { mutableStateOf(false) }
 
     var cpu by remember { mutableStateOf<CpuStats?>(null) }
+    var cpuLoaded by remember { mutableStateOf(false) }
     var network by remember { mutableStateOf<NetworkUsage?>(null) }
 
     var isBoosting by remember { mutableStateOf(false) }
@@ -65,6 +71,7 @@ fun DashboardTab(theme: ThemeSpec) {
 
     LaunchedEffect(Unit) {
         cpu = withContext(Dispatchers.Default) { SystemStats.cpuLoad() }
+        cpuLoaded = true
         network = withContext(Dispatchers.IO) { NetworkStats.deviceWide(context) }
     }
 
@@ -266,11 +273,23 @@ fun DashboardTab(theme: ThemeSpec) {
         // --- Network ---
         val net = network
         if (net == null) {
+            val loadingLabel = stringResource(R.string.dash_network)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(96.dp)
-            )
+                    .semantics {
+                        contentDescription = loadingLabel
+                        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = theme.buttonPrimaryBg,
+                    strokeWidth = 2.dp
+                )
+            }
         } else if (net.available) {
             val planUsage = DataPlanQuerier.query(context)
             NetworkCard(
@@ -299,6 +318,24 @@ fun DashboardTab(theme: ThemeSpec) {
                 infoBodyRes = R.string.info_cpu_body
             )
             Spacer(Modifier.height(12.dp))
+        } else if (!cpuLoaded) {
+            val loadingLabel = stringResource(R.string.dash_cpu)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .semantics {
+                        contentDescription = loadingLabel
+                        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = theme.buttonPrimaryBg,
+                    strokeWidth = 2.dp
+                )
+            }
         } else {
             ActionRow(
                 stringResource(R.string.dash_cpu_unavailable_action),
