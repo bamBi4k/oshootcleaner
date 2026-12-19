@@ -192,7 +192,6 @@ mod tests {
             validate_request(&value),
             Err(ContractValidationError::EmptyCanonicalKey)
         );
-
     }
 
     #[test]
