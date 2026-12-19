@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -38,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -312,4 +312,196 @@ fun SettingsTab(
         Spacer(Modifier.height(32.dp))
     }
 
+}
+
+@Composable
+private fun ModeSegment(
+    label: String,
+    selected: Boolean,
+    theme: ThemeSpec,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(theme.cornerShape(10))
+            .background(
+                when {
+                    theme.id == "vgui" && selected -> theme.bgBase
+                    selected -> theme.buttonPrimaryBg
+                    else -> theme.bgCrust
+                }
+            )
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.RadioButton
+            )
+            .then(if (theme.id == "vgui" && selected) Modifier.vguiOutset(theme) else Modifier)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            color = when {
+                theme.id == "vgui" && selected -> theme.fontsLinks
+                selected -> theme.buttonPrimaryText
+                theme.id == "vgui" -> theme.accentMauve
+                else -> theme.fontsSecondary
+            },
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp
+        )
+    }
+}
+
+@Composable
+private fun FlavorGrid(
+    flavors: List<ThemeSpec>,
+    selectedId: String,
+    onFlavorSelected: (ThemeSpec) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        flavors.chunked(2).forEach { rowFlavors ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowFlavors.forEach { flavor ->
+                    FlavorCard(
+                        flavor = flavor,
+                        isSelected = flavor.id == selectedId,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onFlavorSelected(flavor) }
+                    )
+                }
+                if (rowFlavors.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlavorCard(
+    flavor: ThemeSpec,
+    isSelected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val shape = flavor.cornerShape(10)
+    val selectionColor = if (flavor.id == "vgui") flavor.fontsLinks else flavor.buttonPrimaryBg
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(flavor.bgSurface)
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) selectionColor else flavor.bevelBorder,
+                shape = shape
+            )
+            .selectable(
+                selected = isSelected,
+                onClick = onClick,
+                role = Role.RadioButton
+            )
+            .padding(8.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(flavor.cornerShape(6))
+                .background(flavor.bgBase)
+                .padding(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(5.dp)
+                        .clip(flavor.cornerShape(2))
+                        .background(flavor.fontsHeadings)
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier
+                        .size(width = 18.dp, height = 8.dp)
+                        .clip(flavor.cornerShape(4))
+                        .background(flavor.buttonPrimaryBg)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(17.dp)
+                        .clip(flavor.cornerShape(3))
+                        .background(flavor.bgOverlay)
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(17.dp)
+                        .clip(flavor.cornerShape(3))
+                        .background(flavor.bgCrust)
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(17.dp)
+                        .clip(flavor.cornerShape(3))
+                        .background(flavor.buttonPrimaryBg)
+                )
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = flavor.displayName,
+                modifier = Modifier.weight(1f),
+                color = flavor.fontsPrimary,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 12.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(selectionColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "✓",
+                        color = flavor.buttonPrimaryText,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Text(
+            text = stringResource(
+                if (flavor.mode == ThemeMode.DAY) R.string.settings_light
+                else R.string.settings_dark
+            ),
+            color = flavor.fontsSecondary,
+            fontSize = 10.sp,
+            maxLines = 1
+        )
+    }
 }
