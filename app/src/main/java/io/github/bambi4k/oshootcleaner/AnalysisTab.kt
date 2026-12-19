@@ -389,45 +389,56 @@ fun AnalysisTab(theme: ThemeSpec) {
 
         result?.let { r ->
             val query = searchQuery
-            val filteredBig = r.bigFiles
-                .filter { AnalysisSorter.matchesSearch(it.name, query) }
-                .let { AnalysisSorter.sortBigFiles(it, sortMode) }
+            // Keep expensive filtering, duplicate sanitization and sorting out of
+            // unrelated recompositions (selection, dialogs, scan progress, etc.).
+            val filteredBig = remember(r.bigFiles, query, sortMode) {
+                r.bigFiles
+                    .filter { AnalysisSorter.matchesSearch(it.name, query) }
+                    .let { AnalysisSorter.sortBigFiles(it, sortMode) }
+            }
 
-            val sanitizedDupes = r.duplicateGroups
-                .mapNotNull { g ->
+            val sanitizedDupes = remember(r.duplicateGroups) {
+                r.duplicateGroups.mapNotNull { g ->
                     val distinctFiles = g.files
                         .filter { it.sizeBytes > 0L }
                         .distinctBy { it.uri.toString() }
                     if (distinctFiles.size < 2) null
                     else g.copy(files = distinctFiles)
                 }
+            }
 
-            val filteredDupeGroups = sanitizedDupes
-                .map { g ->
-                    if (query.isBlank()) {
-                        g
-                    } else {
-                        val keeper = g.files.firstOrNull()
-                        val matching = g.files.filter {
-                            AnalysisSorter.matchesSearch(it.name, query)
-                        }
-                        val combined = if (keeper != null && !matching.contains(keeper)) {
-                            listOf(keeper) + matching
+            val filteredDupeGroups = remember(sanitizedDupes, query, sortMode) {
+                sanitizedDupes
+                    .map { g ->
+                        if (query.isBlank()) {
+                            g
                         } else {
-                            matching
+                            val keeper = g.files.firstOrNull()
+                            val matching = g.files.filter {
+                                AnalysisSorter.matchesSearch(it.name, query)
+                            }
+                            val combined = if (keeper != null && !matching.contains(keeper)) {
+                                listOf(keeper) + matching
+                            } else {
+                                matching
+                            }
+                            g.copy(files = combined)
                         }
-                        g.copy(files = combined)
                     }
-                }
-                .filter { it.files.size >= 2 }
-                .let { AnalysisSorter.sortDuplicates(it, sortMode) }
+                    .filter { it.files.size >= 2 }
+                    .let { AnalysisSorter.sortDuplicates(it, sortMode) }
+            }
 
-            val filteredUnused = r.unusedApps.apps
-                .filter { AnalysisSorter.matchesSearch(it.label, it.packageName, query) }
-                .let { AnalysisSorter.sortUnusedApps(it, sortMode) }
+            val filteredUnused = remember(r.unusedApps.apps, query, sortMode) {
+                r.unusedApps.apps
+                    .filter { AnalysisSorter.matchesSearch(it.label, it.packageName, query) }
+                    .let { AnalysisSorter.sortUnusedApps(it, sortMode) }
+            }
 
-            val filteredForeign = r.foreignCaches
-                .filter { AnalysisSorter.matchesSearch(it.label, it.packageName, query) }
+            val filteredForeign = remember(r.foreignCaches, query) {
+                r.foreignCaches
+                    .filter { AnalysisSorter.matchesSearch(it.label, it.packageName, query) }
+            }
 
             val anyMatches = filteredBig.isNotEmpty() ||
                     filteredDupeGroups.isNotEmpty() ||
