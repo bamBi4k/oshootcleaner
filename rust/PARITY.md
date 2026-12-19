@@ -1,0 +1,34 @@
+# OhShootCleaner parity inventory
+
+Reference commit: fba845caf3cfdb1e446a7737c3e5817fb1f3b557 on vgui-theme-experiment.
+
+The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP API. Its externally observable contracts are Android components, permissions, intents/shortcuts, Quick Settings tile, home-screen widgets, localized resources, and persisted preferences.
+
+## Functional areas to preserve
+
+- Dashboard: memory, storage, battery, temperature, thermal state, network usage, CPU, quick boost.
+- Analysis: duplicate detection, large-file scan, unused-app scan, cache and download summaries, media/storage scopes, progress reporting, sorting and deletion safety.
+- Storage: per-app usage, cache breakdown, storage cleanup navigation, media/file previews.
+- Performance: power presets, process limits, DND, Shizuku-backed actions and confirmation behavior.
+- Battery: health, temperature, charge estimates and system settings shortcuts.
+- Permissions: runtime and special-access onboarding, Shizuku state and accessibility setup.
+- Settings: theme/mode, locale, auto-clean scheduling, preferences, about and Easter egg.
+- Background: WorkManager jobs, accessibility service, foreground scan service, Quick Settings tile and three widget families.
+- Safety: sensitive package exclusions, no false duplicate positives, permission-aware unavailable states, and no false claims about system cache deletion.
+
+## Edge cases
+
+- API 26 through current Android releases; scoped storage and media permission behavior varies by API.
+- Internal and removable volumes may disappear or be unavailable mid-scan.
+- MediaStore rows may have missing/zero size, missing path, stale URI, unreadable descriptor, or OEM-inconsistent MIME/media types.
+- Files can change between enumeration, fingerprint and full-hash stages. Exact byte count and full SHA-256 confirmation are required.
+- Duplicate name normalization is multilingual and must not merge unrelated names.
+- Hidden folders, app/system assets, downloads (when excluded), and sensitive apps must retain current exclusions.
+- Shizuku may be unavailable, revoked, or die during an operation.
+- Background operations may be stopped by Android process death or battery restrictions.
+- Permission denial must remain distinguishable from a valid empty result.
+- Widgets and scheduled jobs must survive process recreation and locale/theme changes.
+
+## Benchmark baseline
+
+No valid hardware baseline has been collected yet. The initial Criterion suite measures streaming full SHA-256 and candidate fingerprint at 64 KiB, 128 KiB, 1 MiB and 16 MiB. Record device/CPU, OS, Rust version, build profile, warm/cold state, throughput and peak RSS with every comparison. Never compare a desktop benchmark to Android and call it an Android speedup.
