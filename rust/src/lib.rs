@@ -10,6 +10,7 @@ pub mod hashing;
 pub mod applications;
 pub mod battery;
 pub mod duplicates;
+pub mod duplicate_verification;
 pub mod formatting;
 pub mod foreign_cache;
 pub mod network;
