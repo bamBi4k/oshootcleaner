@@ -62,7 +62,19 @@ data class ThemeSpec(
         SolidColor(bgSurface)
     }
 
+    private val cachedBevelBrush: Brush by lazy(LazyThreadSafetyMode.NONE) {
+        Brush.verticalGradient(
+            colors = listOf(
+                bevelHighlight.copy(alpha = 0.08f),
+                Color.Transparent,
+                bevelShadow.copy(alpha = 0.10f)
+            )
+        )
+    }
+
     fun surfaceBrush(): Brush = cachedSurfaceBrush
+
+    fun bevelBrush(): Brush = cachedBevelBrush
 }
 
 object ThemeCatalog {
