@@ -69,7 +69,7 @@ fun BatteryTab(theme: ThemeSpec) {
             theme = theme
         )
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
         SectionLabel(stringResource(R.string.battery_quick_settings), theme)
         Spacer(Modifier.height(4.dp))
         Text(
