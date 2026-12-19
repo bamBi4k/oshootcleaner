@@ -85,7 +85,7 @@
     <string name="cannot_delete_only_copy">Die einzige verbleibende Datei kann nicht gelöscht werden.</string>
     <string name="delete_other_copies">Andere Kopien löschen</string>
     <string name="confirm_file_title">Datei löschen?</string>
-    <string name="confirm_file_message">„%1$s" (%2$s) wird endgültig gelöscht.</string>
+    <string name="confirm_file_message">„%1$s\" (%2$s) wird endgültig gelöscht.</string>
 
     <string name="perf_title">Leistung</string>
     <string name="perf_presets">Voreinstellungen</string>
@@ -139,8 +139,8 @@
     <string name="battery_title">Akku</string>
     <string name="battery_health">Zustand: %1$s</string>
     <string name="battery_quick_settings">Schnelleinstellungen</string>
-    <string name="battery_quick_settings_desc">Auto-Helligkeit und Haptik benötigen „Systemeinstellungen ändern" (ein Schalter, kein ADB).</string>
-    <string name="battery_grant_modify">„Systemeinstellungen ändern" erteilen</string>
+    <string name="battery_quick_settings_desc">Auto-Helligkeit und Haptik benötigen „Systemeinstellungen ändern\" (ein Schalter, kein ADB).</string>
+    <string name="battery_grant_modify">„Systemeinstellungen ändern\" erteilen</string>
     <string name="battery_auto_brightness">Auto-Helligkeit</string>
     <string name="battery_auto_brightness_desc">Helligkeit an Umgebungslicht anpassen</string>
     <string name="battery_haptic">Haptisches Feedback</string>
@@ -353,7 +353,7 @@
     <string name="perf_action_vibrate_ring_off">Vibrieren bei Anruf → aus</string>
     <string name="perf_action_media_volume">Medienlautstärke → %1$d%%</string>
     <string name="perf_action_brightness_mode_skipped">Helligkeitsmodus unverändert (automatisch/manuell bleibt deine Wahl)</string>
-    <string name="perf_action_write_settings_skipped">Übersprungen (Helligkeit/Timeout/Töne) , „Systemeinstellungen ändern" nicht erteilt</string>
+    <string name="perf_action_write_settings_skipped">Übersprungen (Helligkeit/Timeout/Töne) , „Systemeinstellungen ändern\" nicht erteilt</string>
     <string name="perf_manual_battery_saver_on">Manueller Schritt: Energiesparen → EIN</string>
     <string name="perf_manual_battery_saver_off">Manueller Schritt: Energiesparen → AUS</string>
     <string name="perf_manual_refresh_low">Manueller Schritt: Einstellungen → Anzeige → Smooth Display → niedrigste</string>
@@ -365,7 +365,7 @@
     <string name="perf_dnd_toggle_desc">Erlaubt nur Prioritätsbenachrichtigungen. Unabhängig von Voreinstellungen.</string>
     <string name="perf_dnd_toggle_on">Nicht stören → nur Priorität</string>
     <string name="perf_dnd_toggle_off">Nicht stören → aus</string>
-    <string name="perf_dnd_need_access">Zugriff für „Nicht stören" erforderlich</string>
+    <string name="perf_dnd_need_access">Zugriff für „Nicht stören\" erforderlich</string>
 
     <string name="perf_power_saver_short">Akku-sparend</string>
     <string name="perf_balanced_short">Ausgewogen</string>
@@ -468,8 +468,8 @@
     <string name="cache_clean_title">Manuelle Cache-Bereinigung</string>
     <string name="cache_clean_step">Schritt %1$d von %2$d</string>
     <string name="cache_clean_of_cache">Cache zu leeren</string>
-    <string name="cache_clean_step1">Tippe unten auf „App-Info öffnen".</string>
-    <string name="cache_clean_step2">Tippe im Systembildschirm auf „Speicher &amp; Cache" und dann auf „Cache leeren".</string>
+    <string name="cache_clean_step1">Tippe unten auf „App-Info öffnen\".</string>
+    <string name="cache_clean_step2">Tippe im Systembildschirm auf „Speicher &amp; Cache\" und dann auf „Cache leeren\".</string>
     <string name="cache_clean_step3">Komm hierher zurück. Wir bringen dich zur nächsten App.</string>
     <string name="cache_clean_open_info">App-Info öffnen</string>
     <string name="cache_clean_open_again">Erneut öffnen</string>
@@ -493,7 +493,7 @@
 
     <string name="a11y_onboarding_title">Auto-Bereinigung ist verfügbar</string>
     <string name="a11y_onboarding_subtitle">Einmalige Einrichtung, kein Computer nötig</string>
-    <string name="a11y_onboarding_explain">Aktiviere den Dienst „Auto-Cache-Reiniger" in den Bedienungshilfen. Oh Shoot navigiert dann in deinem Namen durch die Einstellungen und leert den Cache jeder App automatisch , keine Taps nötig. Der Dienst tut nur etwas, wenn du eine Bereinigung in der App startest.</string>
+    <string name="a11y_onboarding_explain">Aktiviere den Dienst „Auto-Cache-Reiniger\" in den Bedienungshilfen. Oh Shoot navigiert dann in deinem Namen durch die Einstellungen und leert den Cache jeder App automatisch , keine Taps nötig. Der Dienst tut nur etwas, wenn du eine Bereinigung in der App startest.</string>
     <string name="a11y_onboarding_action">In Bedienungshilfen aktivieren</string>
     <string name="a11y_onboarding_privacy">Datenschutz: Der Dienst läuft nur während einer von dir gestarteten Bereinigung. Er liest keine Bildschirminhalte und speichert nichts. Du kannst ihn jederzeit unter Einstellungen → Bedienungshilfen deaktivieren.</string>
 
