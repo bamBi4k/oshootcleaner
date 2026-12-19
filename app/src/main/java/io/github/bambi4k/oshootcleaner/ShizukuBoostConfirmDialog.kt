@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,8 +66,9 @@ fun ShizukuBoostConfirmDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(theme.bgBase)
+                .clip(theme.cornerShape(20))
+                .background(theme.bgSurface)
+                .then(theme.themedBevel(theme.cornerShape(20)))
                 .padding(24.dp)
         ) {
             Text(
@@ -109,15 +107,11 @@ fun ShizukuBoostConfirmDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Switch(
+                ThemeSwitch(
                     checked = dontAskAgain,
-                    onCheckedChange = { dontAskAgain = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = theme.buttonPrimaryText,
-                        checkedTrackColor = theme.buttonPrimaryBg,
-                        uncheckedThumbColor = theme.fontsSecondary,
-                        uncheckedTrackColor = theme.bgCrust
-                    )
+                    enabled = true,
+                    theme = theme,
+                    onCheckedChange = { dontAskAgain = it }
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
