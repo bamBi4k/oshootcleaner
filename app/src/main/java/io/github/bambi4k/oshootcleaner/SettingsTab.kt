@@ -3,6 +3,7 @@ package io.github.bambi4k.oshootcleaner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -369,7 +371,11 @@ private fun ModeSegment(
         modifier = modifier
             .clip(theme.cornerShape(10))
             .background(if (selected) theme.buttonPrimaryBg else theme.bgCrust)
-            .clickable(onClick = onClick)
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.RadioButton
+            )
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -399,7 +405,11 @@ private fun FlavorCard(
                 color = flavor.buttonPrimaryBg,
                 shape = shape
             )
-            .clickable(onClick = onClick)
+            .selectable(
+                selected = isSelected,
+                onClick = onClick,
+                role = Role.RadioButton
+            )
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
