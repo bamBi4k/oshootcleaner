@@ -322,7 +322,7 @@ fun ActionRow(
         Icon(
             imageVector = if (opensSystemSettings) Icons.Filled.Settings else Icons.Filled.OpenInNew,
             contentDescription = null,
-            tint = theme.buttonPrimaryBg,
+            tint = if (theme.id == "vgui") theme.fontsLinks else theme.buttonPrimaryBg,
             modifier = Modifier.size(18.dp)
         )
     }
