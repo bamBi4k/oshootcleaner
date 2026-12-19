@@ -32,6 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -159,6 +163,17 @@ private fun CurrentTargetView(
                 .height(6.dp)
                 .clip(theme.cornerShape(3))
                 .background(theme.bgCrust)
+                .semantics {
+                    contentDescription = stringResource(
+                        R.string.cache_clean_step,
+                        session.currentIndex + 1,
+                        session.targets.size
+                    )
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        progressFraction.coerceIn(0f, 1f),
+                        0f..1f
+                    )
+                }
         ) {
             Box(
                 modifier = Modifier
