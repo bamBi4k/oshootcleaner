@@ -44,9 +44,7 @@ impl NativeSessionRegistry {
     /// Kotlin MediaStore/candidate pipeline. Native content verification is
     /// therefore the next stage and remains visible as stage four.
     pub fn create_verification_session(&self) -> u64 {
-        let run_id = self.coordinator.latest_run_id().wrapping_add(1);
-        // Keep run IDs monotonic under concurrent session creation.
-        let session = Arc::new(self.coordinator.start_for_duplicate_verification(run_id));
+        let session = Arc::new(self.coordinator.start_for_duplicate_verification());
         self.insert_session(session)
     }
 
