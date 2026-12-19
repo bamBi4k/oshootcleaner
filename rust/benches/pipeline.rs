@@ -20,7 +20,6 @@ fn duplicate_candidates(c: &mut Criterion) {
     group.finish();
 }
 
-
 fn duplicate_candidates_weak_suffix(c: &mut Criterion) {
     let mut group = c.benchmark_group("duplicate_candidate_grouping/weak_suffix_merge");
     for count in [1_000usize, 10_000, 50_000] {
@@ -46,5 +45,9 @@ fn duplicate_candidates_weak_suffix(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, duplicate_candidates, duplicate_candidates_weak_suffix);
+criterion_group!(
+    benches,
+    duplicate_candidates,
+    duplicate_candidates_weak_suffix
+);
 criterion_main!(benches);

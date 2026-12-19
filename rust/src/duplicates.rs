@@ -281,15 +281,15 @@ pub fn build_candidate_groups(
     //
     // Track current group membership by raw stem so each move updates counts
     // in O(1) average time instead of repeatedly scanning and retaining vectors.
-    let mut group_raw_stem_counts: Vec<HashMap<&str, usize>> =
-        (0..groups.len()).map(|_| HashMap::new()).collect();
+    let mut group_raw_stem_counts =
+        HashMap::<(usize, &str), usize>::with_capacity(entries.len());
     let mut entry_group = vec![0usize; entries.len()];
 
     for (group_pos, group) in groups.iter().enumerate() {
         for &entry_pos in group {
             entry_group[entry_pos] = group_pos;
-            *group_raw_stem_counts[group_pos]
-                .entry(entries[entry_pos].2.as_str())
+            *group_raw_stem_counts
+                .entry((group_pos, entries[entry_pos].2.as_str()))
                 .or_insert(0) += 1;
         }
     }
@@ -303,8 +303,8 @@ pub fn build_candidate_groups(
         let Some(&target_pos) = keys.get(&weak_key) else {
             continue;
         };
-        let has_unmarked = group_raw_stem_counts[target_pos]
-            .get(entry.5.as_str())
+        let has_unmarked = group_raw_stem_counts
+            .get(&(target_pos, entry.5.as_str()))
             .copied()
             .unwrap_or(0)
             > 0;
@@ -318,16 +318,17 @@ pub fn build_candidate_groups(
         }
 
         let source_stem = entry.2.as_str();
-        let source_count = group_raw_stem_counts[source_pos]
-            .get_mut(source_stem)
+        let source_key = (source_pos, source_stem);
+        let source_count = group_raw_stem_counts
+            .get_mut(&source_key)
             .expect("entry must be present in its current group");
         *source_count -= 1;
         if *source_count == 0 {
-            group_raw_stem_counts[source_pos].remove(source_stem);
+            group_raw_stem_counts.remove(&source_key);
         }
 
-        *group_raw_stem_counts[target_pos]
-            .entry(source_stem)
+        *group_raw_stem_counts
+            .entry((target_pos, source_stem))
             .or_insert(0) += 1;
         entry_group[entry_pos] = target_pos;
     }
