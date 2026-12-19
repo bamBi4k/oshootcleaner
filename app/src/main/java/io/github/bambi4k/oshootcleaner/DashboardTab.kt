@@ -531,37 +531,41 @@ private fun NetworkCard(
             .then(theme.themedBevel(cardShape))
             .padding(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             Text(
                 networkLabel.uppercase(),
                 color = theme.fontsSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
-                modifier = Modifier.weight(1f, fill = false),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 28.dp),
+                maxLines = 2,
+                softWrap = true
             )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onSetPlan) {
-                Text(
-                    stringResource(
-                        if (usage.hasCap) R.string.network_edit_plan
-                        else R.string.network_set_plan
-                    ),
-                    color = theme.fontsLinks,
-                    fontSize = 12.sp
-                )
-            }
-            Spacer(Modifier.width(4.dp))
             InfoGlyph(
                 titleRes = R.string.info_network_title,
                 bodyRes = R.string.info_network_body,
-                theme = theme
+                theme = theme,
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
+        }
+        TextButton(
+            onClick = onSetPlan,
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Text(
+                stringResource(
+                    if (usage.hasCap) R.string.network_edit_plan
+                    else R.string.network_set_plan
+                ),
+                color = theme.fontsLinks,
+                fontSize = 12.sp
             )
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(2.dp))
 
         if (usage.hasCap) {
             Text(
