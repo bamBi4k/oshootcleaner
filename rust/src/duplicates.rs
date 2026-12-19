@@ -238,6 +238,10 @@ pub fn normalize_weak_stem(strong: &str) -> String {
     strong.to_owned()
 }
 
+fn compare_utf16(left: &str, right: &str) -> std::cmp::Ordering {
+    left.encode_utf16().cmp(right.encode_utf16())
+}
+
 fn location_rank(location: &str) -> u8 {
     let p = format!(
         "/{}/",
@@ -378,22 +382,23 @@ pub fn build_candidate_groups(
         ordered.sort_by(|&a, &b| {
             let ea = &entries[a];
             let eb = &entries[b];
-            (
-                ea.5 != ea.2,
-                ea.6,
-                files[ea.0].modified_time_ms,
-                ea.2.encode_utf16().count(),
-                ea.2.as_str(),
-                files[ea.0].location.as_str(),
-            )
-                .cmp(&(
-                    eb.5 != eb.2,
-                    eb.6,
-                    files[eb.0].modified_time_ms,
-                    eb.2.encode_utf16().count(),
-                    eb.2.as_str(),
-                    files[eb.0].location.as_str(),
-                ))
+            (ea.5 != ea.2)
+                .cmp(&(eb.5 != eb.2))
+                .then_with(|| ea.6.cmp(&eb.6))
+                .then_with(|| {
+                    files[ea.0]
+                        .modified_time_ms
+                        .cmp(&files[eb.0].modified_time_ms)
+                })
+                .then_with(|| {
+                    ea.2.encode_utf16()
+                        .count()
+                        .cmp(&eb.2.encode_utf16().count())
+                })
+                .then_with(|| compare_utf16(&ea.2, &eb.2))
+                .then_with(|| {
+                    compare_utf16(&files[ea.0].location, &files[eb.0].location)
+                })
         });
         let first = &entries[ordered[0]];
         output.push(CandidateGroup {

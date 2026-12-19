@@ -142,7 +142,7 @@ fn candidate_file_order_prefers_unmarked_original_before_location_rank() {
 }
 
 #[test]
-fn candidate_file_order_matches_kotlin_messenger_priority_before_dcim() {
+fn candidate_file_order_matches_kotlin_pictures_before_messenger_rank() {
     let mut messenger = file("messenger", "photo copy.jpg", 4096);
     messenger.location = "DCIM/WhatsApp/Images".to_owned();
     let mut pictures = file("pictures", "photo (2).jpg", 4096);
@@ -165,4 +165,18 @@ fn candidate_file_order_keeps_camera_ahead_of_messenger_folders() {
 
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].file_indices, vec![1, 0]);
+}
+
+#[test]
+fn candidate_file_order_uses_kotlin_utf16_location_comparison() {
+    let mut supplementary = file("supplementary", "photo.jpg", 4096);
+    supplementary.location = "Pictures/\u{10000}".to_owned();
+    let mut bmp_private_use = file("bmp-private", "photo copy.jpg", 4096);
+    bmp_private_use.location = "Pictures/\u{e000}".to_owned();
+
+    let groups = build_candidate_groups(&[supplementary, bmp_private_use], 64);
+
+    assert_eq!(groups.len(), 1);
+    // Kotlin String.compareTo compares UTF-16 code units: D800 sorts before E000.
+    assert_eq!(groups[0].file_indices, vec![0, 1]);
 }
