@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,23 +41,21 @@ fun InfoGlyph(
 ) {
     var open by remember { mutableStateOf(false) }
 
-    val buttonShape = theme.cornerShape(8)
     val buttonLabel = stringResource(R.string.info_button_description)
 
     Box(
         modifier = Modifier
-            .size(48.dp)
-            .clip(buttonShape)
-            .background(if (theme.id == "vgui") theme.bgCrust else theme.buttonPrimaryBg)
-            .then(theme.themedBevel(buttonShape))
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(theme.bgCrust)
             .clickable(role = Role.Button) { open = true }
             .semantics { contentDescription = buttonLabel },
         contentAlignment = Alignment.Center
     ) {
         Text(
             "i",
-            color = if (theme.id == "vgui") theme.fontsLinks else theme.buttonPrimaryText,
-            fontSize = 18.sp,
+            color = theme.fontsLinks,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold
         )
     }
