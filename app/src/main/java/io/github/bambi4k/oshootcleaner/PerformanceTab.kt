@@ -859,7 +859,12 @@ private fun PresetCard(
             .height(84.dp)
             .clip(shape)
             .background(theme.surfaceBrush())
-            .then(if (highlighted) theme.themedBevel(shape) else theme.themedBevel(shape))
+            .then(theme.themedBevel(shape))
+            .border(
+                width = if (highlighted) 2.dp else 0.dp,
+                color = accentColor,
+                shape = shape
+            )
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
