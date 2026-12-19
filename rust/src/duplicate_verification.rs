@@ -327,8 +327,8 @@ mod tests {
         assert_eq!(result.failures.len(), 1);
         assert_eq!(result.failures[0].file_index, 1);
         assert!(matches!(
-            result.failures[0].kind,
-            DuplicateHashFailureKind::Open("descriptor unavailable")
+            &result.failures[0].kind,
+            DuplicateHashFailureKind::Open(error) if *error == "descriptor unavailable"
         ));
         assert_eq!(result.processed_files, 2);
         assert!(!result.is_complete());
@@ -351,8 +351,8 @@ mod tests {
         assert!(result.failures.iter().all(|failure| {
             failure.stage == DuplicateHashStage::Fingerprint
                 && matches!(
-                    failure.kind,
-                    DuplicateHashFailureKind::Io(ref error)
+                    &failure.kind,
+                    DuplicateHashFailureKind::Io(error)
                         if error.kind() == io::ErrorKind::UnexpectedEof
                 )
         }));
