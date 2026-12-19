@@ -12,7 +12,7 @@ import kotlinx.coroutines.delay
  *
  * Why this exists: Glance action callbacks run under a hard ~10-second
  * budget enforced by the widget host. The Shizuku boost path takes
- * roughly 12 seconds for 30 apps, so running it inline caused the OS to
+ * potentially several seconds across many eligible apps, so running it inline caused the OS to
  * kill our process mid-operation.
  *
  * By dispatching a WorkManager job instead, the widget action returns
@@ -47,7 +47,7 @@ class CleanerBoostWorker(
                     onProgress = { done, total, _ ->
                         pushRunningProgress(ctx, done, total)
                     }
-                ).forceStopped
+                ).processed
             } else {
                 CleanupManager.restartBackgroundApps(ctx) { line ->
                     // Cheap progress: we don't know the total from this
