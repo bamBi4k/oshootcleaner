@@ -206,7 +206,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     }
 
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
         let canonical_keys = read_string_array(&mut env, raw_canonical_keys)?;
         let display_names = read_string_array(&mut env, raw_display_names)?;
         let locations = read_string_array(&mut env, raw_locations)?;
@@ -286,7 +286,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         let digest =
             content_fingerprint_cancellable(&mut file, expected_size, || false).map_err(|_| ())?;
 
-        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
         let value = env.new_string(digest).map_err(|_| ())?;
         Ok::<jstring, ()>(value.into_raw())
     }));
