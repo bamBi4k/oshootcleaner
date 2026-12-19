@@ -8,6 +8,7 @@ use core::ffi::c_void;
 use jni::objects::{JObjectArray, JString};
 use jni::sys::{
     jint, jlong, jlongArray as JLongArrayRaw, jobject, jobjectArray as JObjectArrayRaw,
+    jstring,
     JNIEnv as JniNativeEnv,
 };
 use jni::JNIEnv;
@@ -20,6 +21,8 @@ use crate::jni_contract::{
     NativeStatusCode, DUPLICATE_SCAN_CONTRACT_VERSION,
 };
 use crate::native_sessions::NativeSessionRegistry;
+use crate::owned_fd::take_owned_file_descriptor;
+use crate::hashing::content_fingerprint_cancellable;
 
 /// Version of the Kotlin/Rust bridge contract.
 ///
@@ -247,6 +250,46 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 
     match result {
         Ok(Ok(array)) => array,
+        _ => core::ptr::null_mut(),
+    }
+}
+
+/// Takes ownership of a detached Android file descriptor and fingerprints its content.
+///
+/// Kotlin must call ParcelFileDescriptor.detachFd() immediately before this
+/// method and must never close or reuse the detached descriptor afterward.
+/// Rust adopts the descriptor exactly once; the File closes it on every exit
+/// path. Returns a lowercase SHA-256 fingerprint, or null on invalid input or
+/// I/O failure.
+///
+/// Kotlin declaration:
+/// `external fun nativeFingerprintDetachedDescriptor(fd: Int, expectedSize: Long): String?`
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeFingerprintDetachedDescriptor(
+    raw_env: *mut JniNativeEnv,
+    _receiver: jobject,
+    raw_fd: jint,
+    expected_size: jlong,
+) -> jstring {
+    if raw_env.is_null() {
+        return core::ptr::null_mut();
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: this JNI entry point is called only with an fd returned by
+        // ParcelFileDescriptor.detachFd(); ownership transfers to this call.
+        let mut file = unsafe { take_owned_file_descriptor(raw_fd) }.map_err(|_| ())?;
+        let expected_size = u64::try_from(expected_size).map_err(|_| ())?;
+        let digest = content_fingerprint_cancellable(&mut file, expected_size, || false)
+            .map_err(|_| ())?;
+
+        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let value = env.new_string(digest).map_err(|_| ())?;
+        Ok::<jstring, ()>(value.into_raw())
+    }));
+
+    match result {
+        Ok(Ok(value)) => value,
         _ => core::ptr::null_mut(),
     }
 }

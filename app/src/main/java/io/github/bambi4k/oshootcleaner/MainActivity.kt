@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowInsetsController
@@ -193,6 +194,42 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Exercises the Android descriptor ownership boundary using a private
+     * temporary file. The native method must consume and close the detached fd.
+     */
+    private fun runRustDescriptorFingerprintSmokeTest() {
+        val file = java.io.File(cacheDir, "rust-descriptor-smoke.bin")
+        try {
+            val payload = ByteArray(4096) { index -> (index % 251).toByte() }
+            file.writeBytes(payload)
+            val descriptor = ParcelFileDescriptor.open(
+                file,
+                ParcelFileDescriptor.MODE_READ_ONLY
+            )
+            val detachedFd = descriptor.detachFd()
+            val fingerprint = RustNativeBridge.fingerprintDetachedDescriptor(
+                fd = detachedFd,
+                expectedSize = payload.size.toLong()
+            )
+            check(fingerprint != null && fingerprint.matches(Regex("[0-9a-f]{64}"))) {
+                "native descriptor fingerprint returned an invalid digest"
+            }
+            Log.i(
+                "RustNativeBridge",
+                "JNI detached descriptor fingerprint smoke test PASSED"
+            )
+        } catch (error: Throwable) {
+            Log.e(
+                "RustNativeBridge",
+                "JNI detached descriptor fingerprint smoke test FAILED",
+                error
+            )
+        } finally {
+            file.delete()
+        }
+    }
+
     override fun attachBaseContext(newBase: Context) {
         val tag = LanguageStore.get(newBase)
         if (tag == LanguageStore.SYSTEM) {
@@ -221,6 +258,7 @@ class MainActivity : ComponentActivity() {
                     Log.i("RustNativeBridge", "JNI smoke test PASSED: bridge version=$version")
                     runRustSessionLifecycleSmokeTest()
                     runRustCandidateGroupingSmokeTest()
+                    runRustDescriptorFingerprintSmokeTest()
                 } else {
                     Log.e(
                         "RustNativeBridge",

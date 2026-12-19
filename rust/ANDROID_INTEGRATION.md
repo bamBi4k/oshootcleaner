@@ -189,3 +189,18 @@ snapshot in original encounter order. Rust owns candidate grouping and
 content verification. Remaining work is to exercise the complete host-to-core
 metadata contract, expand content/failure/cancellation parity fixtures, and
 implement the descriptor-backed Android adapter. The initial Unix descriptor-ownership primitive is now in src/owned_fd.rs: it adopts a detached descriptor into an owning File, rejects negative descriptors, and documents the exclusive-transfer contract. It does not yet expose a JNI method or run hashing; those remain the next implementation steps.
+
+
+## Stage 4: detached descriptor fingerprint smoke test
+
+The JNI bridge now exposes a narrow descriptor-backed fingerprint operation.
+The Kotlin host opens a private test file with ParcelFileDescriptor, transfers
+ownership with detachFd(), and passes the raw descriptor and expected length
+to Rust. Rust adopts it into an owning File, runs the existing cancellable
+content-fingerprint implementation, and closes the descriptor when the File
+is dropped. A null result indicates invalid input or a read/hash failure.
+
+The Android startup smoke test exercises this ownership boundary against a
+temporary 4 KiB file. This is an integration smoke test only: it does not yet
+wire MediaStore candidate groups into verify_candidate_files, compare final
+duplicate groups, or replace Kotlin's production verification path.

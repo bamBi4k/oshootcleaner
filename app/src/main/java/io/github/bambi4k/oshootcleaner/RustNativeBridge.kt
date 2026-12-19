@@ -54,6 +54,10 @@ internal object RustNativeBridge {
     private external fun nativeCancelSession(handle: Long): Int
     private external fun nativeSessionProgress(handle: Long): LongArray?
     private external fun nativeDestroySession(handle: Long): Int
+    private external fun nativeFingerprintDetachedDescriptor(
+        fd: Int,
+        expectedSize: Long,
+    ): String?
     private external fun nativeBuildDuplicateCandidates(
         canonicalKeys: Array<String>,
         displayNames: Array<String>,
@@ -132,6 +136,15 @@ internal object RustNativeBridge {
         }
         if (cursor != encoded.size) return null
         return groups
+    }
+
+    /**
+     * Takes ownership of a ParcelFileDescriptor detached immediately before
+     * the call. The caller must not close or reuse the detached descriptor.
+     */
+    fun fingerprintDetachedDescriptor(fd: Int, expectedSize: Long): String? {
+        if (fd < 0 || expectedSize < 0L) return null
+        return nativeFingerprintDetachedDescriptor(fd, expectedSize)
     }
 
     /** Creates a native session, or returns zero if creation failed. */
