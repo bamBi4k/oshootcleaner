@@ -354,7 +354,7 @@
     <string name="perf_action_vibrate_ring_off">Vibrar al sonar → desactivado</string>
     <string name="perf_action_media_volume">Volumen multimedia → %1$d%%</string>
     <string name="perf_action_brightness_mode_skipped">Modo de brillo sin cambios (automático/manual lo eliges tú)</string>
-    <string name="perf_action_write_settings_skipped">Omitido (brillo/tiempo/sonidos) , permiso «Modificar ajustes del sistema» no concedido</string>
+    <string name="perf_action_write_settings_skipped">Omitido (brillo/tiempo/sonidos) , permiso "Modificar ajustes del sistema" no concedido</string>
     <string name="perf_manual_battery_saver_on">Paso manual: Ahorro de batería → ACTIVADO</string>
     <string name="perf_manual_battery_saver_off">Paso manual: Ahorro de batería → DESACTIVADO</string>
     <string name="perf_manual_refresh_low">Paso manual: Ajustes → Pantalla → Smooth Display → mínimo</string>
@@ -366,7 +366,7 @@
     <string name="perf_dnd_toggle_desc">Solo notificaciones prioritarias. Independiente de los ajustes predefinidos.</string>
     <string name="perf_dnd_toggle_on">No molestar → solo prioridad</string>
     <string name="perf_dnd_toggle_off">No molestar → desactivado</string>
-    <string name="perf_dnd_need_access">Se necesita acceso a «No molestar»</string>
+    <string name="perf_dnd_need_access">Se necesita acceso a "No molestar"</string>
 
     <string name="perf_power_saver_short">Ahorro batería</string>
     <string name="perf_balanced_short">Uso diario</string>
