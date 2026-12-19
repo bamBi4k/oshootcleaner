@@ -16,6 +16,7 @@ This document is an implementation contract for the bridge work. It does not cla
 - Rust builds as an `rlib` and `cdylib`; the Android build remains opt-in.
 - `rust/` contains a platform-independent processing core and a narrowly isolated Android JNI adapter.
 - The Rust duplicate verifier accepts a host-provided reader factory (`Read + Seek`), so Android I/O can remain outside the core.
+- The opt-in JNI bridge now exposes metadata-only candidate grouping and runs a synthetic candidate smoke test at app startup.
 - The Kotlin `DuplicateFinder` remains the production implementation and parity reference. The first synchronous JNI metadata-candidate method is now available for opt-in parity testing; it does not open files or replace the production path.
 - The Rust scan lifecycle supports run identity, ordered stages, progress, and thread-safe cancellation.
 
@@ -155,7 +156,7 @@ Rust candidate inputs. Its `LongArray` response is encoded as
 original Kotlin array order. The Kotlin wrapper validates and decodes this
 payload into `RustNativeCandidateGroup` values. Kotlin remains responsible for
 all MediaStore/scope eligibility filtering and URI retention. This method is
-metadata-only: no descriptor is opened and no content is hashed.
+metadata-only: no descriptor is opened and no content is hashed. In Rust-enabled debug builds, `MainActivity` also runs a synthetic fixture covering a valid copy pair, extension mismatch, hidden name, blank name, and size mismatch; Logcat reports `JNI duplicate candidate smoke test PASSED` only when the returned original indices match the expected pair.
 
 
 ## Stage 2 device validation

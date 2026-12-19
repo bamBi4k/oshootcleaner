@@ -150,6 +150,49 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    /**
+     * Exercises the metadata-only candidate JNI method with deterministic
+     * synthetic rows. This does not query MediaStore or open file content.
+     */
+    private fun runRustCandidateGroupingSmokeTest() {
+        try {
+            val groups = RustNativeBridge.buildDuplicateCandidates(
+                canonicalKeys = arrayOf(
+                    "media://fixture/1",
+                    "media://fixture/2",
+                    "media://fixture/3",
+                    "media://fixture/4",
+                    "media://fixture/5",
+                    "media://fixture/6",
+                ),
+                displayNames = arrayOf(
+                    "holiday.jpg",
+                    "holiday copy.jpg",
+                    "holiday.png",
+                    ".hidden.jpg",
+                    "   ",
+                    "holiday.jpg",
+                ),
+                locations = Array(6) { "DCIM/Camera" },
+                sizes = longArrayOf(4096, 4096, 4096, 4096, 4096, 8192),
+                modifiedTimes = LongArray(6) { 1_700_000_000_000L + it },
+                minimumSizeBytes = 64L,
+            )
+            check(groups != null) { "nativeBuildDuplicateCandidates returned null" }
+            check(groups.size == 1) { "expected one candidate group, got ${groups.size}" }
+            check(groups[0].sizeBytes == 4096L) {
+                "unexpected candidate size: ${groups[0].sizeBytes}"
+            }
+            check(groups[0].fileIndices.contentEquals(intArrayOf(0, 1))) {
+                "unexpected original indices: ${groups[0].fileIndices.contentToString()}"
+            }
+            Log.i("RustNativeBridge", "JNI duplicate candidate smoke test PASSED")
+        } catch (error: Throwable) {
+            Log.e("RustNativeBridge", "JNI duplicate candidate smoke test FAILED", error)
+        }
+    }
+
     override fun attachBaseContext(newBase: Context) {
         val tag = LanguageStore.get(newBase)
         if (tag == LanguageStore.SYSTEM) {
@@ -177,6 +220,7 @@ class MainActivity : ComponentActivity() {
                 if (version == RustNativeBridge.EXPECTED_BRIDGE_VERSION) {
                     Log.i("RustNativeBridge", "JNI smoke test PASSED: bridge version=$version")
                     runRustSessionLifecycleSmokeTest()
+                    runRustCandidateGroupingSmokeTest()
                 } else {
                     Log.e(
                         "RustNativeBridge",

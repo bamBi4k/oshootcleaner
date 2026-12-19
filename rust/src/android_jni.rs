@@ -122,7 +122,6 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     array.into_raw()
 }
 
-
 fn read_string_array(
     env: &mut JNIEnv<'_>,
     raw_array: JObjectArrayRaw,
@@ -239,7 +238,8 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         let inputs = request.duplicate_inputs();
         let groups = build_candidate_groups(&inputs, request.minimum_size_bytes);
         let values = candidate_result_values(&groups).ok_or(())?;
-        let array = env.new_long_array(values.len() as i32).map_err(|_| ())?;
+        let array_length = i32::try_from(values.len()).map_err(|_| ())?;
+        let array = env.new_long_array(array_length).map_err(|_| ())?;
         env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
         Ok::<JLongArrayRaw, ()>(array.into_raw())
     }));
