@@ -1,6 +1,7 @@
 package io.github.bambi4k.oshootcleaner
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
@@ -129,10 +130,11 @@ fun SettingsTab(
         } else {
             ThemeCatalog.lightFlavors
         }
-        flavors.forEach { flavor ->
-            FlavorCard(flavor, isSelected = flavor.id == theme.id) { onFlavorChange(flavor) }
-            Spacer(Modifier.height(10.dp))
-        }
+        FlavorGrid(
+            flavors = flavors,
+            selectedId = theme.id,
+            onFlavorSelected = onFlavorChange
+        )
 
         // =============================================================
         // Language section
@@ -403,20 +405,50 @@ private fun ModeSegment(
 }
 
 @Composable
+private fun FlavorGrid(
+    flavors: List<ThemeSpec>,
+    selectedId: String,
+    onFlavorSelected: (ThemeSpec) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        flavors.chunked(2).forEach { rowFlavors ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowFlavors.forEach { flavor ->
+                    FlavorCard(
+                        flavor = flavor,
+                        isSelected = flavor.id == selectedId,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onFlavorSelected(flavor) }
+                    )
+                }
+                if (rowFlavors.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FlavorCard(
     flavor: ThemeSpec,
     isSelected: Boolean,
+    modifier: Modifier,
     onClick: () -> Unit
 ) {
-    val shape = flavor.cornerShape(14)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
+    val shape = flavor.cornerShape(10)
+    val selectionColor = if (flavor.id == "vgui") flavor.fontsLinks else flavor.buttonPrimaryBg
+
+    Column(
+        modifier = modifier
             .clip(shape)
-            .background(flavor.bgBase)
+            .background(flavor.bgSurface)
             .border(
-                width = if (isSelected) 2.dp else 0.dp,
-                color = if (isSelected && flavor.id == "vgui") flavor.fontsLinks else flavor.buttonPrimaryBg,
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) selectionColor else flavor.bevelBorder,
                 shape = shape
             )
             .selectable(
@@ -424,94 +456,104 @@ private fun FlavorCard(
                 onClick = onClick,
                 role = Role.RadioButton
             )
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(8.dp)
     ) {
-        // Preview
+        // Compact live palette preview, built from the theme's actual colors.
         Column(
             modifier = Modifier
-                .size(width = 64.dp, height = 44.dp)
-                .clip(flavor.cornerShape(8))
-                .background(flavor.bgSurface)
-                .padding(4.dp)
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(flavor.cornerShape(6))
+                .background(flavor.bgBase)
+                .padding(6.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(flavor.cornerShape(3))
-                    .background(flavor.fontsHeadings)
-            )
-            Spacer(Modifier.height(4.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.6f)
-                    .height(6.dp)
-                    .clip(flavor.cornerShape(3))
-                    .background(flavor.fontsSecondary)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(5.dp)
+                        .clip(flavor.cornerShape(2))
+                        .background(flavor.fontsHeadings)
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier
+                        .size(width = 18.dp, height = 8.dp)
+                        .clip(flavor.cornerShape(4))
+                        .background(flavor.buttonPrimaryBg)
+                )
+            }
             Spacer(Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .size(width = 28.dp, height = 10.dp)
-                    .clip(flavor.cornerShape(5))
-                    .background(flavor.buttonPrimaryBg)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(17.dp)
+                        .clip(flavor.cornerShape(3))
+                        .background(flavor.bgOverlay)
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(17.dp)
+                        .clip(flavor.cornerShape(3))
+                        .background(flavor.bgCrust)
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(17.dp)
+                        .clip(flavor.cornerShape(3))
+                        .background(flavor.buttonPrimaryBg)
+                )
+            }
         }
 
-        Spacer(Modifier.width(14.dp))
-
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    flavor.displayName,
-                    color = flavor.fontsPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
-                )
-                if (flavor.id == AlphaUnlockStore.THEME_ID) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(flavor.buttonPrimaryBg)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            "FOUNDER",
-                            color = flavor.buttonPrimaryText,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp
-                        )
-                    }
+        Spacer(Modifier.height(7.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = flavor.displayName,
+                modifier = Modifier.weight(1f),
+                color = flavor.fontsPrimary,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 12.sp,
+                maxLines = 1,
+                softWrap = false
+            )
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(selectionColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "✓",
+                        color = flavor.buttonPrimaryText,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
-            Text(
-                stringResource(
-                    if (flavor.mode == ThemeMode.DAY) R.string.settings_light
-                    else R.string.settings_dark
-                ),
-                color = flavor.fontsSecondary,
-                fontSize = 12.sp
-            )
         }
-
-        if (isSelected) {
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(flavor.buttonPrimaryBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "✓",
-                    color = flavor.buttonPrimaryText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
+        Text(
+            text = stringResource(
+                if (flavor.mode == ThemeMode.DAY) R.string.settings_light
+                else R.string.settings_dark
+            ),
+            color = flavor.fontsSecondary,
+            fontSize = 10.sp,
+            maxLines = 1
+        )
     }
 }
