@@ -21,3 +21,7 @@ No benchmark result is claimed until these commands run on the same target hardw
 ## Performance policy
 
 Prefer bounded streaming buffers and exact-length validation. Do not add unsafe code without a profiler-backed case and explicit safety invariants. Android framework queries and storage latency are expected to remain dominant for many scans.
+
+## Versioning
+
+The Rust crate uses SemVer prerelease versions. Bump the prerelease number for every committed milestone on this branch. Android versionCode/versionName remain unchanged until an integrated Android build is produced.
