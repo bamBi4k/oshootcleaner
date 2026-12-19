@@ -19,7 +19,8 @@ The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP 
 ## Rust ownership in alpha.12
 
 - Battery fuel-gauge calculations, data-plan math, storage breakdown arithmetic, and analysis sorting/search are implemented as pure Rust helpers.
-- App inventory processing now classifies launcher/system apps, combines supplied StorageStats snapshots, excludes self/missing/zero-stat entries, and deterministically ranks by footprint.
+- App inventory processing classifies launcher/system apps, combines supplied StorageStats snapshots, excludes self/missing/zero-stat entries, and deterministically ranks by footprint.
+- Storage scan processing filters large-file metadata by threshold, media category and storage-volume scope; removes duplicate URIs; ranks by size; and summarizes download/cache totals.
 - Rust remains a library core only. The Android app still uses Kotlin and has not yet been connected through JNI.
 
 The duplicate candidate normalizer is tested against marker boundaries to avoid stripping ordinary words such as `copycat`. Candidate buckets remain pre-verification only.
