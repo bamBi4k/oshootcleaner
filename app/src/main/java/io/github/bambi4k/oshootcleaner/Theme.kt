@@ -188,7 +188,7 @@ object ThemeCatalog {
         bgBase    = Color(0xFF4A5942),  // --bg
         bgMantle  = Color(0xFF444F3C),
         bgCrust   = Color(0xFF3E4637),  // --secondary-bg
-        bgSurface = Color(0xFF4A5942),  // --bg (same as base)
+        bgSurface = Color(0xFF515E48),  // raised panel surface for clearer hierarchy
         bgOverlay = Color(0xFF5A6A50),  // --scrollbar-track
 
         // Buttons
