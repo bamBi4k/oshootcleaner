@@ -186,9 +186,9 @@ object ThemeCatalog {
 
         // Backgrounds
         bgBase    = Color(0xFF4A5942),  // --bg
-        bgMantle  = Color(0xFF444F3C),
+        bgMantle  = Color(0xFF3E4637),
         bgCrust   = Color(0xFF3E4637),  // --secondary-bg
-        bgSurface = Color(0xFF515E48),  // raised panel surface for clearer hierarchy
+        bgSurface = Color(0xFF3E4637),  // --secondary-bg
         bgOverlay = Color(0xFF5A6A50),  // --scrollbar-track
 
         // Buttons
@@ -289,7 +289,6 @@ object ThemeCatalog {
 }
 
 /** Persists theme preferences: Day/Dark mode + selected flavor in each mode. */
-/** Persists theme preferences: Day/Dark mode + selected flavor in each mode. */
 object ThemeStore {
     private const val PREFS = "oh_shoot_prefs"
     private const val KEY_MODE = "theme_mode"
@@ -308,9 +307,11 @@ object ThemeStore {
         cached?.let { return it }
 
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val mode = ThemeMode.valueOf(
-            prefs.getString(KEY_MODE, ThemeMode.DARK.name) ?: ThemeMode.DARK.name
-        )
+        val mode = runCatching {
+            ThemeMode.valueOf(
+                prefs.getString(KEY_MODE, ThemeMode.DARK.name) ?: ThemeMode.DARK.name
+            )
+        }.getOrDefault(ThemeMode.DARK)
         val result = if (mode == ThemeMode.DAY) {
             val id = prefs.getString(KEY_LIGHT_FLAVOR, "latte") ?: "latte"
             ThemeCatalog.lightFlavors.find { it.id == id } ?: ThemeCatalog.latte
@@ -327,7 +328,7 @@ object ThemeStore {
         cached = null
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_MODE, mode.name)
-            .commit()
+            .apply()
     }
 
     fun setDarkFlavor(context: Context, theme: ThemeSpec) {
@@ -335,7 +336,7 @@ object ThemeStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_DARK_FLAVOR, theme.id)
             .putString(KEY_MODE, ThemeMode.DARK.name)
-            .commit()
+            .apply()
     }
 
     fun setLightFlavor(context: Context, theme: ThemeSpec) {
@@ -343,6 +344,6 @@ object ThemeStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_LIGHT_FLAVOR, theme.id)
             .putString(KEY_MODE, ThemeMode.DAY.name)
-            .commit()
+            .apply()
     }
 }
