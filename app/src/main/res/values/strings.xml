@@ -497,8 +497,8 @@
     <string name="cache_clean_title">Manual cache clean</string>
     <string name="cache_clean_step">Step %1$d of %2$d</string>
     <string name="cache_clean_of_cache">of cache to clear</string>
-    <string name="cache_clean_step1">Tap "Open App Info" below.</string>
-    <string name="cache_clean_step2">In the system screen, tap "Storage &amp; cache" then "Clear cache".</string>
+    <string name="cache_clean_step1">Tap \"Open App Info\" below.</string>
+    <string name="cache_clean_step2">In the system screen, tap \"Storage &amp; cache\" then \"Clear cache\".</string>
     <string name="cache_clean_step3">Come back here. We\'ll advance you to the next app.</string>
     <string name="cache_clean_open_info">Open App Info</string>
     <string name="cache_clean_open_again">Open again</string>
@@ -522,7 +522,7 @@
 
     <string name="a11y_onboarding_title">Auto clean is available</string>
     <string name="a11y_onboarding_subtitle">One-time setup, no computer needed</string>
-    <string name="a11y_onboarding_explain">Enable the "Auto cache cleaner" service in Accessibility settings. Oh Shoot will then navigate Settings on your behalf and clear each app\'s cache automatically , no taps needed. The service does nothing unless you start a cleanup from inside the app.</string>
+    <string name="a11y_onboarding_explain">Enable the \"Auto cache cleaner\" service in Accessibility settings. Oh Shoot will then navigate Settings on your behalf and clear each app\'s cache automatically , no taps needed. The service does nothing unless you start a cleanup from inside the app.</string>
     <string name="a11y_onboarding_action">Enable in Accessibility</string>
     <string name="a11y_onboarding_privacy">Privacy: the service only runs during a cleanup you start. It never reads screen content or stores anything. You can disable it any time in Settings → Accessibility.</string>
 
