@@ -15,6 +15,7 @@ import kotlinx.coroutines.DisposableHandle
 internal fun registerNativeSessionCancellation(
     job: Job?,
     handle: Long,
+    onCancellationForwarded: ((Int) -> Unit)? = null,
 ): DisposableHandle? {
     if (job == null || handle <= 0L) return null
 
@@ -28,6 +29,7 @@ internal fun registerNativeSessionCancellation(
             } catch (_: Throwable) {
                 RustNativeBridge.STATUS_INTERNAL_ERROR
             }
+            onCancellationForwarded?.invoke(cancelStatus)
             Log.i(
                 "RustNativeBridge",
                 "Coroutine cancellation forwarded to native session: " +
