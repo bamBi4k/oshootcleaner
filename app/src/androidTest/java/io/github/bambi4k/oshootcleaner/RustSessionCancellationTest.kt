@@ -1,6 +1,7 @@
 package io.github.bambi4k.oshootcleaner
 
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.Dispatchers
@@ -132,4 +133,91 @@ class RustSessionCancellationTest {
             second.delete()
         }
     }
+
+    @Test
+    fun coroutineCancellationInterruptsPollableDescriptorRead() = runBlocking {
+        assertTrue("Rust JNI bridge must be loaded", RustNativeBridge.isBridgeCompatible())
+
+        val pipe = ParcelFileDescriptor.createPipe()
+        val readEnd = pipe[0]
+        val writeEnd = pipe[1]
+        val descriptorRequested = CountDownLatch(1)
+        val cancellationForwarded = CountDownLatch(1)
+        val workerFinished = CountDownLatch(1)
+        val forwardedStatus = AtomicInteger(-1)
+        val destroyStatus = AtomicInteger(-1)
+        val verificationResult = AtomicReference<RustNativeVerificationResult?>(null)
+        val handle = RustNativeBridge.createVerificationSession()
+        assertTrue("Native verification session creation failed", handle > 0L)
+
+        val worker = launch(Dispatchers.IO) {
+            val cancellationJob = currentCoroutineContext()[Job]
+            val cancellation = registerNativeSessionCancellation(
+                cancellationJob,
+                handle,
+            ) { status ->
+                forwardedStatus.set(status)
+                cancellationForwarded.countDown()
+            }
+            try {
+                verificationResult.set(
+                    RustNativeBridge.verifyDuplicateCandidates(
+                        handle = handle,
+                        sizes = longArrayOf(4096L, 4096L),
+                        candidates = listOf(
+                            RustNativeCandidateGroup(
+                                sizeBytes = 4096L,
+                                fileIndices = intArrayOf(0, 1),
+                            ),
+                        ),
+                        descriptorProvider = RustNativeDescriptorProvider {
+                            descriptorRequested.countDown()
+                            // Keep the write end open and send no bytes. The
+                            // native read must remain pending until cancelled.
+                            readEnd.detachFd()
+                        },
+                    ),
+                )
+            } finally {
+                cancellation?.dispose()
+                destroyStatus.set(RustNativeBridge.destroySession(handle))
+                workerFinished.countDown()
+            }
+        }
+
+        try {
+            assertTrue(
+                "JNI verification never requested the pipe descriptor",
+                descriptorRequested.await(10, TimeUnit.SECONDS),
+            )
+            // Give the native worker time to enter its poll/read loop. The
+            // writer remains open so EOF cannot accidentally release it.
+            SystemClock.sleep(150)
+            worker.cancel()
+
+            assertTrue(
+                "Coroutine cancellation was not forwarded to the native session",
+                cancellationForwarded.await(5, TimeUnit.SECONDS),
+            )
+            assertEquals(RustNativeBridge.STATUS_OK, forwardedStatus.get())
+            assertTrue(
+                "Native descriptor read did not stop while the pipe writer remained open",
+                workerFinished.await(2, TimeUnit.SECONDS),
+            )
+            assertNull(
+                "Cancelled verification must not publish a result",
+                verificationResult.get(),
+            )
+            assertEquals(RustNativeBridge.STATUS_OK, destroyStatus.get())
+        } finally {
+            // If an assertion fails, closing the writer prevents a broken
+            // implementation from leaving the instrumentation worker blocked.
+            writeEnd.close()
+            worker.cancelAndJoin()
+            if (RustNativeBridge.sessionProgress(handle) != null) {
+                RustNativeBridge.destroySession(handle)
+            }
+        }
+    }
+
 }
