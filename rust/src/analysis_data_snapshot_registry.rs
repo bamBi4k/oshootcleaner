@@ -24,12 +24,21 @@ pub struct AnalysisDataSnapshotRegistry {
 
 impl AnalysisDataSnapshotRegistry {
     pub fn create(&self, generated_at_ms: u64) -> Result<u64, AnalysisDataSnapshotError> {
-        let previous = self
-            .next_handle
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                current.checked_add(1)
-            })
-            .map_err(|_| AnalysisDataSnapshotError::InvalidHandle)?;
+        let mut current = self.next_handle.load(Ordering::Relaxed);
+        let previous = loop {
+            let next = current
+                .checked_add(1)
+                .ok_or(AnalysisDataSnapshotError::InvalidHandle)?;
+            match self.next_handle.compare_exchange_weak(
+                current,
+                next,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => break current,
+                Err(actual) => current = actual,
+            }
+        };
         let handle = previous + 1;
         let snapshot = Arc::new(Mutex::new(AnalysisDataSnapshot::empty(generated_at_ms)));
         self.snapshots
