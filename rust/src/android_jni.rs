@@ -784,7 +784,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
                 crate::applications::InstalledApp {
                     package_name: package_names[index].clone(),
                     label: labels[index].clone(),
-                    flags: u32::try_from(flags[index]).map_err(|_| ())?,
+                    flags: flags[index] as u32,
                     has_launcher: launcher,
                     is_self: self_app,
                 },
