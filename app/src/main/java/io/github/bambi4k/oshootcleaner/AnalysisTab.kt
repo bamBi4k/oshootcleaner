@@ -1358,6 +1358,33 @@ private suspend fun scanEverything(
             }
         }
     } else 0L
+    val snapshotGeneratedAtMs = System.currentTimeMillis()
+    val snapshotHandle = if (analysisRun > 0L) {
+        RustNativeBridge.createAnalysisSnapshot(snapshotGeneratedAtMs).also { handle ->
+            if (handle <= 0L) {
+                android.util.Log.w("RustNativeBridge", "Analysis snapshot creation failed")
+            } else {
+                val status = RustNativeBridge.setAnalysisSnapshotPermissions(
+                    handle, StorageAnalyzer.hasAllFilesAccess(),
+                    UnusedAppsFinder.hasUsageAccess(context),
+                )
+                if (status != RustNativeBridge.STATUS_OK) {
+                    android.util.Log.w("RustNativeBridge", "Analysis snapshot permissions write failed: status=$status")
+                }
+                android.util.Log.i("RustNativeBridge", "Analysis snapshot created: handle=$handle")
+            }
+        }
+    } else 0L
+
+    fun recordSnapshotSection(section: String, status: Int) {
+        if (snapshotHandle <= 0L) return
+        if (status == RustNativeBridge.STATUS_OK) {
+            android.util.Log.i("RustNativeBridge", "Analysis snapshot section committed: section=$section")
+        } else {
+            android.util.Log.w("RustNativeBridge", "Analysis snapshot section write failed: section=$section status=$status")
+        }
+    }
+
     val currentJob = kotlinx.coroutines.currentCoroutineContext().job
     val cancellationRegistration = if (analysisRun > 0L) {
         currentJob.invokeOnCompletion { cause ->
@@ -1407,16 +1434,22 @@ private suspend fun scanEverything(
         val cache = trackedStage(RustNativeBridge.ANALYSIS_STAGE_OWN_CACHE) {
             StorageAnalyzer.ownCache(context)
         }
+        if (snapshotHandle > 0L) recordSnapshotSection("own_cache",
+            RustNativeBridge.writeAnalysisSnapshotCache(snapshotHandle, cache))
 
         onProgress(0.15f, context.getString(R.string.analysis_progress_big))
         val big = trackedStage(RustNativeBridge.ANALYSIS_STAGE_LARGE_FILES) {
             StorageAnalyzer.bigFiles(context, scope = scope)
         }
+        if (snapshotHandle > 0L) recordSnapshotSection("large_files",
+            RustNativeBridge.writeAnalysisSnapshotLargeFiles(snapshotHandle, big))
 
         onProgress(0.35f, context.getString(R.string.analysis_progress_downloads))
         val downloads = trackedStage(RustNativeBridge.ANALYSIS_STAGE_DOWNLOADS) {
             StorageAnalyzer.downloadsInfo(context)
         }
+        if (snapshotHandle > 0L) recordSnapshotSection("downloads",
+            RustNativeBridge.writeAnalysisSnapshotDownloads(snapshotHandle, downloads))
 
         onProgress(0.5f, context.getString(R.string.analysis_progress_dupes))
         val dupes = trackedStage(RustNativeBridge.ANALYSIS_STAGE_DUPLICATES) {
@@ -1443,15 +1476,22 @@ private suspend fun scanEverything(
             }
         }
 
+        if (snapshotHandle > 0L) recordSnapshotSection("duplicates",
+            RustNativeBridge.writeAnalysisSnapshotDuplicates(snapshotHandle, dupes))
+
         onProgress(0.88f, context.getString(R.string.analysis_progress_unused))
         val unused = trackedStage(RustNativeBridge.ANALYSIS_STAGE_UNUSED_APPS) {
             UnusedAppsFinder.findUnused(context, 60)
         }
+        if (snapshotHandle > 0L) recordSnapshotSection("unused_apps",
+            RustNativeBridge.writeAnalysisSnapshotUnusedApps(snapshotHandle, unused))
 
         onProgress(0.95f, context.getString(R.string.analysis_progress_foreign))
         val foreign = trackedStage(RustNativeBridge.ANALYSIS_STAGE_FOREIGN_CACHES) {
             StorageAnalyzer.foreignCaches(context)
         }
+        if (snapshotHandle > 0L) recordSnapshotSection("foreign_caches",
+            RustNativeBridge.writeAnalysisSnapshotForeignCaches(snapshotHandle, foreign))
 
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         if (analysisRun > 0L) {
@@ -1477,24 +1517,16 @@ private suspend fun scanEverything(
             hasAllFilesAccess = StorageAnalyzer.hasAllFilesAccess(),
             hasUsageAccess = UnusedAppsFinder.hasUsageAccess(context)
         )
-        if (analysisRun > 0L) {
-            val transfer = runCatching {
-                RustNativeBridge.validateAnalysisResultTransfer(
-                    result,
-                    System.currentTimeMillis(),
-                )
-            }
-            val snapshot = transfer.getOrNull()
+        if (snapshotHandle > 0L) {
+            val snapshot = RustNativeBridge.validateAnalysisSnapshot(
+                snapshotHandle, result, snapshotGeneratedAtMs,
+            )
             if (snapshot == null) {
-                android.util.Log.w(
-                    "RustNativeBridge",
-                    "Analysis snapshot transfer parity FAILED: " +
-                        (transfer.exceptionOrNull()?.message ?: "native validation rejected the snapshot")
-                )
+                android.util.Log.w("RustNativeBridge", "Analysis snapshot incremental parity FAILED: readback did not match the Kotlin result")
             } else {
                 android.util.Log.i(
                     "RustNativeBridge",
-                    "Analysis snapshot round-trip PASSED: sections=${snapshot[1]}, " +
+                    "Analysis snapshot incremental round-trip PASSED: sections=${snapshot[1]}, " +
                         "records=${snapshot[3]}, fullyComplete=${snapshot[2]}, readback=matched"
                 )
             }
@@ -1507,6 +1539,7 @@ private suspend fun scanEverything(
         throw error
     } finally {
         cancellationRegistration?.dispose()
+        if (snapshotHandle > 0L) RustNativeBridge.destroyAnalysisSnapshot(snapshotHandle)
         if (analysisRun > 0L) RustNativeBridge.destroyAnalysisRun(analysisRun)
     }
 }
