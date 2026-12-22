@@ -19,7 +19,7 @@ fn log_native_verification_detail(message: &str) {
     let Ok(tag) = CString::new("RustNativeBridge") else {
         return;
     };
-    let sanitized = message.replace('\\0', "�");
+    let sanitized = message.replace('\0', "�");
     let Ok(text) = CString::new(sanitized) else {
         return;
     };
