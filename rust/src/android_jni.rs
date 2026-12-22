@@ -726,7 +726,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     }
 
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
         let totals = crate::storage::StorageTotals {
             apps_bytes: u64::try_from(apps_bytes).map_err(|_| ())?,
             cache_bytes: u64::try_from(cache_bytes).map_err(|_| ())?,
