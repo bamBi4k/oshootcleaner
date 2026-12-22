@@ -26,6 +26,7 @@ pub mod sorting;
 pub mod storage;
 pub mod storage_breakdown;
 pub mod storage_scan;
+pub mod unused_apps;
 pub mod verification;
 
 use sha2::{Digest, Sha256};
