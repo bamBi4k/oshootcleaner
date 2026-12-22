@@ -43,15 +43,34 @@ object UnusedAppsFinder {
         }
 
         val out = mutableListOf<UnusedApp>()
+        val runRustDiagnostic = BuildConfig.RUST_ANDROID_ENABLED
+        val diagnosticPackageNames = if (runRustDiagnostic) ArrayList<String>(installed.size) else null
+        val diagnosticFlags = if (runRustDiagnostic) ArrayList<Int>(installed.size) else null
+        val diagnosticHasLauncher = if (runRustDiagnostic) ArrayList<Int>(installed.size) else null
+        val diagnosticIsSelf = if (runRustDiagnostic) ArrayList<Int>(installed.size) else null
+        val diagnosticLastUsed = if (runRustDiagnostic) ArrayList<Long>(installed.size) else null
 
         for (app in installed) {
             val pkg = app.packageName
-            if (pkg == context.packageName) continue
+            val isSelf = pkg == context.packageName
+            val isSystemOnly =
+                (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                    (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
 
-            if ((app.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
-                (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) continue
+            // Preserve the original Android query behavior: launcher checks are
+            // skipped for the host app and system-only packages.
+            val hasLauncher = !isSelf && !isSystemOnly && hasLauncherIcon(pm, pkg)
+            val timestamp = lastUsed[pkg] ?: -1L
 
-            if (!hasLauncherIcon(pm, pkg)) continue
+            if (runRustDiagnostic) {
+                diagnosticPackageNames!!.add(pkg)
+                diagnosticFlags!!.add(app.flags)
+                diagnosticHasLauncher!!.add(if (hasLauncher) 1 else 0)
+                diagnosticIsSelf!!.add(if (isSelf) 1 else 0)
+                diagnosticLastUsed!!.add(timestamp)
+            }
+
+            if (isSelf || isSystemOnly || !hasLauncher) continue
 
             val ts = lastUsed[pkg] ?: continue
             if (ts < MIN_VALID_MS || ts > now + 60_000L) continue
@@ -64,8 +83,66 @@ object UnusedAppsFinder {
             )
         }
 
+        val sorted = out.sortedBy { it.lastUsedMs }
+
+        // Diagnostic only: Kotlin retains the published result. Rust receives
+        // the exact PackageManager/UsageStats snapshot used by this loop.
+        if (runRustDiagnostic && thresholdDays >= 0) {
+            val packageNames = diagnosticPackageNames!!.toTypedArray()
+            val flags = diagnosticFlags!!.toIntArray()
+            val hasLauncher = diagnosticHasLauncher!!.toIntArray()
+            val isSelf = diagnosticIsSelf!!.toIntArray()
+            val timestamps = diagnosticLastUsed!!.toLongArray()
+            val native = try {
+                RustNativeBridge.findUnusedApps(
+                    packageNames = packageNames,
+                    flags = flags,
+                    hasLauncher = hasLauncher,
+                    isSelf = isSelf,
+                    lastUsedMs = timestamps,
+                    nowMs = now,
+                    thresholdDays = thresholdDays,
+                )
+            } catch (error: Throwable) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Unused-app diagnostic unavailable: ${error.javaClass.simpleName}"
+                )
+                null
+            }
+
+            val originalIndexByPackage = HashMap<String, Int>(packageNames.size)
+            packageNames.forEachIndexed { index, packageName ->
+                originalIndexByPackage[packageName] = index
+            }
+            val matches = native != null &&
+                native[0] == sorted.size.toLong() &&
+                sorted.indices.all { row ->
+                    val app = sorted[row]
+                    val expectedIndex = originalIndexByPackage[app.packageName]
+                    expectedIndex != null &&
+                        native[1 + row * 2] == expectedIndex.toLong() &&
+                        native[2 + row * 2] == app.lastUsedMs
+                }
+
+            android.util.Log.i(
+                "RustNativeBridge",
+                if (matches) {
+                    "Unused-app parity PASSED: installed=${installed.size}, entries=${sorted.size}, thresholdDays=$thresholdDays"
+                } else {
+                    "Unused-app parity FAILED: installed=${installed.size}, kotlinEntries=${sorted.size}, " +
+                        "nativeEntries=${native?.getOrNull(0) ?: -1L}"
+                }
+            )
+        } else if (runRustDiagnostic) {
+            android.util.Log.w(
+                "RustNativeBridge",
+                "Unused-app parity skipped: negative inactivity threshold"
+            )
+        }
+
         return UnusedAppsResult(
-            apps = out.sortedBy { it.lastUsedMs },
+            apps = sorted,
             insufficientHistory = false,
             daysOfHistoryAvailable = 365
         )
