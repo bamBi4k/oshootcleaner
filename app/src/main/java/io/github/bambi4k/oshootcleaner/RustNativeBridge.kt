@@ -170,7 +170,7 @@ internal object RustNativeBridge {
             return null
         }
         val rowCount = encoded[0].toInt()
-        if (rowCount > (encoded.size - 1) / 6 || encoded.size != 1 + rowCount * 6) {
+        if (rowCount.toLong() * 6L + 1L != encoded.size.toLong()) {
             return null
         }
         val seen = HashSet<Int>(rowCount)
