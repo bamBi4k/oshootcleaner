@@ -132,6 +132,26 @@ object BatteryTimeEstimator {
 
         val estimable = inferredFullUah != null && currentSane && counterMoving
 
+        // Keep diagnostics capability-oriented: Android vendors may expose only
+        // a subset of fuel-gauge properties, and a rejected sensor must not be
+        // mistaken for a broken battery or an application failure.
+        if (BuildConfig.RUST_ANDROID_ENABLED && lastFull >= 0L) {
+            val capacityStatus = when {
+                percent <= 0 -> "unavailable_percent"
+                chargeCounterUah <= 0L -> "unavailable_charge_counter"
+                inferredFullUah == null -> "implausible_inferred_capacity"
+                else -> "valid"
+            }
+            val currentStatus = if (currentSane) "valid" else "unavailable_or_implausible"
+            val counterStatus = if (counterMoving) "moving_or_not_yet_verified" else "unchanged_over_window"
+            android.util.Log.i(
+                "RustNativeBridge",
+                "Battery estimator inputs: percent=$percent, chargeCounterUah=$chargeCounterUah, " +
+                    "inferredFullCapacityUah=${inferredFullUah ?: -1L}, currentNowUa=$currentNowUa, " +
+                    "capacityStatus=$capacityStatus, currentStatus=$currentStatus, counterStatus=$counterStatus"
+            )
+        }
+
         val result = if (!estimable) {
             BatteryTimeEstimate(
                 estimateAvailable = false,
