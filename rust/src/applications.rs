@@ -84,12 +84,9 @@ where
         })
         .collect::<Vec<_>>();
 
-    entries.sort_unstable_by(|left, right| {
-        right
-            .total_bytes
-            .cmp(&left.total_bytes)
-            .then_with(|| left.package_name.cmp(&right.package_name))
-    });
+    // Kotlin's sortedByDescending is stable. Preserve PackageManager encounter
+    // order for equal-size entries rather than introducing a package-name tie-break.
+    entries.sort_by(|left, right| right.total_bytes.cmp(&left.total_bytes));
     entries
 }
 
@@ -151,7 +148,7 @@ mod tests {
     }
 
     #[test]
-    fn sorts_by_size_then_package_name_and_preserves_classification() {
+    fn sorts_by_size_stably_and_preserves_classification() {
         let entries = build_app_inventory([
             (
                 app("z.large", 0, true),
@@ -181,7 +178,7 @@ mod tests {
                 .iter()
                 .map(|entry| entry.package_name.as_str())
                 .collect::<Vec<_>>(),
-            ["z.large", "a.small", "b.small"]
+            ["z.large", "b.small", "a.small"]
         );
         assert!(entries[0].is_user_app);
         assert!(entries[1].is_user_app);
