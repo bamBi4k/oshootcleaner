@@ -137,6 +137,15 @@ internal object RustNativeBridge {
         availabilityCode: Int,
         minCacheBytes: Long,
     ): LongArray?
+    private external fun nativeFindUnusedApps(
+        packageNames: Array<String>,
+        flags: IntArray,
+        hasLauncher: IntArray,
+        isSelf: IntArray,
+        lastUsedMs: LongArray,
+        nowMs: Long,
+        thresholdDays: Int,
+    ): LongArray?
 
     /**
      * Builds an app inventory from a completed Kotlin PackageManager /
@@ -274,6 +283,75 @@ internal object RustNativeBridge {
             ) return null
         }
         if (availabilityCode != 0 && (encoded[1] != 0L || rowCount != 0)) return null
+        return encoded
+    }
+
+    /**
+     * Selects unused launcher apps from one Kotlin-owned PackageManager /
+     * yearly UsageStats snapshot. Output: [count, originalIndex, lastUsedMs, ...].
+     */
+    fun findUnusedApps(
+        packageNames: Array<String>,
+        flags: IntArray,
+        hasLauncher: IntArray,
+        isSelf: IntArray,
+        lastUsedMs: LongArray,
+        nowMs: Long,
+        thresholdDays: Int,
+    ): LongArray? {
+        val count = packageNames.size
+        if (
+            flags.size != count ||
+            hasLauncher.size != count ||
+            isSelf.size != count ||
+            lastUsedMs.size != count ||
+            packageNames.any { it.isBlank() } ||
+            packageNames.toSet().size != count ||
+            flags.any { it < 0 } ||
+            hasLauncher.any { it !in 0..1 } ||
+            isSelf.any { it !in 0..1 } ||
+            lastUsedMs.any { it < -1L } ||
+            nowMs < 0L ||
+            thresholdDays < 0
+        ) return null
+
+        val encoded = nativeFindUnusedApps(
+            packageNames, flags, hasLauncher, isSelf, lastUsedMs, nowMs, thresholdDays
+        ) ?: return null
+        if (
+            encoded.isEmpty() ||
+            encoded[0] < 0L ||
+            encoded[0] > Int.MAX_VALUE.toLong() ||
+            1L + encoded[0] * 2L != encoded.size.toLong()
+        ) return null
+
+        val cutoffMs = nowMs - thresholdDays.toLong() * 86_400_000L
+        val latestValidMs = nowMs + 60_000L
+        val rowCount = encoded[0].toInt()
+        val seen = HashSet<Int>(rowCount)
+        var previousTimestamp = Long.MIN_VALUE
+        var previousIndex = -1
+        for (row in 0 until rowCount) {
+            val offset = 1 + row * 2
+            val index = encoded[offset]
+            val timestamp = encoded[offset + 1]
+            if (
+                index < 0L || index >= count.toLong() ||
+                !seen.add(index.toInt()) ||
+                timestamp != lastUsedMs[index.toInt()] ||
+                timestamp < 1_262_304_000_000L ||
+                timestamp > latestValidMs ||
+                timestamp >= cutoffMs ||
+                isSelf[index.toInt()] != 0 ||
+                hasLauncher[index.toInt()] != 1 ||
+                (flags[index.toInt()] and 1) != 0 &&
+                    (flags[index.toInt()] and 128) == 0 ||
+                timestamp < previousTimestamp ||
+                timestamp == previousTimestamp && index.toInt() < previousIndex
+            ) return null
+            previousTimestamp = timestamp
+            previousIndex = index.toInt()
+        }
         return encoded
     }
 
