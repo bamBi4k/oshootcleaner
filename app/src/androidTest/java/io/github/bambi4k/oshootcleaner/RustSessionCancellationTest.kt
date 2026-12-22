@@ -220,4 +220,39 @@ class RustSessionCancellationTest {
         }
     }
 
+    @Test
+    fun repeatedSessionCancellationAndDestructionKeepsHandlesIsolated() {
+        assertTrue("Rust JNI bridge must be loaded", RustNativeBridge.isBridgeCompatible())
+
+        repeat(64) { iteration ->
+            val handle = RustNativeBridge.createVerificationSession()
+            assertTrue("Session creation failed at iteration $iteration", handle > 0L)
+
+            assertEquals(
+                "Cancellation failed at iteration $iteration",
+                RustNativeBridge.STATUS_OK,
+                RustNativeBridge.cancelSession(handle),
+            )
+            assertEquals(
+                "Session did not enter cancelling state at iteration $iteration",
+                2,
+                RustNativeBridge.sessionProgress(handle)?.status,
+            )
+            assertEquals(
+                "Session destruction failed at iteration $iteration",
+                RustNativeBridge.STATUS_OK,
+                RustNativeBridge.destroySession(handle),
+            )
+            assertNull(
+                "Destroyed handle remained accessible at iteration $iteration",
+                RustNativeBridge.sessionProgress(handle),
+            )
+            assertEquals(
+                "Destroyed handle accepted another cancellation at iteration $iteration",
+                RustNativeBridge.STATUS_INVALID_HANDLE,
+                RustNativeBridge.cancelSession(handle),
+            )
+        }
+    }
+
 }
