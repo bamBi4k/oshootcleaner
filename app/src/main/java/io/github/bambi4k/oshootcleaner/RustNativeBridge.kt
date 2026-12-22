@@ -89,9 +89,11 @@ internal object RustNativeBridge {
     ): Int
     private external fun nativeSetAnalysisSnapshotCache(
         handle: Long, appBytes: Long, appFiles: Int, externalBytes: Long, externalFiles: Int,
+        sectionStatus: Int, failedItems: Long,
     ): Int
     private external fun nativeSetAnalysisSnapshotDownloads(
         handle: Long, count: Long, totalBytes: Long, oldestTimestampMs: Long,
+        sectionStatus: Int, failedItems: Long,
     ): Int
     private external fun nativeSetAnalysisSnapshotLargeFiles(
         handle: Long, uris: Array<String>, names: Array<String>, paths: Array<String>,
@@ -653,13 +655,25 @@ internal object RustNativeBridge {
 
     fun setAnalysisSnapshotCache(
         handle: Long, appBytes: Long, appFiles: Int, externalBytes: Long, externalFiles: Int,
+        sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
     ): Int = if (handle <= 0L) STATUS_INVALID_HANDLE
-    else nativeSetAnalysisSnapshotCache(handle, appBytes, appFiles, externalBytes, externalFiles)
+    else if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
+        appBytes < 0L || appFiles < 0 || externalBytes < 0L || externalFiles < 0
+    ) STATUS_INVALID_ARGUMENT
+    else nativeSetAnalysisSnapshotCache(
+        handle, appBytes, appFiles, externalBytes, externalFiles, sectionStatus, failedItems,
+    )
 
     fun setAnalysisSnapshotDownloads(
         handle: Long, count: Long, totalBytes: Long, oldestTimestampMs: Long,
+        sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
     ): Int = if (handle <= 0L) STATUS_INVALID_HANDLE
-    else nativeSetAnalysisSnapshotDownloads(handle, count, totalBytes, oldestTimestampMs)
+    else if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
+        count < 0L || totalBytes < 0L || oldestTimestampMs < 0L
+    ) STATUS_INVALID_ARGUMENT
+    else nativeSetAnalysisSnapshotDownloads(
+        handle, count, totalBytes, oldestTimestampMs, sectionStatus, failedItems,
+    )
 
     fun setAnalysisSnapshotLargeFiles(
         handle: Long, uris: Array<String>, names: Array<String>, paths: Array<String>,
