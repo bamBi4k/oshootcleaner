@@ -183,7 +183,7 @@ object BatteryTimeEstimator {
             )
         }
 
-        if (BuildConfig.RUST_ANDROID_ENABLED && lastFull >= 0L && chargeCounterUah >= 0L) {
+        if (BuildConfig.RUST_ANDROID_ENABLED && lastFull >= 0L) {
             val native = try {
                 RustNativeBridge.estimateBattery(
                     batteryPercent = percent,
