@@ -29,7 +29,6 @@ Validated:
 
 Still open:
 - Stress provider descriptors with different seekability/readiness behavior; `poll` support and readiness semantics can vary by descriptor type.
-- Stress provider descriptors with different seekability/readiness behavior; `poll` support and readiness semantics can vary by descriptor type.
 - Repeated cancellation/session lifecycle stress under longer-running workloads.
 - Broader real-device datasets, multiple storage volumes, provider edge cases, and repeated parity runs.
 - Same-device Kotlin reference benchmarks and Rust-versus-Kotlin comparisons.
