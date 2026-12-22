@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -692,6 +693,25 @@ fun CleanerApp() {
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Collect percentage history while the app is visible, regardless of the
+    // selected pager tab. repeatOnLifecycle cancels the loop when backgrounded.
+    LaunchedEffect(lifecycleOwner, context) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                runCatching {
+                    BatteryTimeEstimator.compute(context.applicationContext)
+                }.onFailure { error ->
+                    android.util.Log.w(
+                        "BatteryTrend",
+                        "Foreground battery sample failed: ${error.javaClass.simpleName}",
+                    )
+                }
+                delay(60_000L)
+            }
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
