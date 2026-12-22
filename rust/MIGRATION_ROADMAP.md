@@ -20,10 +20,14 @@ Validated:
 - Small-file fingerprints and large-file head/tail fingerprints followed by full SHA-256 confirmation.
 - False-match rejection, provider-failure reporting, and fallback retention.
 - Kotlin coroutine cancellation forwarded to JNI while verification is active in the descriptor-provider callback; cancelled results are discarded and the session is destroyed safely.
-- Instrumentation test passed on SM-G988B / Android 13 on 2026-12-22.
+- Descriptor reads now use a cancellation-aware `poll` loop with 50 ms intervals, allowing cancellation while pipe-backed/provider reads are waiting for data.
+- Host tests cover cancellation with the peer still open, plus successful pipe payload reads and EOF handling.
+- Android instrumentation covers cancellation with a pipe writer deliberately left open, and now includes a 64-iteration create/cancel/destroy handle-isolation stress test. The latest additions require a fresh local test run.
+- The original coroutine-to-JNI cancellation instrumentation test passed on SM-G988B / Android 13 on 2026-12-22.
 
 Still open:
-- Cancellation while a kernel/provider read is blocked. Cancellation is cooperative and is observed after the current blocking read returns.
+- Confirm the new pollable-descriptor read and 64-iteration session lifecycle instrumentation tests on the physical device.
+- Stress provider descriptors with different seekability/readiness behavior; `poll` support and readiness semantics can vary by descriptor type.
 - Repeated cancellation/session lifecycle stress under longer-running workloads.
 - Broader real-device datasets, multiple storage volumes, provider edge cases, and repeated parity runs.
 - Same-device Kotlin reference benchmarks and Rust-versus-Kotlin comparisons.
