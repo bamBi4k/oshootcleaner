@@ -358,6 +358,9 @@ object StorageAnalyzer {
         var count = 0
         var total = 0L
         var oldest = Long.MAX_VALUE
+        val diagnosticRows = if (BuildConfig.RUST_ANDROID_ENABLED) {
+            ArrayList<Pair<Long, Long>>()
+        } else null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val uri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
             val projection = arrayOf(
@@ -370,19 +373,82 @@ object StorageAnalyzer {
                     val dateCol = c.getColumnIndexOrThrow(MediaStore.Downloads.DATE_ADDED)
                     while (c.moveToNext()) {
                         val s = c.getLong(sizeCol)
-                        val d = c.getLong(dateCol) * 1000L
+                        val dateAddedSeconds = c.getLong(dateCol)
+                        val d = dateAddedSeconds * 1000L
                         count++
                         total += s
                         if (d < oldest) oldest = d
+                        diagnosticRows?.add(s to dateAddedSeconds)
                     }
                 }
             } catch (_: Exception) { }
         }
-        return DownloadsInfo(
+
+        val result = DownloadsInfo(
             count = count,
             totalBytes = total,
             oldestTimestampMs = if (oldest == Long.MAX_VALUE) 0L else oldest
         )
+
+        // Kotlin remains authoritative. Skip parity comparison for values that
+        // cannot be represented by the Rust u64 contract without changing the
+        // existing Kotlin arithmetic semantics.
+        diagnosticRows?.let { rows ->
+            val sizes = LongArray(rows.size)
+            val timestampsMs = LongArray(rows.size)
+            var safeTotal = 0L
+            var safeInput = true
+            rows.forEachIndexed { index, (size, seconds) ->
+                if (size < 0L || seconds < 0L || seconds > Long.MAX_VALUE / 1000L) {
+                    safeInput = false
+                } else {
+                    sizes[index] = size
+                    timestampsMs[index] = seconds * 1000L
+                    safeTotal = try {
+                        Math.addExact(safeTotal, size)
+                    } catch (_: ArithmeticException) {
+                        safeInput = false
+                        safeTotal
+                    }
+                }
+            }
+            if (safeInput) {
+                val rust = try {
+                    RustNativeBridge.summarizeDownloads(sizes, timestampsMs)
+                } catch (error: Throwable) {
+                    android.util.Log.w(
+                        "RustNativeBridge",
+                        "Download aggregation diagnostic unavailable: ${error.javaClass.simpleName}"
+                    )
+                    null
+                }
+                val expected = longArrayOf(
+                    result.count.toLong(),
+                    result.totalBytes,
+                    result.oldestTimestampMs
+                )
+                if (rust == null || !rust.contentEquals(expected)) {
+                    android.util.Log.w(
+                        "RustNativeBridge",
+                        "Download aggregation parity FAILED: kotlin=${expected.contentToString()}, " +
+                            "rust=${rust?.contentToString() ?: "unavailable"}"
+                    )
+                } else {
+                    android.util.Log.i(
+                        "RustNativeBridge",
+                        "Download aggregation parity PASSED: rows=${rows.size}, " +
+                            "totalBytes=${result.totalBytes}"
+                    )
+                }
+            } else {
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    "Download aggregation parity skipped: input outside non-negative, non-overflowing contract"
+                )
+            }
+        }
+
+        return result
     }
 
     fun foreignCaches(
