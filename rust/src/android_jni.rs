@@ -1042,9 +1042,6 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
             if package_names[index].is_empty() || !seen.insert(package_names[index].clone()) {
                 return Err(());
             }
-            if flags[index] < 0 {
-                return Err(());
-            }
             let launcher = match has_launcher[index] {
                 0 => false,
                 1 => true,
@@ -1062,7 +1059,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
             };
             inputs.push(crate::unused_apps::UnusedAppInput {
                 package_name: package_names[index].clone(),
-                flags: u32::try_from(flags[index]).map_err(|_| ())?,
+                flags: flags[index] as u32,
                 has_launcher: launcher,
                 is_self: self_app,
                 last_used_ms: last_used,
