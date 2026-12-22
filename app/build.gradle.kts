@@ -34,6 +34,7 @@ android {
         applicationId = "io.github.bambi4k.oshootcleaner"
         minSdk = 26
         targetSdk = 34
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // FIXED: bumped for v1.0.1
         versionCode = 2
@@ -126,6 +127,10 @@ dependencies {
     implementation("androidx.glance:glance-appwidget:1.1.1")
     // Backing store Glance uses to persist widget state between updates
     implementation("androidx.datastore:datastore-preferences:1.2.1")
+
+    androidTestImplementation("androidx.test:runner:1.5.2")
+    androidTestImplementation("androidx.test:rules:1.5.0")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
 
     // Shizuku API for calling privileged system services
     implementation("dev.rikka.shizuku:api:13.1.5")
