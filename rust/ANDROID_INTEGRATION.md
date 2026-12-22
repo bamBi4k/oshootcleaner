@@ -389,7 +389,8 @@ does not exclude the host package. Equal-size rows preserve PackageManager
 encounter order, matching Kotlin's stable `sortedByDescending` behavior.
 The diagnostic skips comparison if negative or overflowing storage values
 would make the current Kotlin arithmetic differ from Rust's saturating
-aggregation. Physical-device parity is pending.
+aggregation. Physical-device parity passed on SM-G988B / Android 13 on
+2026-12-22: 452 installed packages processed and 404 inventory entries matched.
 
 ### Stage 6: download aggregation JNI diagnostic
 
@@ -404,4 +405,21 @@ diagnostic skips comparison if the input contains negative metadata, timestamp
 conversion would overflow, or Kotlin's existing byte-total addition would
 overflow; this avoids claiming parity after changing the reference semantics.
 Kotlin remains authoritative and no native result is published. Physical-device
-parity for this JNI entry point is pending.
+parity passed on SM-G988B / Android 13 on 2026-12-22: 190 rows and
+2,121,159,006 total bytes.
+
+### Stage 8: storage breakdown JNI diagnostic
+
+The bridge exposes `nativeCalculateStorageBreakdown`, which accepts the
+completed Kotlin aggregate measurements: total used bytes, app bytes, cache
+bytes, media bytes, download bytes, and the two permission/access flags.
+Rust applies the existing `calculate_storage_breakdown` core function and
+returns the five category/remainder values plus the access flags.
+
+`StorageBreakdownManager.compute()` continues to own all Android framework
+queries and constructs the published Kotlin result. In Rust-enabled builds it
+compares that result against the native calculation. The adapter rejects
+negative inputs and skips comparison if the accounted-byte sum would overflow
+Kotlin's signed `Long` arithmetic. The JNI boundary validates non-negative
+measurements and boolean values and contains panics. No Rust result is
+published. Physical-device parity is pending.
