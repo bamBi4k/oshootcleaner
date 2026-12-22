@@ -425,22 +425,25 @@ measurements and boolean values and contains panics. No Rust result is
 published. Physical-device parity passed on SM-G988B / Android 13 on
 2026-12-22: `usedBytes=97,533,435,904`.
 
-### Stage 9: foreign-app cache analysis (core ordering correction)
+### Stage 9: foreign-app cache analysis JNI diagnostic
 
-The platform-independent `foreign_cache` module already models explicit
-availability (`Available`, `UsageAccessDenied`, and
-`UnsupportedAndroidVersion`), excludes the cleaner app itself, includes
-system and user apps, applies the inclusive cache threshold, and represents
-unavailable per-package statistics as `None` rather than a zero-byte value.
+The bridge now exposes `nativeFindForeignCaches` over one Kotlin-owned
+PackageManager/StorageStatsManager snapshot. The input includes package names,
+labels, cache bytes (`-1` means a failed per-package stats query), self-app
+flags, label-resolution flags, availability code, and the inclusive minimum
+cache threshold. The response is
+`[availabilityCode, unavailableStatsCount, entryCount, originalIndex, cacheBytes, ...]`.
 
-The Rust ordering now matches Kotlin's stable `sortedByDescending` behavior:
-cache size descending, preserving PackageManager encounter order for equal
-sizes. A host test covers a tie where package-name ordering would otherwise
-change the result. This correction is core-only at this point. No JNI method
-or Kotlin parity diagnostic has been added yet, and no Rust result is used by
-the app.
-
-Next implementation step: add a JNI adapter over a single immutable Kotlin
+The Rust core excludes the host package, retains both system and user apps,
+counts unavailable non-self stats separately from zero-byte caches, applies
+the threshold, and preserves PackageManager encounter order for equal-size
+rows. A qualifying label lookup failure is omitted without incrementing the
+unavailable stats count, matching the existing Kotlin try/catch behavior.
+Kotlin continues to query Android APIs and publish its own sorted result; it
+compares exact original package indices and cache byte values. Usage Access
+denial and unsupported API availability are represented explicitly. The
+diagnostic is integrated but host/Android build and physical-device validation
+are pending. No Rust result is published.
 PackageManager/StorageStatsManager snapshot. Preserve the Kotlin behavior
 where a per-package query or qualifying label lookup exception omits that
 package. Compare ordered original indices/package identities and byte counts,
