@@ -56,6 +56,9 @@ use crate::jni_contract::{
 };
 use crate::native_sessions::NativeSessionRegistry;
 use crate::owned_fd::{take_owned_file_descriptor, CancellableFile};
+use crate::storage_scan::{
+    filter_large_files, LargeFileScope, MediaCategory, MediaFileRecord, StorageVolume,
+};
 
 /// Version of the Kotlin/Rust bridge contract.
 ///
@@ -190,6 +193,21 @@ fn read_long_array(
     let length = env.get_array_length(&array).map_err(|_| ())?;
     let mut values = vec![0; length as usize];
     env.get_long_array_region(&array, 0, &mut values)
+        .map_err(|_| ())?;
+    Ok(values)
+}
+
+fn read_int_array(
+    env: &mut JNIEnv<'_>,
+    raw_array: jni::sys::jintArray,
+) -> Result<Vec<jint>, ()> {
+    if raw_array.is_null() {
+        return Err(());
+    }
+    let array = unsafe { jni::objects::JIntArray::from_raw(raw_array) };
+    let length = env.get_array_length(&array).map_err(|_| ())?;
+    let mut values = vec![0; length as usize];
+    env.get_int_array_region(&array, 0, &mut values)
         .map_err(|_| ())?;
     Ok(values)
 }
@@ -530,6 +548,99 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
             .map_err(|_| ())?;
         env.set_long_array_region(&array, 0, &values)
             .map_err(|_| ())?;
+        Ok::<JLongArrayRaw, ()>(array.into_raw())
+    }));
+
+    match result {
+        Ok(Ok(array)) => array,
+        _ => core::ptr::null_mut(),
+    }
+}
+
+/// Filters an already-enumerated Kotlin MediaStore snapshot and returns original indices.
+///
+/// Kotlin remains responsible for collection queries and media-category selection.
+/// Volume codes are supplied by the host; 0=internal, 1=removable, 2=unknown.
+/// The returned LongArray contains original input indices in stable size-descending order.
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeFilterLargeFiles(
+    raw_env: *mut JniNativeEnv,
+    _receiver: jobject,
+    raw_uris: JObjectArrayRaw,
+    raw_locations: JObjectArrayRaw,
+    raw_sizes: jni::sys::jlongArray,
+    raw_volume_codes: jni::sys::jintArray,
+    threshold_bytes: jlong,
+    include_internal: jni::sys::jboolean,
+    include_sd_card: jni::sys::jboolean,
+) -> JLongArrayRaw {
+    if raw_env.is_null()
+        || raw_uris.is_null()
+        || raw_locations.is_null()
+        || raw_sizes.is_null()
+        || raw_volume_codes.is_null()
+        || threshold_bytes < 0
+    {
+        return core::ptr::null_mut();
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let uris = read_string_array(&mut env, raw_uris)?;
+        let locations = read_string_array(&mut env, raw_locations)?;
+        let sizes = read_long_array(&mut env, raw_sizes)?;
+        let volume_codes = read_int_array(&mut env, raw_volume_codes)?;
+        let count = uris.len();
+        if locations.len() != count || sizes.len() != count || volume_codes.len() != count {
+            return Err(());
+        }
+
+        let mut records = Vec::with_capacity(count);
+        let mut original_indices = std::collections::HashMap::with_capacity(count);
+        for index in 0..count {
+            let size_bytes = u64::try_from(sizes[index]).map_err(|_| ())?;
+            let volume = match volume_codes[index] {
+                0 => StorageVolume::Internal,
+                1 => StorageVolume::Removable,
+                2 => StorageVolume::Unknown,
+                _ => return Err(()),
+            };
+            original_indices.entry(uris[index].clone()).or_insert(index);
+            records.push(MediaFileRecord {
+                uri: uris[index].clone(),
+                name: String::new(),
+                location: locations[index].clone(),
+                volume,
+                size_bytes,
+                modified_time_ms: 0,
+                // The host has already selected the enabled MediaStore
+                // collections, so category filtering is intentionally neutral.
+                category: MediaCategory::Image,
+            });
+        }
+
+        let scope = LargeFileScope {
+            include_images: true,
+            include_videos: true,
+            include_audio: true,
+            include_internal: include_internal != 0,
+            include_sd_card: include_sd_card != 0,
+            threshold_bytes: threshold_bytes as u64,
+        };
+        let filtered = filter_large_files(records, scope);
+        let indices = filtered
+            .iter()
+            .map(|record| {
+                original_indices
+                    .get(&record.uri)
+                    .and_then(|index| jlong::try_from(*index).ok())
+                    .ok_or(())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let array = env
+            .new_long_array(i32::try_from(indices.len()).map_err(|_| ())?)
+            .map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &indices).map_err(|_| ())?;
         Ok::<JLongArrayRaw, ()>(array.into_raw())
     }));
 
