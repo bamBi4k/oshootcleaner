@@ -8,7 +8,10 @@
 
 use std::fs::File;
 use std::io;
-use std::os::fd::{FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::io::{Read, Seek, SeekFrom};
+
+const READ_POLL_INTERVAL_MS: i32 = 50;
 
 /// Adopts a descriptor whose ownership has been transferred to Rust.
 ///
@@ -32,11 +35,90 @@ pub unsafe fn take_owned_file_descriptor(raw_fd: RawFd) -> io::Result<File> {
     Ok(File::from(owned))
 }
 
+
+/// A descriptor-backed reader that checks native-session cancellation while
+/// waiting for data. Regular files are immediately readable; pipe-backed
+/// ContentResolver descriptors are polled in short intervals so a blocked
+/// read does not indefinitely delay cooperative cancellation.
+///
+/// If a descriptor cannot be polled, the read fails and the caller can retain
+/// the Kotlin fallback instead of risking an uninterruptible blocking read.
+pub struct CancellableFile<C> {
+    file: File,
+    is_cancelled: C,
+}
+
+impl<C> CancellableFile<C> {
+    pub fn new(file: File, is_cancelled: C) -> Self {
+        Self { file, is_cancelled }
+    }
+}
+
+impl<C> Read for CancellableFile<C>
+where
+    C: FnMut() -> bool,
+{
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if buffer.is_empty() {
+            return Ok(0);
+        }
+
+        loop {
+            if (self.is_cancelled)() {
+                // The hashing layer checks cancellation immediately after
+                // every read, so this sentinel becomes HashError::Cancelled.
+                return Ok(0);
+            }
+
+            let mut descriptor = libc::pollfd {
+                fd: self.file.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // SAFETY: descriptor points to one initialized pollfd for the
+            // duration of the call; poll does not retain the pointer.
+            let ready = unsafe { libc::poll(&mut descriptor, 1, READ_POLL_INTERVAL_MS) };
+
+            if ready == 0 {
+                continue;
+            }
+            if ready < 0 {
+                let error = io::Error::last_os_error();
+                if error.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(error);
+            }
+
+            if descriptor.revents & libc::POLLNVAL != 0 {
+                return Err(io::Error::from_raw_os_error(libc::EBADF));
+            }
+
+            if descriptor.revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
+                if (self.is_cancelled)() {
+                    return Ok(0);
+                }
+                return self.file.read(buffer);
+            }
+        }
+    }
+}
+
+impl<C> Seek for CancellableFile<C> {
+    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
+        self.file.seek(position)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Read;
     use std::os::fd::IntoRawFd;
+    use std::os::unix::net::UnixStream;
+    use std::sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc};
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn rejects_negative_descriptor_without_adopting_it() {
@@ -55,4 +137,39 @@ mod tests {
         let mut byte = [0u8; 1];
         assert_eq!(adopted.read(&mut byte).unwrap(), 0);
     }
+
+    #[test]
+    fn cancellation_interrupts_a_pipe_read_without_closing_the_writer() {
+        let (reader, _writer) = UnixStream::pair().expect("create test pipe");
+        let raw_fd = reader.into_raw_fd();
+        // SAFETY: into_raw_fd transferred exclusive ownership to this test.
+        let file = unsafe { take_owned_file_descriptor(raw_fd) }.unwrap();
+
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let worker_cancelled = Arc::clone(&cancelled);
+        let (started_tx, started_rx) = mpsc::channel();
+
+        let worker = thread::spawn(move || {
+            let mut reader = CancellableFile::new(file, move || {
+                worker_cancelled.load(Ordering::Acquire)
+            });
+            started_tx.send(()).unwrap();
+            let mut byte = [0u8; 1];
+            reader.read(&mut byte).unwrap()
+        });
+
+        started_rx
+            .recv_timeout(Duration::from_secs(1))
+            .expect("reader worker did not start");
+        // Keep the peer open and send no data: a plain blocking read would
+        // remain blocked. Allow the worker to enter poll before cancelling.
+        thread::sleep(Duration::from_millis(100));
+        let started = Instant::now();
+        cancelled.store(true, Ordering::Release);
+
+        let count = worker.join().expect("reader worker panicked");
+        assert_eq!(count, 0);
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
 }
