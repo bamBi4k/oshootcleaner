@@ -27,6 +27,11 @@ pub struct UnusedAppEntry {
     pub last_used_ms: i64,
 }
 
+fn is_valid_last_used(last_used_ms: i64, now_ms: i64) -> bool {
+    let latest_valid_ms = now_ms.saturating_add(FUTURE_TIMESTAMP_TOLERANCE_MS);
+    (MIN_VALID_LAST_USED_MS..=latest_valid_ms).contains(&last_used_ms)
+}
+
 /// Selects unused launcher apps using the Kotlin host's current policy.
 ///
 /// The inactivity boundary is strict: a timestamp equal to the cutoff is
@@ -59,7 +64,7 @@ where
             }
 
             let last_used_ms = app.last_used_ms?;
-            if !(MIN_VALID_LAST_USED_MS..=latest_valid_ms).contains(&last_used_ms) {
+            if !is_valid_last_used(last_used_ms, now_ms) {
                 return None;
             }
             if last_used_ms >= cutoff_ms {
@@ -134,40 +139,17 @@ mod tests {
     }
 
     #[test]
-    fn rejects_placeholder_and_far_future_timestamps_but_allows_tolerance() {
-        let entries = find_unused_apps(
-            [
-                app(
-                    "placeholder",
-                    0,
-                    true,
-                    Some(MIN_VALID_LAST_USED_MS - 1),
-                ),
-                app("minimum-valid", 0, true, Some(MIN_VALID_LAST_USED_MS)),
-                app(
-                    "future-within-tolerance",
-                    0,
-                    true,
-                    Some(NOW + FUTURE_TIMESTAMP_TOLERANCE_MS),
-                ),
-                app(
-                    "future-outside-tolerance",
-                    0,
-                    true,
-                    Some(NOW + FUTURE_TIMESTAMP_TOLERANCE_MS + 1),
-                ),
-            ],
-            NOW,
-            60,
-        );
-
-        assert_eq!(
-            entries
-                .iter()
-                .map(|entry| entry.original_index)
-                .collect::<Vec<_>>(),
-            [1, 2]
-        );
+    fn validates_placeholder_and_future_timestamp_boundaries() {
+        assert!(!is_valid_last_used(MIN_VALID_LAST_USED_MS - 1, NOW));
+        assert!(is_valid_last_used(MIN_VALID_LAST_USED_MS, NOW));
+        assert!(is_valid_last_used(
+            NOW + FUTURE_TIMESTAMP_TOLERANCE_MS,
+            NOW
+        ));
+        assert!(!is_valid_last_used(
+            NOW + FUTURE_TIMESTAMP_TOLERANCE_MS + 1,
+            NOW
+        ));
     }
 
     #[test]
