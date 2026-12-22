@@ -482,7 +482,6 @@ object StorageAnalyzer {
             }
             return emptyList()
         }
-        if (minBytes < 0L) return emptyList()
 
         val sm = context.getSystemService(Context.STORAGE_STATS_SERVICE)
                 as android.app.usage.StorageStatsManager
@@ -544,7 +543,7 @@ object StorageAnalyzer {
         }
 
         val sorted = out.sortedByDescending { it.cacheBytes }
-        if (BuildConfig.RUST_ANDROID_ENABLED && rustComparable) {
+        if (BuildConfig.RUST_ANDROID_ENABLED && rustComparable && minBytes >= 0L) {
             val native = try {
                 RustNativeBridge.findForeignCaches(
                     packageNames = diagnosticPackageNames,
@@ -585,7 +584,11 @@ object StorageAnalyzer {
         } else if (BuildConfig.RUST_ANDROID_ENABLED) {
             android.util.Log.w(
                 "RustNativeBridge",
-                "Foreign-cache parity skipped: negative StorageStats cache value"
+                if (minBytes < 0L) {
+                    "Foreign-cache parity skipped: negative threshold is outside the Rust contract"
+                } else {
+                    "Foreign-cache parity skipped: negative StorageStats cache value"
+                }
             )
         }
 
