@@ -170,7 +170,7 @@ Kotlin `AnalysisResult` is assembled. It creates one snapshot, transfers all
 six sections and permissions, checks every setter result, compares the native
 summary against Kotlin-derived counts, and destroys the handle in a
 `finally` block. A successful device run logs
-`Analysis snapshot transfer PASSED`. Production UI state continues to use the
+`Analysis snapshot round-trip PASSED` with `readback=matched`. Production UI state continues to use the
 Kotlin result during this diagnostic phase.
 
 
