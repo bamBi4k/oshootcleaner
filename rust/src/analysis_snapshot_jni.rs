@@ -45,6 +45,7 @@ fn strings(env: &mut JNIEnv<'_>, raw: jobjectArray) -> Result<Vec<String>, ()> {
     let mut values = Vec::with_capacity(length as usize);
     for index in 0..length {
         let object = env.get_object_array_element(&array, index).map_err(|_| ())?;
+        if object.is_null() { return Err(()); }
         let value = JString::from(object);
         let value = env.get_string(&value).map_err(|_| ())?;
         values.push(value.to_string_lossy().into_owned());
@@ -221,7 +222,9 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         for i in 0..hashes.len() {
             let start = offsets[i] as usize;
             let end = offsets[i + 1] as usize;
-            if end > rows.len() || end - start < 2 { return Err(()); }
+            if end > rows.len() || end - start < 2
+                || rows[start..end].iter().any(|file| file.size_bytes != group_sizes[i] as u64)
+            { return Err(()); }
             groups.push(AnalysisDuplicateGroup {
                 hash: hashes[i].clone(), size_bytes: group_sizes[i] as u64,
                 wasted_bytes: wasted[i] as u64, files: rows[start..end].to_vec(),
