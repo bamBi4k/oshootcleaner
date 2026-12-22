@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -68,6 +69,7 @@ fun AnalysisTab(theme: ThemeSpec) {
 
     var dupeScope by remember { mutableStateOf(DuplicateScope.load(context)) }
     var isScanning by remember { mutableStateOf(false) }
+    var scanJob by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableStateOf(0f) }
     var progressLabel by remember { mutableStateOf("") }
     var result by remember {
@@ -123,7 +125,7 @@ fun AnalysisTab(theme: ThemeSpec) {
         progress = 0f
         clearSelection()
         ScanService.start(context)
-        scope.launch {
+        scanJob = scope.launch {
             try {
                 val newResult = withContext(Dispatchers.IO) {
                     scanEverything(context, scopeSnapshot) { p, label ->
@@ -139,6 +141,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 isStale = false
             } finally {
                 isScanning = false
+                scanJob = null
                 ScanService.stop(context)
             }
         }
@@ -367,7 +370,7 @@ fun AnalysisTab(theme: ThemeSpec) {
             PrimaryButton(
                 label = stringResource(R.string.analysis_start),
                 theme = theme,
-                enabled = true
+                enabled = !isScanning
             ) { runScan() }
         }
 
@@ -394,6 +397,16 @@ fun AnalysisTab(theme: ThemeSpec) {
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
+                    TextButton(
+                        onClick = { scanJob?.cancel() },
+                        enabled = scanJob?.isActive == true
+                    ) {
+                        Text(
+                            stringResource(R.string.action_cancel),
+                            color = theme.consoleError,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 Box(
