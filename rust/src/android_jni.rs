@@ -57,7 +57,8 @@ use crate::jni_contract::{
 use crate::native_sessions::NativeSessionRegistry;
 use crate::owned_fd::{take_owned_file_descriptor, CancellableFile};
 use crate::storage_scan::{
-    filter_large_files, LargeFileScope, MediaCategory, MediaFileRecord, StorageVolume,
+    filter_large_files, summarize_downloads, LargeFileScope, MediaCategory, MediaFileRecord,
+    StorageVolume,
 };
 
 /// Version of the Kotlin/Rust bridge contract.
@@ -641,6 +642,53 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
             .new_long_array(i32::try_from(indices.len()).map_err(|_| ())?)
             .map_err(|_| ())?;
         env.set_long_array_region(&array, 0, &indices).map_err(|_| ())?;
+        Ok::<JLongArrayRaw, ()>(array.into_raw())
+    }));
+
+    match result {
+        Ok(Ok(array)) => array,
+        _ => core::ptr::null_mut(),
+    }
+}
+
+/// Aggregates a completed Kotlin MediaStore.Downloads snapshot.
+///
+/// The result is [count, totalBytes, oldestTimestampMs]. Kotlin owns the
+/// MediaStore query; Rust owns only the deterministic aggregation.
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeSummarizeDownloads(
+    raw_env: *mut JniNativeEnv,
+    _receiver: jobject,
+    raw_sizes: jni::sys::jlongArray,
+    raw_timestamps_ms: jni::sys::jlongArray,
+) -> JLongArrayRaw {
+    if raw_env.is_null() || raw_sizes.is_null() || raw_timestamps_ms.is_null() {
+        return core::ptr::null_mut();
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let sizes = read_long_array(&mut env, raw_sizes)?;
+        let timestamps = read_long_array(&mut env, raw_timestamps_ms)?;
+        if sizes.len() != timestamps.len() {
+            return Err(());
+        }
+
+        let rows = sizes
+            .into_iter()
+            .zip(timestamps)
+            .map(|(size, timestamp)| {
+                Ok((u64::try_from(size).map_err(|_| ())?, u64::try_from(timestamp).map_err(|_| ())?))
+            })
+            .collect::<Result<Vec<_>, ()>>()?;
+        let summary = summarize_downloads(rows);
+        let values = [
+            jlong::try_from(summary.count).unwrap_or(jlong::MAX),
+            jlong::try_from(summary.total_bytes).unwrap_or(jlong::MAX),
+            jlong::try_from(summary.oldest_timestamp_ms).unwrap_or(jlong::MAX),
+        ];
+        let array = env.new_long_array(values.len() as i32).map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
         Ok::<JLongArrayRaw, ()>(array.into_raw())
     }));
 
