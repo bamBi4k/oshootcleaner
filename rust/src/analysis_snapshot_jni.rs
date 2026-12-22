@@ -123,13 +123,23 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeSetAnalysisSnapshotCache(
     _env: *mut c_void, _receiver: jobject, handle: jlong,
     app_bytes: jlong, app_files: jint, external_bytes: jlong, external_files: jint,
+    section_status: jint, failed_items: jlong,
 ) -> jint {
-    if handle <= 0 || app_bytes < 0 || app_files < 0 || external_bytes < 0 || external_files < 0 { return 1; }
+    if handle <= 0 || app_bytes < 0 || app_files < 0 || external_bytes < 0 || external_files < 0
+        || !(0..=5).contains(&section_status) || failed_items < 0 { return 1; }
     catch_unwind(AssertUnwindSafe(|| registry().update(handle as u64, |snapshot| {
-        snapshot.cache = AnalysisSection::complete(CacheInfo {
+        let data = CacheInfo {
             app_cache_bytes: app_bytes as u64, app_cache_files: app_files as u64,
             external_cache_bytes: external_bytes as u64, external_cache_files: external_files as u64,
-        });
+        };
+        snapshot.cache = match section_status {
+            0 => AnalysisSection::not_run(),
+            1 => AnalysisSection::complete(data),
+            2 => AnalysisSection::partial(data, failed_items as u64),
+            3 => AnalysisSection::permission_denied(),
+            4 => AnalysisSection::unsupported(),
+            _ => AnalysisSection::failed(Some(data)),
+        };
     }))).map(|result| status(result.map(|_| ()))).unwrap_or(6)
 }
 
@@ -137,13 +147,23 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeSetAnalysisSnapshotDownloads(
     _env: *mut c_void, _receiver: jobject, handle: jlong,
     count: jlong, total_bytes: jlong, oldest_timestamp_ms: jlong,
+    section_status: jint, failed_items: jlong,
 ) -> jint {
-    if handle <= 0 || count < 0 || total_bytes < 0 || oldest_timestamp_ms < 0 { return 1; }
+    if handle <= 0 || count < 0 || total_bytes < 0 || oldest_timestamp_ms < 0
+        || !(0..=5).contains(&section_status) || failed_items < 0 { return 1; }
     catch_unwind(AssertUnwindSafe(|| registry().update(handle as u64, |snapshot| {
-        snapshot.downloads = AnalysisSection::complete(DownloadsInfo {
+        let data = DownloadsInfo {
             count: count as u64, total_bytes: total_bytes as u64,
             oldest_timestamp_ms: oldest_timestamp_ms as u64,
-        });
+        };
+        snapshot.downloads = match section_status {
+            0 => AnalysisSection::not_run(),
+            1 => AnalysisSection::complete(data),
+            2 => AnalysisSection::partial(data, failed_items as u64),
+            3 => AnalysisSection::permission_denied(),
+            4 => AnalysisSection::unsupported(),
+            _ => AnalysisSection::failed(Some(data)),
+        };
     }))).map(|result| status(result.map(|_| ()))).unwrap_or(6)
 }
 
@@ -197,7 +217,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         for i in 0..hashes.len() {
             let start = offsets[i] as usize;
             let end = offsets[i + 1] as usize;
-            if end > rows.len() { return Err(()); }
+            if end > rows.len() || end - start < 2 { return Err(()); }
             groups.push(AnalysisDuplicateGroup {
                 hash: hashes[i].clone(), size_bytes: group_sizes[i] as u64,
                 wasted_bytes: wasted[i] as u64, files: rows[start..end].to_vec(),
