@@ -1,8 +1,8 @@
 # Android integration architecture
 
-> **Current status note (2026-12-22):** Rust host tests passed (14 unit and 6 parity tests), and all three Android instrumentation tests passed on SM-G988B / Android 13. The tests cover coroutine cancellation during descriptor acquisition, cancellation while a pipe-backed descriptor waits for data, and 64 repeated native session create/cancel/destroy cycles. Real MediaStore duplicate candidate and full verification parity passed for a 9,156-file snapshot. Large-file metadata parity also passed for the observed 83-row input. Kotlin remains authoritative for all published analysis results. Download aggregation now has a JNI diagnostic path; device parity is pending.
+> **Current status note (2026-12-22):** Rust host tests previously passed (14 unit and 6 parity tests), and all three Android instrumentation tests passed on SM-G988B / Android 13. The tests cover coroutine cancellation during descriptor acquisition, cancellation while a pipe-backed descriptor waits for data, and 64 repeated native session create/cancel/destroy cycles. Real MediaStore duplicate candidate and full verification parity passed for a 9,156-file snapshot. Large-file metadata parity passed for the observed 83-row input. Download aggregation JNI parity subsequently passed on-device for 190 rows totaling 2,121,159,006 bytes. Kotlin remains authoritative for all published analysis results.
 
-Status: Duplicate JNI and cancellation validation passed on the physical device. Provider-specific readiness/seekability behavior and broader multi-volume testing remain open.
+Status: Duplicate JNI and cancellation validation, large-file metadata parity, and download aggregation parity passed on the physical device. Provider-specific readiness/seekability behavior and broader multi-volume testing remain open.
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
