@@ -3,6 +3,8 @@
 
 #[cfg(target_os = "android")]
 mod android_jni;
+#[cfg(target_os = "android")]
+mod analysis_snapshot_jni;
 
 pub mod analysis;
 pub mod analysis_data_snapshot;
