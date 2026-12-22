@@ -334,6 +334,11 @@ object DuplicateFinder {
         }
     }
 
+    /**
+     * Compares the complete native verified-group metadata against the exact
+     * Kotlin publication order. Unlike candidate parity, this intentionally
+     * checks member order, group order, size, and wasted bytes.
+     */
     private fun logNativeContentParity(
         entries: List<Entry>,
         kotlinGroups: List<List<Entry>>,
@@ -343,33 +348,68 @@ object DuplicateFinder {
             entry.canonicalKey to index
         }.toMap()
 
-        fun signature(sizeBytes: Long, indices: List<Int>): String =
-            sizeBytes.toString() + ":" + indices.sorted().joinToString(",")
+        data class GroupSignature(
+            val sizeBytes: Long,
+            val wastedBytes: Long,
+            val orderedIndices: List<Int>
+        ) {
+            fun describe(): String =
+                "$sizeBytes:$wastedBytes:${orderedIndices.joinToString(",")}"
+        }
 
-        val kotlinSignatures = kotlinGroups.map { group ->
-            signature(
-                group.first().file.sizeBytes,
-                group.mapNotNull { indexByCanonicalKey[it.canonicalKey] }
+        fun wastedBytes(sizeBytes: Long, memberCount: Int): Long {
+            val duplicateCount = (memberCount - 1).coerceAtLeast(0).toLong()
+            return if (duplicateCount != 0L && sizeBytes > Long.MAX_VALUE / duplicateCount) {
+                Long.MAX_VALUE
+            } else {
+                sizeBytes * duplicateCount
+            }
+        }
+
+        // exactGroup() is the same ordering function used when constructing
+        // the user-visible DuplicateGroup, so compare against that order.
+        val expectedGroups = kotlinGroups.map { members ->
+            val ordered = exactGroup(members).files
+            val indices = ordered.mapNotNull { file ->
+                indexByCanonicalKey[file.canonicalKey]
+            }
+            GroupSignature(
+                sizeBytes = ordered.first().sizeBytes,
+                wastedBytes = wastedBytes(ordered.first().sizeBytes, ordered.size),
+                orderedIndices = indices
             )
-        }.sorted()
-        val nativeSignatures = nativeGroups.map { group ->
-            signature(group.sizeBytes, group.fileIndices.toList())
-        }.sorted()
+        }.sortedWith(
+            compareByDescending<GroupSignature> { it.wastedBytes }
+                .thenByDescending { it.sizeBytes }
+        )
 
-        if (kotlinSignatures == nativeSignatures) {
+        val actualGroups = nativeGroups.map { group ->
+            GroupSignature(
+                sizeBytes = group.sizeBytes,
+                wastedBytes = group.wastedBytes,
+                orderedIndices = group.fileIndices.toList()
+            )
+        }
+
+        if (expectedGroups == actualGroups) {
             android.util.Log.i(
                 "RustNativeBridge",
-                "Real MediaStore content verification parity PASSED: groups=" +
-                    nativeGroups.size
+                "Real MediaStore full duplicate-scan parity PASSED: groups=" +
+                    actualGroups.size + ", metadata=complete, ordering=matched"
             )
         } else {
+            val expectedSet = expectedGroups.map { it.describe() }.toSet()
+            val actualSet = actualGroups.map { it.describe() }.toSet()
             android.util.Log.e(
                 "RustNativeBridge",
-                "Real MediaStore content verification parity FAILED: " +
-                    "kotlinGroups=" + kotlinSignatures.size +
-                    ", rustGroups=" + nativeSignatures.size +
-                    ", kotlinOnly=" + (kotlinSignatures.toSet() - nativeSignatures.toSet()).take(5) +
-                    ", rustOnly=" + (nativeSignatures.toSet() - kotlinSignatures.toSet()).take(5)
+                "Real MediaStore full duplicate-scan parity FAILED: " +
+                    "kotlinGroups=" + expectedGroups.size +
+                    ", rustGroups=" + actualGroups.size +
+                    ", orderedMatch=" + (expectedGroups == actualGroups) +
+                    ", kotlinOnly=" + (expectedSet - actualSet).take(5) +
+                    ", rustOnly=" + (actualSet - expectedSet).take(5) +
+                    ", kotlinFirst=" + expectedGroups.take(3).map { it.describe() } +
+                    ", rustFirst=" + actualGroups.take(3).map { it.describe() }
             )
         }
     }
