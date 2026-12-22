@@ -1494,8 +1494,8 @@ private suspend fun scanEverything(
             } else {
                 android.util.Log.i(
                     "RustNativeBridge",
-                    "Analysis snapshot transfer PASSED: sections=${snapshot[1]}, " +
-                        "records=${snapshot[3]}, fullyComplete=${snapshot[2]}"
+                    "Analysis snapshot round-trip PASSED: sections=${snapshot[1]}, " +
+                        "records=${snapshot[3]}, fullyComplete=${snapshot[2]}, readback=matched"
                 )
             }
         }
