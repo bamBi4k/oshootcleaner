@@ -113,7 +113,7 @@ where
 pub struct DownloadsInfo {
     pub count: u64,
     pub total_bytes: u64,
-    /// Milliseconds since Unix epoch; zero when no valid timestamp exists.
+    /// Milliseconds since Unix epoch; zero for no rows or when zero is the minimum.
     pub oldest_timestamp_ms: u64,
 }
 
@@ -124,15 +124,16 @@ where
     I: IntoIterator<Item = (u64, u64)>,
 {
     let mut result = DownloadsInfo::default();
+    let mut oldest_timestamp_ms: Option<u64> = None;
     for (size_bytes, timestamp_ms) in rows {
         result.count = result.count.saturating_add(1);
         result.total_bytes = result.total_bytes.saturating_add(size_bytes);
-        if timestamp_ms > 0
-            && (result.oldest_timestamp_ms == 0 || timestamp_ms < result.oldest_timestamp_ms)
-        {
-            result.oldest_timestamp_ms = timestamp_ms;
-        }
+        oldest_timestamp_ms = Some(
+            oldest_timestamp_ms
+                .map_or(timestamp_ms, |oldest| oldest.min(timestamp_ms)),
+        );
     }
+    result.oldest_timestamp_ms = oldest_timestamp_ms.unwrap_or(0);
     result
 }
 
@@ -344,11 +345,16 @@ mod tests {
     }
 
     #[test]
-    fn download_summary_uses_oldest_nonzero_timestamp_and_saturates() {
+    fn download_summary_matches_kotlin_minimum_timestamp_and_saturates() {
         let summary = summarize_downloads([(10, 3_000), (u64::MAX, 2_000), (5, 0)]);
         assert_eq!(summary.count, 3);
         assert_eq!(summary.total_bytes, u64::MAX);
-        assert_eq!(summary.oldest_timestamp_ms, 2_000);
+        assert_eq!(summary.oldest_timestamp_ms, 0);
+    }
+
+    #[test]
+    fn empty_download_summary_is_zeroed() {
+        assert_eq!(summarize_downloads([]), DownloadsInfo::default());
     }
 
     #[test]
