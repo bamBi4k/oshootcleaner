@@ -704,7 +704,7 @@ internal object RustNativeBridge {
             groupSizes.size != hashes.size || wastedBytes.size != hashes.size ||
             offsets.size != hashes.size + 1 || offsets.firstOrNull() != 0 ||
             offsets.lastOrNull() != fileCount || offsets.any { it < 0 } ||
-            offsets.zipWithNext().any { (a, b) -> b < a } ||
+            (1 until offsets.size).any { offsets[it] < offsets[it - 1] } ||
             names.size != fileCount || paths.size != fileCount || locations.size != fileCount ||
             fileSizes.size != fileCount || media.size != fileCount || modifiedTimes.size != fileCount ||
             groupSizes.any { it < 0L } || wastedBytes.any { it < 0L } ||
