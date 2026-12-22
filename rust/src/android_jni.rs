@@ -881,6 +881,118 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     }
 }
 
+/// Filters foreign-app cache rows from an Android-owned package snapshot.
+///
+/// Output: [availabilityCode, unavailableStatsCount, entryCount,
+/// originalIndex, cacheBytes, ...]. Availability: 0 available,
+/// 1 Usage Access denied, 2 unsupported Android version.
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeFindForeignCaches(
+    raw_env: *mut JniNativeEnv,
+    _receiver: jobject,
+    raw_package_names: JObjectArrayRaw,
+    raw_labels: JObjectArrayRaw,
+    raw_cache_bytes: jni::sys::jlongArray,
+    raw_is_self: jni::sys::jintArray,
+    raw_label_available: jni::sys::jintArray,
+    availability_code: jint,
+    min_cache_bytes: jlong,
+) -> JLongArrayRaw {
+    if raw_env.is_null()
+        || raw_package_names.is_null()
+        || raw_labels.is_null()
+        || raw_cache_bytes.is_null()
+        || raw_is_self.is_null()
+        || raw_label_available.is_null()
+        || !(0..=2).contains(&availability_code)
+        || min_cache_bytes < 0
+    {
+        return core::ptr::null_mut();
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let package_names = read_string_array(&mut env, raw_package_names)?;
+        let labels = read_string_array(&mut env, raw_labels)?;
+        let cache_bytes = read_long_array(&mut env, raw_cache_bytes)?;
+        let is_self = read_int_array(&mut env, raw_is_self)?;
+        let label_available = read_int_array(&mut env, raw_label_available)?;
+        let count = package_names.len();
+        if labels.len() != count
+            || cache_bytes.len() != count
+            || is_self.len() != count
+            || label_available.len() != count
+        {
+            return Err(());
+        }
+
+        let availability = match availability_code {
+            0 => crate::foreign_cache::ForeignCacheAvailability::Available,
+            1 => crate::foreign_cache::ForeignCacheAvailability::UsageAccessDenied,
+            2 => crate::foreign_cache::ForeignCacheAvailability::UnsupportedAndroidVersion,
+            _ => return Err(()),
+        };
+
+        let mut seen = std::collections::HashSet::with_capacity(count);
+        let mut inputs = Vec::with_capacity(count);
+        let mut original_indices = std::collections::HashMap::with_capacity(count);
+        for index in 0..count {
+            let self_app = match is_self[index] {
+                0 => false,
+                1 => true,
+                _ => return Err(()),
+            };
+            let has_label = match label_available[index] {
+                0 => false,
+                1 => true,
+                _ => return Err(()),
+            };
+            let cache = match cache_bytes[index] {
+                -1 => None,
+                value if value >= 0 => Some(u64::try_from(value).map_err(|_| ())?),
+                _ => return Err(()),
+            };
+            if package_names[index].is_empty() || !seen.insert(package_names[index].clone()) {
+                return Err(());
+            }
+            original_indices.insert(package_names[index].clone(), index);
+            inputs.push(crate::foreign_cache::ForeignCacheInput {
+                package_name: package_names[index].clone(),
+                label: labels[index].clone(),
+                is_self: self_app,
+                cache_bytes: cache,
+                label_available: has_label,
+            });
+        }
+
+        let result = crate::foreign_cache::find_foreign_caches(
+            availability,
+            inputs,
+            u64::try_from(min_cache_bytes).map_err(|_| ())?,
+        );
+        let mut values = Vec::with_capacity(3 + result.entries.len().saturating_mul(2));
+        values.push(availability_code as jlong);
+        values.push(jlong::try_from(result.unavailable_package_stats).map_err(|_| ())?);
+        values.push(jlong::try_from(result.entries.len()).map_err(|_| ())?);
+        for entry in result.entries {
+            let index = *original_indices.get(&entry.package_name).ok_or(())?;
+            values.push(jlong::try_from(index).map_err(|_| ())?);
+            values.push(jlong::try_from(entry.cache_bytes).map_err(|_| ())?);
+        }
+
+        let array = env
+            .new_long_array(i32::try_from(values.len()).map_err(|_| ())?)
+            .map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
+        Ok::<JLongArrayRaw, ()>(array.into_raw())
+    }));
+
+    match result {
+        Ok(Ok(array)) => array,
+        _ => core::ptr::null_mut(),
+    }
+}
+
 /// Removes the public handle and requests cancellation of active work.
 #[no_mangle]
 pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeDestroySession(
