@@ -47,8 +47,6 @@ where
 {
     let inactivity_ms = i64::from(threshold_days).saturating_mul(MILLIS_PER_DAY);
     let cutoff_ms = now_ms.saturating_sub(inactivity_ms);
-    let latest_valid_ms = now_ms.saturating_add(FUTURE_TIMESTAMP_TOLERANCE_MS);
-
     let mut entries = inputs
         .into_iter()
         .enumerate()
