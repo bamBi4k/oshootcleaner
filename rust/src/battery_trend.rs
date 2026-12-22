@@ -197,9 +197,9 @@ mod tests {
     #[test]
     fn estimates_net_discharge_while_externally_powered() {
         let mut estimator = BatteryTrendEstimator::default();
-        estimator.compute(50, true, 1_000);
-        estimator.compute(48, true, 11 * 60_000);
-        let estimate = estimator.compute(46, true, 21 * 60_000);
+        estimator.compute(50, true, 0);
+        estimator.compute(48, true, 10 * 60_000);
+        let estimate = estimator.compute(46, true, 20 * 60_000);
         assert!(estimate.available);
         assert!(estimate.is_charging, "external power metadata is preserved");
         assert!(estimate.minutes > 0);
