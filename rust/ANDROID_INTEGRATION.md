@@ -422,4 +422,27 @@ compares that result against the native calculation. The adapter rejects
 negative inputs and skips comparison if the accounted-byte sum would overflow
 Kotlin's signed `Long` arithmetic. The JNI boundary validates non-negative
 measurements and boolean values and contains panics. No Rust result is
-published. Physical-device parity is pending.
+published. Physical-device parity passed on SM-G988B / Android 13 on
+2026-12-22: `usedBytes=97,533,435,904`.
+
+### Stage 9: foreign-app cache analysis (core ordering correction)
+
+The platform-independent `foreign_cache` module already models explicit
+availability (`Available`, `UsageAccessDenied`, and
+`UnsupportedAndroidVersion`), excludes the cleaner app itself, includes
+system and user apps, applies the inclusive cache threshold, and represents
+unavailable per-package statistics as `None` rather than a zero-byte value.
+
+The Rust ordering now matches Kotlin's stable `sortedByDescending` behavior:
+cache size descending, preserving PackageManager encounter order for equal
+sizes. A host test covers a tie where package-name ordering would otherwise
+change the result. This correction is core-only at this point. No JNI method
+or Kotlin parity diagnostic has been added yet, and no Rust result is used by
+the app.
+
+Next implementation step: add a JNI adapter over a single immutable Kotlin
+PackageManager/StorageStatsManager snapshot. Preserve the Kotlin behavior
+where a per-package query or qualifying label lookup exception omits that
+package. Compare ordered original indices/package identities and byte counts,
+not only aggregate totals. Then validate threshold boundaries, unavailable
+stats, Usage Access denial, empty results, and equal-size ties on device.
