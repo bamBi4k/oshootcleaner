@@ -793,6 +793,126 @@ internal object RustNativeBridge {
     fun analysisSnapshotSummary(handle: Long): LongArray? =
         if (handle <= 0L) null else nativeAnalysisSnapshotSummary(handle)
 
+
+    /**
+     * Reads every owned field back from native memory and validates it against
+     * the Kotlin acquisition result. The wire parser is strict and versioned.
+     */
+    private fun readAnalysisSnapshot(handle: Long): RustAnalysisSnapshotReadback? {
+        val tokens = nativeReadAnalysisSnapshot(handle) ?: return null
+        return runCatching {
+            var index = 0
+            fun next(): String = tokens.getOrNull(index++)
+                ?: throw IllegalArgumentException("Truncated native snapshot")
+            fun number(): Long = next().toLong().also { require(it >= 0L) }
+            fun integer(): Int = number().also { require(it <= Int.MAX_VALUE.toLong()) }.toInt()
+            fun flag(): Boolean = next().toInt().also { require(it in 0..1) } == 1
+            fun section(): RustAnalysisSectionState {
+                val status = next().toInt().also { require(it in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED) }
+                val failed = number()
+                val hasData = flag()
+                require((status == SNAPSHOT_COMPLETE || status == SNAPSHOT_PARTIAL ||
+                    status == SNAPSHOT_FAILED) == hasData || status == SNAPSHOT_FAILED && !hasData)
+                require(status == SNAPSHOT_PARTIAL || failed == 0L)
+                return RustAnalysisSectionState(status, failed, hasData)
+            }
+            fun file(): RustAnalysisFileSnapshot = RustAnalysisFileSnapshot(
+                next(), next(), next(), next(), number(), flag(), number(),
+            )
+            fun rowsCount(): Int = integer().also {
+                require(it <= tokens.size - index)
+            }
+
+            require(next() == "1") { "Unsupported native snapshot wire version" }
+            val generatedAtMs = number()
+            val allFiles = flag()
+            val usage = flag()
+
+            val cacheState = section()
+            val cache = if (cacheState.hasData) LongArray(4) { number() } else null
+
+            val largeState = section()
+            val large = if (largeState.hasData) List(rowsCount()) { file() } else null
+
+            val downloadsState = section()
+            val downloads = if (downloadsState.hasData) LongArray(3) { number() } else null
+
+            val duplicatesState = section()
+            val duplicates = if (duplicatesState.hasData) List(rowsCount()) {
+                val hash = next()
+                val size = number()
+                val wasted = number()
+                val files = List(rowsCount()) { file() }
+                require(files.size >= 2 && files.all { it.sizeBytes == size })
+                RustAnalysisDuplicateSnapshot(hash, size, wasted, files)
+            } else null
+
+            val unusedState = section()
+            val insufficient = if (unusedState.hasData) flag() else null
+            val days = if (unusedState.hasData) integer() else null
+            val unused = if (unusedState.hasData) List(rowsCount()) {
+                RustAnalysisUnusedAppSnapshot(next(), next(), number())
+            } else null
+
+            val foreignState = section()
+            val foreign = if (foreignState.hasData) List(rowsCount()) {
+                RustAnalysisForeignCacheSnapshot(next(), next(), number())
+            } else null
+            require(index == tokens.size) { "Unexpected trailing native snapshot tokens" }
+
+            RustAnalysisSnapshotReadback(
+                generatedAtMs, allFiles, usage, cacheState, cache, largeState, large,
+                downloadsState, downloads, duplicatesState, duplicates, unusedState,
+                insufficient, days, unused, foreignState, foreign,
+            )
+        }.getOrNull()
+    }
+
+    private fun RustAnalysisSnapshotReadback.matches(
+        result: AnalysisResult,
+        generatedAtMs: Long,
+    ): Boolean {
+        fun complete(state: RustAnalysisSectionState) =
+            state.status == SNAPSHOT_COMPLETE && state.failedItems == 0L && state.hasData
+        val cacheValue = result.cache
+        val downloadsValue = result.downloads
+        val expectedLarge = result.bigFiles.map {
+            RustAnalysisFileSnapshot(it.uri.toString(), it.name, it.path, it.location,
+                it.sizeBytes, it.isMedia, it.modifiedTime)
+        }
+        val expectedDuplicates = result.duplicateGroups.map { group ->
+            RustAnalysisDuplicateSnapshot(group.hash, group.sizeBytes, group.wastedBytes,
+                group.files.map {
+                    RustAnalysisFileSnapshot(it.uri.toString(), it.name, it.path, it.location,
+                        it.sizeBytes, it.isMedia, it.modifiedTime)
+                })
+        }
+        val expectedUnused = result.unusedApps.apps.map {
+            RustAnalysisUnusedAppSnapshot(it.packageName, it.label, it.lastUsedMs)
+        }
+        val expectedForeign = result.foreignCaches.map {
+            RustAnalysisForeignCacheSnapshot(it.packageName, it.label, it.cacheBytes)
+        }
+        return generatedAtMs == this.generatedAtMs &&
+            hasAllFilesAccess == result.hasAllFilesAccess &&
+            hasUsageAccess == result.hasUsageAccess &&
+            complete(cacheState) && cache?.contentEquals(longArrayOf(
+                cacheValue.appCacheBytes, cacheValue.appCacheFiles.toLong(),
+                cacheValue.externalCacheBytes, cacheValue.externalCacheFiles.toLong(),
+            )) == true &&
+            complete(largeFilesState) && largeFiles == expectedLarge &&
+            complete(downloadsState) && downloads?.contentEquals(longArrayOf(
+                downloadsValue.count.toLong(), downloadsValue.totalBytes,
+                downloadsValue.oldestTimestampMs,
+            )) == true &&
+            complete(duplicatesState) && duplicates == expectedDuplicates &&
+            complete(unusedAppsState) &&
+            insufficientHistory == result.unusedApps.insufficientHistory &&
+            daysOfHistoryAvailable == result.unusedApps.daysOfHistoryAvailable &&
+            unusedApps == expectedUnused &&
+            complete(foreignCachesState) && foreignCaches == expectedForeign
+    }
+
     /**
      * Diagnostic-only deep transfer of the current Kotlin AnalysisResult.
      * The native snapshot is always destroyed after its summary is checked.
@@ -872,7 +992,9 @@ internal object RustNativeBridge {
                     foreign.map { it.cacheBytes }.toLongArray(),
                 ))) return null
 
-            val readback = readAnalysisSnapshot(handle) ?: return null\n            if (!readback.matches(result, generatedAtMs)) return null\n            val summary = analysisSnapshotSummary(handle) ?: return null
+            val readback = readAnalysisSnapshot(handle) ?: return null
+            if (!readback.matches(result, generatedAtMs)) return null
+            val summary = analysisSnapshotSummary(handle) ?: return null
             val expectedRecords = large.size.toLong() +
                 duplicateFiles.size.toLong() +
                 unused.apps.size.toLong() +
