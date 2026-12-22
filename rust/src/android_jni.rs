@@ -42,7 +42,7 @@ use jni::sys::{
 };
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use crate::duplicate_verification::{
     verify_candidate_files, DuplicateHashFailureKind, DuplicateHashStage,
@@ -55,7 +55,7 @@ use crate::jni_contract::{
     NativeVerifiedGroup, DUPLICATE_SCAN_CONTRACT_VERSION,
 };
 use crate::native_sessions::NativeSessionRegistry;
-use crate::owned_fd::take_owned_file_descriptor;
+use crate::owned_fd::{take_owned_file_descriptor, CancellableFile};
 
 /// Version of the Kotlin/Rust bridge contract.
 ///
@@ -457,7 +457,9 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
             };
             // SAFETY: the Kotlin callback transfers exclusive ownership
             // of this freshly detached descriptor to the native caller.
-            unsafe { take_owned_file_descriptor(raw_fd) }
+            let file = unsafe { take_owned_file_descriptor(raw_fd) }?;
+            let reader_session = Arc::clone(&session);
+            Ok(CancellableFile::new(file, move || reader_session.is_cancelled()))
         })
         .map_err(|_| ())?;
 
