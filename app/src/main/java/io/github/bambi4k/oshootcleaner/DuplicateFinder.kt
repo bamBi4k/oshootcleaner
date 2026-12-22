@@ -6,10 +6,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.InternalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
@@ -265,7 +262,6 @@ object DuplicateFinder {
      * Kotlin remains authoritative until real-device content parity is proven.
      * A failed descriptor open/read/seek invalidates the entire native result.
      */
-    @OptIn(InternalCoroutinesApi::class)
     private suspend fun verifyContentWithRust(
         context: Context,
         entries: List<Entry>,
@@ -292,27 +288,11 @@ object DuplicateFinder {
         }
         if (handle <= 0L) return@withContext null
 
-        // JNI verification is synchronous and cannot observe coroutine
-        // cancellation by itself. Register an immediate cancellation handler
-        // so the parent scan can signal the native session from another thread.
-        val coroutineJob = currentCoroutineContext()[Job]
-        val cancellationHandle = coroutineJob?.invokeOnCompletion(
-            onCancelling = true,
-            invokeImmediately = true
-        ) { cause ->
-            if (cause != null) {
-                val cancelStatus = try {
-                    RustNativeBridge.cancelSession(handle)
-                } catch (_: Throwable) {
-                    RustNativeBridge.STATUS_INTERNAL_ERROR
-                }
-                android.util.Log.i(
-                    "RustNativeBridge",
-                    "Coroutine cancellation forwarded to native session: " +
-                        "handle=$handle, status=$cancelStatus"
-                )
-            }
-        }
+        // Use the same cancellation bridge exercised by the instrumentation test.
+        val cancellationHandle = registerNativeSessionCancellation(
+            currentCoroutineContext()[kotlinx.coroutines.Job],
+            handle,
+        )
 
         try {
             val result = RustNativeBridge.verifyDuplicateCandidates(
