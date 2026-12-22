@@ -165,8 +165,10 @@ cd E:\OhShootCleaner
 .\gradlew.bat :app:assembleDebug -PbuildRustAndroid=true
 ```
 
-The device milestone should create one snapshot from the Kotlin
-`AnalysisResult`, transfer all six sections and permissions, check every
-return code, compare the native summary against Kotlin-derived counts, and
-destroy the handle in a `finally` block. Production UI state must continue to
-use the Kotlin result during this diagnostic phase.
+The current diagnostic hook is called from `scanEverything` after the
+Kotlin `AnalysisResult` is assembled. It creates one snapshot, transfers all
+six sections and permissions, checks every setter result, compares the native
+summary against Kotlin-derived counts, and destroys the handle in a
+`finally` block. A successful device run logs
+`Analysis snapshot transfer PASSED`. Production UI state continues to use the
+Kotlin result during this diagnostic phase.
