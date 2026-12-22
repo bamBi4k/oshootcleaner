@@ -24,6 +24,9 @@ pub struct ForeignCacheInput {
     pub is_self: bool,
     /// `None` means the per-package query failed or was unavailable.
     pub cache_bytes: Option<u64>,
+    /// Whether Android successfully resolved the label. This is consulted only
+    /// for rows that meet the threshold, matching Kotlin's lazy label lookup.
+    pub label_available: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -77,7 +80,7 @@ where
                 return None;
             };
 
-            if cache_bytes < min_cache_bytes {
+            if cache_bytes < min_cache_bytes || !input.label_available {
                 return None;
             }
 
@@ -111,6 +114,7 @@ mod tests {
             label: package_name.to_owned(),
             is_self,
             cache_bytes,
+            label_available: true,
         }
     }
 
@@ -181,6 +185,15 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["b.user", "z.system", "a.system"]
         );
+    }
+
+    #[test]
+    fn qualifying_rows_with_unavailable_labels_are_omitted_without_counting_stats_failure() {
+        let mut row = input("label-failure", Some(100), false);
+        row.label_available = false;
+        let result = find_foreign_caches(ForeignCacheAvailability::Available, [row], 1);
+        assert!(result.entries.is_empty());
+        assert_eq!(result.unavailable_package_stats, 0);
     }
 
     #[test]
