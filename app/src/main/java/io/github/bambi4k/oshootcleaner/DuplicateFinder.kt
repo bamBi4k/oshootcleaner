@@ -344,8 +344,10 @@ object DuplicateFinder {
         kotlinGroups: List<List<Entry>>,
         nativeGroups: List<RustNativeVerifiedGroup>
     ) {
-        val indexByCanonicalKey = entries.mapIndexed { index, entry ->
-            entry.canonicalKey to index
+        // exactGroup() exposes BigFile instances, not Entry instances.
+        // Match them back to the original MediaStore snapshot by URI.
+        val indexByUri = entries.mapIndexed { index, entry ->
+            entry.file.uri.toString() to index
         }.toMap()
 
         data class GroupSignature(
@@ -371,7 +373,7 @@ object DuplicateFinder {
         val expectedGroups = kotlinGroups.map { members ->
             val ordered = exactGroup(members).files
             val indices = ordered.mapNotNull { file ->
-                indexByCanonicalKey[file.canonicalKey]
+                indexByUri[file.uri.toString()]
             }
             GroupSignature(
                 sizeBytes = ordered.first().sizeBytes,
