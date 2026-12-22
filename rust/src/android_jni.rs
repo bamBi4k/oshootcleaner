@@ -10,7 +10,7 @@ use std::ffi::CString;
 
 #[cfg(target_os = "android")]
 #[link(name = "log")]
-unsafe extern "C" {
+extern "C" {
     fn __android_log_write(priority: i32, tag: *const i8, text: *const i8) -> i32;
 }
 
