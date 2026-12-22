@@ -452,10 +452,15 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     };
     for (index, token) in tokens.iter().enumerate() {
         let Ok(value) = env.new_string(token) else { return std::ptr::null_mut(); };
-        if env.set_object_array_element(&array, index as i32, value.as_ref()).is_err() {
+        let raw_value = value.as_raw();
+        if env.set_object_array_element(
+            &array,
+            index as i32,
+            unsafe { JObject::from_raw(raw_value) },
+        ).is_err() {
             return std::ptr::null_mut();
         }
-        if env.delete_local_ref(value).is_err() {
+        if env.delete_local_ref(unsafe { JObject::from_raw(raw_value) }).is_err() {
             return std::ptr::null_mut();
         }
     }
