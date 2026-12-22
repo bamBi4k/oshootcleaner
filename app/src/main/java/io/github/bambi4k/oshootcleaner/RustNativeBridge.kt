@@ -834,8 +834,8 @@ internal object RustNativeBridge {
                 foreign.size.toLong()
             if (summary.size != 6 || summary[1] != 6L || summary[2] != 1L ||
                 summary[3] != expectedRecords ||
-                summary[4] != if (result.hasAllFilesAccess) 1L else 0L ||
-                summary[5] != if (result.hasUsageAccess) 1L else 0L
+                summary[4] != (if (result.hasAllFilesAccess) 1L else 0L) ||
+                summary[5] != (if (result.hasUsageAccess) 1L else 0L)
             ) return null
             return summary
         } finally {
