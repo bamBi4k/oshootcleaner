@@ -277,6 +277,11 @@ internal object RustNativeBridge {
                 stage !in 1L..2L ||
                 failureStatus !in STATUS_OK.toLong()..STATUS_INTERNAL_ERROR.toLong()
             ) return null
+            android.util.Log.w(
+                "RustNativeBridge",
+                "Native verification file failure: index=$fileIndex, " +
+                    "stage=$stage (1=fingerprint, 2=fullHash), status=$failureStatus"
+            )
         }
 
         return RustNativeVerificationResult(
