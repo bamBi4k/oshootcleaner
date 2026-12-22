@@ -285,7 +285,7 @@ mod tests {
             .map(|index| (index % 239) as u8)
             .collect::<Vec<_>>();
         let expected =
-            content_fingerprint(&mut Cursor::new(bytes.clone()), bytes.len() as u64).unwrap();
+            crate::content_fingerprint(&mut Cursor::new(bytes.clone()), bytes.len() as u64).unwrap();
         let mut reader = NonSeekableReader {
             inner: Cursor::new(bytes.clone()),
         };
