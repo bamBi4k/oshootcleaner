@@ -355,9 +355,7 @@ private object BatteryTrendHistoryStore {
             .takeLast(MAX_SAMPLES)
 
         if (parsed.size < 2 ||
-            parsed.zipWithNext().any { (x, y) ->
-                y.timestampMs <= x.timestampMs || y.isCharging != x.isCharging
-            }
+            parsed.zipWithNext().any { (x, y) -> y.timestampMs <= x.timestampMs }
         ) return emptyList()
         return parsed
     }
@@ -389,11 +387,8 @@ private class BatteryPercentageTrendEstimator {
 
     private data class Sample(val percent: Int, val atMs: Long)
     private val samples = ArrayDeque<Sample>()
-    private var charging: Boolean? = null
-
     fun restore(observations: List<BatteryTrendObservation>) {
         samples.clear()
-        charging = observations.lastOrNull()?.isCharging
         observations.takeLast(MAX_SAMPLES).forEach {
             samples.addLast(Sample(it.percent, it.timestampMs))
         }
@@ -404,12 +399,11 @@ private class BatteryPercentageTrendEstimator {
 
     fun compute(batteryPercent: Int, isCharging: Boolean, timestampMs: Long): Estimate {
         val percent = batteryPercent.coerceIn(0, 100)
-        if (charging?.let { it != isCharging } == true ||
-            samples.lastOrNull()?.let { timestampMs <= it.atMs } == true
-        ) {
+        // External power state is metadata, not a proxy for net battery direction.
+        // Preserve observations across USB/AC connection transitions.
+        if (samples.lastOrNull()?.let { timestampMs <= it.atMs } == true) {
             samples.clear()
         }
-        charging = isCharging
         val shouldSample = samples.lastOrNull()?.let {
             timestampMs - it.atMs >= MIN_SAMPLE_INTERVAL_MS
         } ?: true
@@ -423,8 +417,8 @@ private class BatteryPercentageTrendEstimator {
         val spanMs = if (samples.size >= 2) {
             samples.last().atMs - samples.first().atMs
         } else 0L
-        val rates = mutableListOf<Double>()
-        var directionalPairs = 0
+        val increasingRates = mutableListOf<Double>()
+        val decreasingRates = mutableListOf<Double>()
         var changedPairs = 0
         for (left in 0 until samples.size) {
             for (right in left + 1 until samples.size) {
@@ -435,15 +429,25 @@ private class BatteryPercentageTrendEstimator {
                 val delta = b.percent - a.percent
                 if (delta == 0) continue
                 changedPairs++
-                val expected = if (isCharging) delta > 0 else delta < 0
-                if (!expected) continue
-                directionalPairs++
                 val magnitude = kotlin.math.abs(delta)
                 if (magnitude >= MIN_DIRECTIONAL_DELTA_PERCENT) {
-                    rates += magnitude.toDouble() * 3_600_000.0 / elapsed.toDouble()
+                    val rate = magnitude.toDouble() * 3_600_000.0 / elapsed.toDouble()
+                    if (delta > 0) increasingRates += rate else decreasingRates += rate
                 }
             }
         }
+
+        val increasingPairs = (0 until samples.size).sumOf { left ->
+            (left + 1 until samples.size).count { right ->
+                val a = samples.elementAt(left)
+                val b = samples.elementAt(right)
+                b.atMs - a.atMs >= MIN_PAIR_SPAN_MS && b.percent > a.percent
+            }
+        }
+        val decreasingPairs = changedPairs - increasingPairs
+        val increasing = increasingPairs > decreasingPairs
+        val directionalPairs = maxOf(increasingPairs, decreasingPairs)
+        val rates = if (increasing) increasingRates else decreasingRates
 
         fun base(
             available: Boolean,
@@ -475,7 +479,7 @@ private class BatteryPercentageTrendEstimator {
         } else rates[middle]
         if (!rate.isFinite() || rate <= 0.0) return base(false)
 
-        val remainingPercent = if (isCharging) 100 - percent else percent
+        val remainingPercent = if (increasing) 100 - percent else percent
         val minutes = (remainingPercent.toDouble() * 60.0 / rate)
             .let { kotlin.math.round(it).toInt().coerceIn(0, 10_080) }
         val sampleFactor = (samples.size.toDouble() / 8.0).coerceAtMost(1.0)
