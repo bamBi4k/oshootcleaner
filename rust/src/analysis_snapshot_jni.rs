@@ -189,7 +189,8 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
                 4 => AnalysisSection::unsupported(),
                 _ => AnalysisSection::failed(Some(rows)),
             };
-        }).map_err(|_| ())
+        }).map_err(|_| ())?;
+        Ok(())
     })));
     match result { Ok(Ok(())) => 0, Ok(Err(())) => 1, Err(_) => 6 }
 }
@@ -235,7 +236,8 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
                 4 => AnalysisSection::unsupported(),
                 _ => AnalysisSection::failed(Some(groups)),
             };
-        }).map_err(|_| ())
+        }).map_err(|_| ())?;
+        Ok(())
     })));
     match result { Ok(Ok(())) => 0, Ok(Err(())) => 1, Err(_) => 6 }
 }
@@ -271,7 +273,8 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
                 4 => AnalysisSection::unsupported(),
                 _ => AnalysisSection::failed(Some(data)),
             };
-        }).map_err(|_| ())
+        }).map_err(|_| ())?;
+        Ok(())
     })));
     match result { Ok(Ok(())) => 0, Ok(Err(())) => 1, Err(_) => 6 }
 }
@@ -302,7 +305,8 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
                 4 => AnalysisSection::unsupported(),
                 _ => AnalysisSection::failed(Some(rows)),
             };
-        }).map_err(|_| ())
+        }).map_err(|_| ())?;
+        Ok(())
     })));
     match result { Ok(Ok(())) => 0, Ok(Err(())) => 1, Err(_) => 6 }
 }
