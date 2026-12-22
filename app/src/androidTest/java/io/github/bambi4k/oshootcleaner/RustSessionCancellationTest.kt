@@ -1,0 +1,119 @@
+package io.github.bambi4k.oshootcleaner
+
+import android.os.ParcelFileDescriptor
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+
+@RunWith(AndroidJUnit4::class)
+class RustSessionCancellationTest {
+    @Test
+    fun coroutineCancellationReachesJniAndDiscardsVerificationResult() = runBlocking {
+        assertTrue("Rust JNI bridge must be loaded", RustNativeBridge.isBridgeCompatible())
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val bytes = ByteArray(16 * 1024) { (it % 251).toByte() }
+        val first = File(context.cacheDir, "rust-cancel-first.bin")
+        val second = File(context.cacheDir, "rust-cancel-second.bin")
+        first.writeBytes(bytes)
+        second.writeBytes(bytes)
+
+        val enteredProvider = CountDownLatch(1)
+        val releaseProvider = CountDownLatch(1)
+        val providerCalls = AtomicInteger()
+        val verificationResult = AtomicReference<RustNativeVerificationResult?>(null)
+        val verificationFailure = AtomicReference<Throwable?>(null)
+        val handle = RustNativeBridge.createVerificationSession()
+        assertTrue("Native verification session creation failed", handle > 0L)
+
+        val verificationJob = launch(Dispatchers.IO) {
+            val cancellationJob: Job? = currentCoroutineContext()[Job]
+            val cancellation = registerNativeSessionCancellation(cancellationJob, handle)
+            try {
+                verificationResult.set(
+                    RustNativeBridge.verifyDuplicateCandidates(
+                        handle = handle,
+                        sizes = longArrayOf(bytes.size.toLong(), bytes.size.toLong()),
+                        candidates = listOf(
+                            RustNativeCandidateGroup(
+                                sizeBytes = bytes.size.toLong(),
+                                fileIndices = intArrayOf(0, 1),
+                            ),
+                        ),
+                        descriptorProvider = RustNativeDescriptorProvider { index ->
+                            if (providerCalls.getAndIncrement() == 0) {
+                                enteredProvider.countDown()
+                                check(releaseProvider.await(10, TimeUnit.SECONDS)) {
+                                    "Test did not release the descriptor provider"
+                                }
+                            }
+                            val file = if (index == 0) first else second
+                            ParcelFileDescriptor.open(
+                                file,
+                                ParcelFileDescriptor.MODE_READ_ONLY,
+                            ).detachFd()
+                        },
+                    ),
+                )
+            } catch (error: Throwable) {
+                verificationFailure.set(error)
+            } finally {
+                cancellation?.dispose()
+            }
+        }
+
+        try {
+            assertTrue(
+                "JNI verification never reached the controlled descriptor callback",
+                enteredProvider.await(10, TimeUnit.SECONDS),
+            )
+
+            verificationJob.cancel()
+            val cancelStatus = RustNativeBridge.cancelSession(handle)
+            // The explicit call above is an idempotent safety check; the
+            // assertion below proves the coroutine callback also ran.
+            assertEquals(RustNativeBridge.STATUS_OK, cancelStatus)
+
+            val cancelling = RustNativeBridge.sessionProgress(handle)
+            assertFalse("Native session disappeared before cleanup", cancelling == null)
+            assertEquals(
+                "Native session did not enter cancelling state",
+                2,
+                cancelling!!.status,
+            )
+
+            releaseProvider.countDown()
+            verificationJob.join()
+
+            assertNull("Cancelled verification must not publish a result", verificationResult.get())
+            assertNull("Verification should stop without throwing into the caller", verificationFailure.get())
+            assertTrue("Descriptor callback was not exercised", providerCalls.get() >= 1)
+        } finally {
+            releaseProvider.countDown()
+            verificationJob.cancelAndJoin()
+            RustNativeBridge.destroySession(handle)
+            assertNull(
+                "Destroyed native session handle must no longer resolve",
+                RustNativeBridge.sessionProgress(handle),
+            )
+            first.delete()
+            second.delete()
+        }
+    }
+}
