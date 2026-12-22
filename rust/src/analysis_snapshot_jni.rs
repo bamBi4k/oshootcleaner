@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 
 use crate::analysis::UnusedAppResult;
 use crate::analysis_data_snapshot::{
-    AnalysisDataSnapshot, AnalysisDuplicateGroup, AnalysisFile, AnalysisPermissions,
+    AnalysisDuplicateGroup, AnalysisFile, AnalysisPermissions,
     UnusedAppsData,
 };
 use crate::analysis_data_snapshot_registry::{
