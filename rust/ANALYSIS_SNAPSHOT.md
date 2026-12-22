@@ -66,6 +66,15 @@ A complete empty list is intentionally different from a not-run section.
 Partial and failed sections can retain rows when the caller has valid partial
 data. Cache and download setters also accept an explicit section status.
 
+The current Kotlin `AnalysisResult` data class does not carry per-section
+availability or failure counts. Therefore the diagnostic
+`validateAnalysisResultTransfer` helper currently marks the six returned
+sections complete. This reflects the shape of the legacy Kotlin result model,
+not proof that every underlying Android query was free of partial provider
+failures. A later parity milestone must add explicit section outcomes at the
+Kotlin acquisition boundary before using these statuses for user-facing
+availability decisions.
+
 ## Transfer layouts
 
 ### Files
