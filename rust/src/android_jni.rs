@@ -1106,7 +1106,6 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 ) -> JLongArrayRaw {
     if raw_env.is_null()
         || !(0..=100).contains(&battery_percent)
-        || charge_counter_uah < 0
         || !matches!(is_charging, 0 | 1)
         || timestamp_ms < 0
         || last_full_charge_ms < 0
