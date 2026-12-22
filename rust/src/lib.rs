@@ -9,6 +9,7 @@ pub mod analysis_pipeline;
 pub mod analysis_snapshot;
 pub mod applications;
 pub mod battery;
+pub mod battery_trend;
 pub mod duplicate_verification;
 pub mod duplicates;
 pub mod foreign_cache;
