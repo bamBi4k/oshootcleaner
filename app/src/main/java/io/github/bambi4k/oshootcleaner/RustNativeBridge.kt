@@ -147,6 +147,12 @@ internal object RustNativeBridge {
         thresholdDays: Int,
     ): LongArray?
 
+    private external fun nativeEstimateBatteryTrend(
+        batteryPercent: Int,
+        isCharging: Int,
+        timestampMs: Long,
+    ): LongArray?
+
     private external fun nativeEstimateBattery(
         batteryPercent: Int,
         chargeCounterUah: Long,
@@ -368,6 +374,30 @@ internal object RustNativeBridge {
      * Returns [estimateAvailable, minutesRemaining, isCharging, minutesToFull,
      * lastFullChargeMs, batteryPercent], or null when the native path fails.
      */
+    /**
+     * Estimates remaining time from timestamped percentage observations.
+     * Returns [available, minutes, isCharging, confidencePermille, sampleCount,
+     * spanMs, batteryPercent], or null when the native path fails.
+     */
+    fun estimateBatteryTrend(
+        batteryPercent: Int,
+        isCharging: Boolean,
+        timestampMs: Long,
+    ): LongArray? {
+        if (batteryPercent !in 0..100 || timestampMs < 0L) return null
+        val result = nativeEstimateBatteryTrend(
+            batteryPercent, if (isCharging) 1 else 0, timestampMs
+        ) ?: return null
+        if (
+            result.size != 7 || result[0] !in 0L..1L ||
+            result[1] !in 0L..(7L * 24L * 60L) ||
+            result[2] !in 0L..1L || result[3] !in 0L..1_000L ||
+            result[4] !in 0L..256L || result[5] < 0L ||
+            result[6] !in 0L..100L
+        ) return null
+        return result
+    }
+
     fun estimateBattery(
         batteryPercent: Int,
         chargeCounterUah: Long,
