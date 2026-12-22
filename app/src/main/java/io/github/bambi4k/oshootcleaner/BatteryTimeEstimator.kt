@@ -353,12 +353,19 @@ private class BatteryPercentageTrendEstimator {
             }
         }
 
-        val base = { available: Boolean, minutes: Int = 0, confidence: Int = 0 ->
-            Estimate(
-                available, minutes, isCharging, confidence,
-                samples.size, spanMs, percent
-            )
-        }
+        fun base(
+            available: Boolean,
+            minutes: Int = 0,
+            confidence: Int = 0,
+        ): Estimate = Estimate(
+            available = available,
+            minutes = minutes,
+            isCharging = isCharging,
+            confidencePermille = confidence,
+            sampleCount = samples.size,
+            spanMs = spanMs,
+            batteryPercent = percent,
+        )
         if (samples.size < 3 || spanMs < MIN_SPAN_MS || rates.isEmpty()) return base(false)
         val consistency = if (changedPairs == 0) 0.0
             else directionalPairs.toDouble() / changedPairs.toDouble()
