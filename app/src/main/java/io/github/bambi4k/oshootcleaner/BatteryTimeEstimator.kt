@@ -134,29 +134,32 @@ object BatteryTimeEstimator {
 
         val estimable = inferredFullUah != null && currentSane && counterMoving
 
+        // Collect and persist percentage history in every build. Rust remains
+        // an opt-in parity diagnostic until its estimator is promoted.
+        if (!trendHistoryRestored) {
+            val restored = BatteryTrendHistoryStore.load(context, now)
+            percentageTrendEstimator.restore(restored)
+            if (BuildConfig.RUST_ANDROID_ENABLED) {
+                restored.forEach { observation ->
+                    RustNativeBridge.estimateBatteryTrend(
+                        observation.percent,
+                        observation.isCharging,
+                        observation.timestampMs,
+                    )
+                }
+            }
+            trendHistoryRestored = true
+        }
+        val trend = percentageTrendEstimator.compute(percent, charging, now)
+        BatteryTrendHistoryStore.save(
+            context,
+            percentageTrendEstimator.snapshot(charging),
+        )
+
         // Keep diagnostics capability-oriented: Android vendors may expose only
         // a subset of fuel-gauge properties, and a rejected sensor must not be
         // mistaken for a broken battery or an application failure.
         if (BuildConfig.RUST_ANDROID_ENABLED) {
-            if (!trendHistoryRestored) {
-                val restored = BatteryTrendHistoryStore.load(context, now)
-                percentageTrendEstimator.restore(restored)
-                if (BuildConfig.RUST_ANDROID_ENABLED) {
-                    restored.forEach { observation ->
-                        RustNativeBridge.estimateBatteryTrend(
-                            observation.percent,
-                            observation.isCharging,
-                            observation.timestampMs,
-                        )
-                    }
-                }
-                trendHistoryRestored = true
-            }
-            val trend = percentageTrendEstimator.compute(percent, charging, now)
-            BatteryTrendHistoryStore.save(
-                context,
-                percentageTrendEstimator.snapshot(charging),
-            )
             val nativeTrend = try {
                 RustNativeBridge.estimateBatteryTrend(percent, charging, now)
             } catch (error: Throwable) {
