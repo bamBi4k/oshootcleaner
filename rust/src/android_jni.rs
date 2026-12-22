@@ -7,11 +7,13 @@
 use core::ffi::c_void;
 #[cfg(target_os = "android")]
 use std::ffi::CString;
+#[cfg(target_os = "android")]
+use std::os::raw::c_char;
 
 #[cfg(target_os = "android")]
 #[link(name = "log")]
 extern "C" {
-    fn __android_log_write(priority: i32, tag: *const i8, text: *const i8) -> i32;
+    fn __android_log_write(priority: i32, tag: *const c_char, text: *const c_char) -> i32;
 }
 
 #[cfg(target_os = "android")]
