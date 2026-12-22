@@ -104,9 +104,25 @@ internal object RustNativeBridge {
         includeInternal: Boolean,
         includeSdCard: Boolean,
     ): LongArray?
+    private external fun nativeSummarizeDownloads(
+        sizes: LongArray,
+        timestampsMs: LongArray,
+    ): LongArray?
 
     fun isBridgeCompatible(): Boolean =
         nativeBridgeVersion() == EXPECTED_BRIDGE_VERSION
+
+    /**
+     * Aggregates a completed Kotlin MediaStore.Downloads snapshot in Rust.
+     * Returns [count, totalBytes, oldestTimestampMs], or null for invalid input.
+     */
+    fun summarizeDownloads(sizes: LongArray, timestampsMs: LongArray): LongArray? {
+        if (sizes.size != timestampsMs.size || sizes.any { it < 0L } ||
+            timestampsMs.any { it < 0L }) return null
+        val result = nativeSummarizeDownloads(sizes, timestampsMs) ?: return null
+        if (result.size != 3 || result.any { it < 0L }) return null
+        return result
+    }
 
     /**
      * Runs Rust large-file filtering over the exact Kotlin MediaStore snapshot.
