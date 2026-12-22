@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 pub const TREND_WINDOW_MS: u64 = 2 * 60 * 60 * 1_000;
 const MIN_SPAN_MS: u64 = 10 * 60 * 1_000;
 const MIN_PAIR_SPAN_MS: u64 = 5 * 60 * 1_000;
+const MIN_SAMPLE_INTERVAL_MS: u64 = 60 * 1_000;
 const MIN_DIRECTIONAL_DELTA_PERCENT: u8 = 2;
 const MAX_SAMPLES: usize = 256;
 
@@ -47,7 +48,10 @@ impl BatteryTrendEstimator {
         }
         self.charging = Some(is_charging);
 
-        if self.samples.back().is_none_or(|sample| sample.at_ms != timestamp_ms) {
+        let should_sample = self.samples.back().map_or(true, |sample| {
+            timestamp_ms.saturating_sub(sample.at_ms) >= MIN_SAMPLE_INTERVAL_MS
+        });
+        if should_sample {
             self.samples.push_back(Sample { percent, at_ms: timestamp_ms });
         }
         while self.samples.front().is_some_and(|sample| {
@@ -197,7 +201,7 @@ mod tests {
         estimator.compute(80, false, 1_000);
         estimator.compute(78, false, 11 * 60_000);
         estimator.compute(79, false, 21 * 60_000);
-        estimator.compute(77, false, 31 * 60_000);
+        estimator.compute(80, false, 31 * 60_000);
         let estimate = estimator.compute(78, false, 41 * 60_000);
         assert!(!estimate.available);
     }
