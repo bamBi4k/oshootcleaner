@@ -29,8 +29,8 @@ class RustSessionCancellationTest {
 
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val bytes = ByteArray(16 * 1024) { (it % 251).toByte() }
-        val first = File(context.cacheDir, "rust-cancel-first.bin")
-        val second = File(context.cacheDir, "rust-cancel-second.bin")
+        val first = File.createTempFile("rust-cancel-first-", ".bin", context.cacheDir)
+        val second = File.createTempFile("rust-cancel-second-", ".bin", context.cacheDir)
         first.writeBytes(bytes)
         second.writeBytes(bytes)
 
@@ -125,7 +125,9 @@ class RustSessionCancellationTest {
             verificationJob.cancelAndJoin()
             // Fallback cleanup only covers an assertion/timeout before the worker
             // reaches its own finally block. The normal assertion checks worker cleanup.
-            RustNativeBridge.destroySession(handle)
+            if (RustNativeBridge.sessionProgress(handle) != null) {
+                RustNativeBridge.destroySession(handle)
+            }
             first.delete()
             second.delete()
         }
