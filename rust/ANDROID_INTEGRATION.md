@@ -451,3 +451,23 @@ published. Positive-result, threshold-boundary, unavailable-query,
 label-resolution-failure, Usage Access denial, and equal-size tie cases remain
 important edge cases; deterministic core/JNI fixtures should cover them, with
 additional device coverage where practical.
+
+### Stage 10: unused-app selection JNI diagnostic
+
+The bridge exposes `nativeFindUnusedApps` over one Kotlin-owned snapshot of
+PackageManager applications and yearly UsageStats timestamps. Kotlin performs
+the Android queries and launcher-intent resolution; Rust receives package
+identity, ApplicationInfo flags, launcher eligibility, self-app status, and
+last-used timestamps. A timestamp of `-1` represents no positive yearly
+UsageStats value.
+
+The Rust core excludes the host app and system-only packages, requires a
+launcher activity, rejects timestamps before 2010 and timestamps more than
+60 seconds in the future, applies the strict inactivity cutoff, and orders
+results oldest-first while preserving PackageManager encounter order for
+equal timestamps. JNI returns original snapshot indices and timestamps.
+Kotlin compares each selected package and timestamp against its own sorted
+result and continues to publish only the Kotlin result.
+
+The diagnostic is integrated but host tests, Android build, and physical-device
+parity validation are pending. No Rust result is published.
