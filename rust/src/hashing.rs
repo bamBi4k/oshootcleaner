@@ -159,7 +159,34 @@ where
     hasher.update([0x01]);
 
     is_cancelled(&mut cancelled)?;
-    reader.seek(SeekFrom::Start(expected_size - FINGERPRINT_BYTES))?;
+    let tail_offset = expected_size - FINGERPRINT_BYTES;
+    match reader.seek(SeekFrom::Start(tail_offset)) {
+        Ok(_) => {}
+        Err(error)
+            if error.kind() == io::ErrorKind::Unsupported
+                || error.raw_os_error() == Some(29) =>
+        {
+            // Some Android ContentResolver descriptors are pipe-backed and
+            // cannot seek. Continue from the current position (just after the
+            // head) and discard the middle using a bounded buffer.
+            let mut remaining = tail_offset - FINGERPRINT_BYTES;
+            let mut discard = [0u8; IO_BUFFER_BYTES];
+            while remaining > 0 {
+                is_cancelled(&mut cancelled)?;
+                let wanted = remaining.min(discard.len() as u64) as usize;
+                let read = reader.read(&mut discard[..wanted])?;
+                is_cancelled(&mut cancelled)?;
+                if read == 0 {
+                    return Err(HashError::Io(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "stream shorter than expected size while skipping to tail",
+                    )));
+                }
+                remaining -= read as u64;
+            }
+        }
+        Err(error) => return Err(HashError::Io(error)),
+    }
     is_cancelled(&mut cancelled)?;
 
     let mut tail = vec![0u8; FINGERPRINT_BYTES as usize];
@@ -230,6 +257,42 @@ mod tests {
             || false,
         )
         .unwrap();
+        assert_eq!(actual, expected);
+    }
+
+    struct NonSeekableReader {
+        inner: Cursor<Vec<u8>>,
+    }
+
+    impl Read for NonSeekableReader {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            self.inner.read(buffer)
+        }
+    }
+
+    impl Seek for NonSeekableReader {
+        fn seek(&mut self, _position: SeekFrom) -> io::Result<u64> {
+            Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "descriptor does not support seeking",
+            ))
+        }
+    }
+
+    #[test]
+    fn large_fingerprint_supports_non_seekable_readers() {
+        let bytes = (0..400_000)
+            .map(|index| (index % 239) as u8)
+            .collect::<Vec<_>>();
+        let expected =
+            content_fingerprint(&mut Cursor::new(bytes.clone()), bytes.len() as u64).unwrap();
+        let mut reader = NonSeekableReader {
+            inner: Cursor::new(bytes.clone()),
+        };
+
+        let actual =
+            content_fingerprint_cancellable(&mut reader, bytes.len() as u64, || false).unwrap();
+
         assert_eq!(actual, expected);
     }
 
