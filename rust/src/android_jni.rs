@@ -42,7 +42,7 @@ use jni::sys::{
 };
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::duplicate_verification::{
     verify_candidate_files, DuplicateHashFailureKind, DuplicateHashStage,
@@ -69,6 +69,7 @@ use crate::storage_scan::{
 pub const JNI_BRIDGE_VERSION: i32 = 1;
 
 static SESSION_REGISTRY: OnceLock<NativeSessionRegistry> = OnceLock::new();
+static BATTERY_ESTIMATOR: OnceLock<Mutex<crate::battery::BatteryEstimator>> = OnceLock::new();
 
 fn registry() -> &'static NativeSessionRegistry {
     SESSION_REGISTRY.get_or_init(NativeSessionRegistry::default)
@@ -1080,6 +1081,61 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         let array = env
             .new_long_array(i32::try_from(values.len()).map_err(|_| ())?)
             .map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
+        Ok::<JLongArrayRaw, ()>(array.into_raw())
+    }));
+
+    match result {
+        Ok(Ok(array)) => array,
+        _ => core::ptr::null_mut(),
+    }
+}
+
+/// Computes a battery estimate from an Android-owned sensor snapshot.
+/// Output: [estimateAvailable, minutesRemaining, isCharging, minutesToFull, lastFullChargeMs, batteryPercent].
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeEstimateBattery(
+    raw_env: *mut JniNativeEnv,
+    _receiver: jobject,
+    battery_percent: jint,
+    charge_counter_uah: jlong,
+    current_now_ua: jint,
+    is_charging: jint,
+    timestamp_ms: jlong,
+    last_full_charge_ms: jlong,
+) -> JLongArrayRaw {
+    if raw_env.is_null()
+        || !(0..=100).contains(&battery_percent)
+        || charge_counter_uah < 0
+        || !matches!(is_charging, 0 | 1)
+        || timestamp_ms < 0
+        || last_full_charge_ms < 0
+    {
+        return core::ptr::null_mut();
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let snapshot = crate::battery::BatterySnapshot {
+            battery_percent: u8::try_from(battery_percent).map_err(|_| ())?,
+            charge_counter_uah,
+            current_now_ua,
+            is_charging: is_charging == 1,
+            timestamp_ms: u64::try_from(timestamp_ms).map_err(|_| ())?,
+            last_full_charge_ms: u64::try_from(last_full_charge_ms).map_err(|_| ())?,
+        };
+        let estimator = BATTERY_ESTIMATOR.get_or_init(|| Mutex::new(crate::battery::BatteryEstimator::default()));
+        let mut estimator = estimator.lock().map_err(|_| ())?;
+        let estimate = estimator.compute(snapshot);
+        let values = [
+            if estimate.estimate_available { 1 } else { 0 },
+            jlong::from(estimate.minutes_remaining),
+            if estimate.is_charging { 1 } else { 0 },
+            jlong::from(estimate.minutes_to_full),
+            jlong::try_from(estimate.last_full_charge_ms).map_err(|_| ())?,
+            jlong::from(estimate.battery_percent),
+        ];
+        let env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let array = env.new_long_array(values.len() as i32).map_err(|_| ())?;
         env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
         Ok::<JLongArrayRaw, ()>(array.into_raw())
     }));
