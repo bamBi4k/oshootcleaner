@@ -147,6 +147,15 @@ internal object RustNativeBridge {
         thresholdDays: Int,
     ): LongArray?
 
+    private external fun nativeEstimateBattery(
+        batteryPercent: Int,
+        chargeCounterUah: Long,
+        currentNowUa: Int,
+        isCharging: Int,
+        timestampMs: Long,
+        lastFullChargeMs: Long,
+    ): LongArray?
+
     /**
      * Builds an app inventory from a completed Kotlin PackageManager /
      * StorageStatsManager snapshot. Each output row is encoded as
@@ -352,6 +361,34 @@ internal object RustNativeBridge {
             previousIndex = index.toInt()
         }
         return encoded
+    }
+
+    /**
+     * Computes a battery estimate from the same sensor snapshot used by Kotlin.
+     * Returns [estimateAvailable, minutesRemaining, isCharging, minutesToFull,
+     * lastFullChargeMs, batteryPercent], or null when the native path fails.
+     */
+    fun estimateBattery(
+        batteryPercent: Int,
+        chargeCounterUah: Long,
+        currentNowUa: Int,
+        isCharging: Boolean,
+        timestampMs: Long,
+        lastFullChargeMs: Long,
+    ): LongArray? {
+        if (batteryPercent !in 0..100 || chargeCounterUah < 0L ||
+            timestampMs < 0L || lastFullChargeMs < 0L) return null
+        val result = nativeEstimateBattery(
+            batteryPercent, chargeCounterUah, currentNowUa,
+            if (isCharging) 1 else 0, timestampMs, lastFullChargeMs
+        ) ?: return null
+        if (
+            result.size != 6 || result[0] !in 0L..1L ||
+            result[1] !in 0L..(7L * 24L * 60L) ||
+            result[2] !in 0L..1L || result[3] !in 0L..(24L * 60L) ||
+            result[4] != lastFullChargeMs || result[5] !in 0L..100L
+        ) return null
+        return result
     }
 
     /**
