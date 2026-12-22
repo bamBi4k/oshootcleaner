@@ -30,7 +30,6 @@ pub struct BatteryTrendEstimate {
 #[derive(Debug, Default)]
 pub struct BatteryTrendEstimator {
     samples: VecDeque<Sample>,
-    charging: Option<bool>,
 }
 
 impl BatteryTrendEstimator {
@@ -41,12 +40,11 @@ impl BatteryTrendEstimator {
         timestamp_ms: u64,
     ) -> BatteryTrendEstimate {
         let percent = battery_percent.min(100);
-        if self.charging.is_some_and(|previous| previous != is_charging)
-            || self.samples.back().is_some_and(|sample| timestamp_ms <= sample.at_ms)
-        {
+        // External power state is metadata, not a proxy for net battery direction.
+        // Preserve observations across USB/AC connection transitions.
+        if self.samples.back().is_some_and(|sample| timestamp_ms <= sample.at_ms) {
             self.samples.clear();
         }
-        self.charging = Some(is_charging);
 
         let should_sample = self.samples.back().map_or(true, |sample| {
             timestamp_ms.saturating_sub(sample.at_ms) >= MIN_SAMPLE_INTERVAL_MS
@@ -67,8 +65,10 @@ impl BatteryTrendEstimator {
             (Some(first), Some(last)) => last.at_ms.saturating_sub(first.at_ms),
             _ => 0,
         };
-        let mut rates = Vec::new();
-        let mut directional_pairs = 0usize;
+        let mut increasing_rates = Vec::new();
+        let mut decreasing_rates = Vec::new();
+        let mut increasing_pairs = 0usize;
+        let mut decreasing_pairs = 0usize;
         let mut changed_pairs = 0usize;
 
         for left in 0..self.samples.len() {
@@ -84,18 +84,27 @@ impl BatteryTrendEstimator {
                     continue;
                 }
                 changed_pairs += 1;
-                let expected = if is_charging { delta > 0 } else { delta < 0 };
-                if !expected {
-                    continue;
-                }
-                directional_pairs += 1;
                 let magnitude = delta.unsigned_abs() as u8;
+                if delta > 0 {
+                    increasing_pairs += 1;
+                } else {
+                    decreasing_pairs += 1;
+                }
                 if magnitude >= MIN_DIRECTIONAL_DELTA_PERCENT {
                     // Percentage points per hour, represented as f64.
-                    rates.push(f64::from(magnitude) * 3_600_000.0 / elapsed as f64);
+                    let rate = f64::from(magnitude) * 3_600_000.0 / elapsed as f64;
+                    if delta > 0 {
+                        increasing_rates.push(rate);
+                    } else {
+                        decreasing_rates.push(rate);
+                    }
                 }
             }
         }
+
+        let increasing = increasing_pairs > decreasing_pairs;
+        let directional_pairs = increasing_pairs.max(decreasing_pairs);
+        let mut rates = if increasing { increasing_rates } else { decreasing_rates };
 
         let mut result = BatteryTrendEstimate {
             is_charging,
@@ -128,7 +137,7 @@ impl BatteryTrendEstimator {
             return result;
         }
 
-        let remaining_percent = if is_charging {
+        let remaining_percent = if increasing {
             100u8.saturating_sub(percent)
         } else {
             percent
