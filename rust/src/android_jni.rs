@@ -698,6 +698,68 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     }
 }
 
+/// Calculates storage breakdown totals from Android-owned aggregate measurements.
+///
+/// Output: [apps, cache, media, downloads, other, hasUsageAccess, hasMediaAccess].
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeCalculateStorageBreakdown(
+    raw_env: *mut JniNativeEnv,
+    _receiver: jobject,
+    total_used_bytes: jlong,
+    apps_bytes: jlong,
+    cache_bytes: jlong,
+    media_bytes: jlong,
+    downloads_bytes: jlong,
+    has_usage_access: jni::sys::jboolean,
+    has_media_access: jni::sys::jboolean,
+) -> JLongArrayRaw {
+    if raw_env.is_null()
+        || total_used_bytes < 0
+        || apps_bytes < 0
+        || cache_bytes < 0
+        || media_bytes < 0
+        || downloads_bytes < 0
+        || has_usage_access > 1
+        || has_media_access > 1
+    {
+        return core::ptr::null_mut();
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let totals = crate::storage::StorageTotals {
+            apps_bytes: u64::try_from(apps_bytes).map_err(|_| ())?,
+            cache_bytes: u64::try_from(cache_bytes).map_err(|_| ())?,
+            media_bytes: u64::try_from(media_bytes).map_err(|_| ())?,
+            downloads_bytes: u64::try_from(downloads_bytes).map_err(|_| ())?,
+            other_bytes: 0,
+        };
+        let breakdown = crate::storage_breakdown::calculate_storage_breakdown(
+            u64::try_from(total_used_bytes).map_err(|_| ())?,
+            totals,
+            has_usage_access != 0,
+            has_media_access != 0,
+        );
+        let values = [
+            jlong::try_from(breakdown.apps_bytes).map_err(|_| ())?,
+            jlong::try_from(breakdown.cache_bytes).map_err(|_| ())?,
+            jlong::try_from(breakdown.photos_videos_bytes).map_err(|_| ())?,
+            jlong::try_from(breakdown.downloads_bytes).map_err(|_| ())?,
+            jlong::try_from(breakdown.other_bytes).map_err(|_| ())?,
+            if breakdown.has_usage_access { 1 } else { 0 },
+            if breakdown.has_media_access { 1 } else { 0 },
+        ];
+        let array = env.new_long_array(values.len() as i32).map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
+        Ok::<JLongArrayRaw, ()>(array.into_raw())
+    }));
+
+    match result {
+        Ok(Ok(array)) => array,
+        _ => core::ptr::null_mut(),
+    }
+}
+
 /// Builds the deterministic Rust app inventory from an Android-owned snapshot.
 ///
 /// Output encoding: [rowCount, originalIndex, totalBytes, appBytes,
