@@ -95,9 +95,64 @@ internal object RustNativeBridge {
         modifiedTimes: LongArray,
         minimumSizeBytes: Long,
     ): LongArray?
+    private external fun nativeFilterLargeFiles(
+        uris: Array<String>,
+        locations: Array<String>,
+        sizes: LongArray,
+        volumeCodes: IntArray,
+        thresholdBytes: Long,
+        includeInternal: Boolean,
+        includeSdCard: Boolean,
+    ): LongArray?
 
     fun isBridgeCompatible(): Boolean =
         nativeBridgeVersion() == EXPECTED_BRIDGE_VERSION
+
+    /**
+     * Runs Rust large-file filtering over the exact Kotlin MediaStore snapshot.
+     * Returned values are indices into the original input arrays. The host
+     * remains responsible for MediaStore enumeration and category selection.
+     */
+    fun filterLargeFiles(
+        uris: Array<String>,
+        locations: Array<String>,
+        sizes: LongArray,
+        volumeCodes: IntArray,
+        thresholdBytes: Long,
+        includeInternal: Boolean,
+        includeSdCard: Boolean,
+    ): IntArray? {
+        val count = uris.size
+        if (
+            locations.size != count ||
+            sizes.size != count ||
+            volumeCodes.size != count ||
+            thresholdBytes < 0L ||
+            sizes.any { it < 0L } ||
+            volumeCodes.any { it !in 0..2 }
+        ) return null
+
+        val encoded = nativeFilterLargeFiles(
+            uris,
+            locations,
+            sizes,
+            volumeCodes,
+            thresholdBytes,
+            includeInternal,
+            includeSdCard,
+        ) ?: return null
+
+        val indices = IntArray(encoded.size)
+        val seen = HashSet<Int>(encoded.size)
+        for (position in encoded.indices) {
+            val value = encoded[position]
+            if (value < 0L || value >= count.toLong()) return null
+            val index = value.toInt()
+            if (!seen.add(index)) return null
+            indices[position] = index
+        }
+        return indices
+    }
 
     /**
      * Builds metadata-only candidate groups. The input arrays must contain
