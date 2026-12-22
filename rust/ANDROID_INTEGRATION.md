@@ -1,6 +1,6 @@
 # Android integration architecture
 
-> **Current status note (2026-12-22):** Rust host tests previously passed (14 unit and 6 parity tests), and all three Android instrumentation tests passed on SM-G988B / Android 13. The tests cover coroutine cancellation during descriptor acquisition, cancellation while a pipe-backed descriptor waits for data, and 64 repeated native session create/cancel/destroy cycles. Real MediaStore duplicate candidate and full verification parity passed for a 9,156-file snapshot. Large-file metadata parity passed for the observed 83-row input. Download aggregation JNI parity subsequently passed on-device for 190 rows totaling 2,121,159,006 bytes. Kotlin remains authoritative for all published analysis results.
+> **Current status note (2026-12-22):** All three Android instrumentation tests passed on SM-G988B / Android 13, covering coroutine cancellation during descriptor acquisition, cancellation while a pipe-backed descriptor waits for data, and 64 repeated native session create/cancel/destroy cycles. Real MediaStore duplicate candidate and full verification parity passed for a 9,156-file snapshot. Large-file metadata parity passed for 83 rows; download aggregation parity passed for 190 rows totaling 2,121,159,006 bytes; app inventory parity passed for 452 installed packages and 404 entries; storage breakdown parity passed; and foreign-cache parity passed for 452 installed packages with 0 qualifying entries and 0 unavailable stats queries. Kotlin remains authoritative for all published analysis results.
 
 Status: Duplicate JNI and cancellation validation, large-file metadata parity, and download aggregation parity passed on the physical device. Provider-specific readiness/seekability behavior and broader multi-volume testing remain open.
 Target branch: `experimental-rust`
@@ -427,7 +427,7 @@ published. Physical-device parity passed on SM-G988B / Android 13 on
 
 ### Stage 9: foreign-app cache analysis JNI diagnostic
 
-The bridge now exposes `nativeFindForeignCaches` over one Kotlin-owned
+The bridge exposes `nativeFindForeignCaches` over one Kotlin-owned
 PackageManager/StorageStatsManager snapshot. The input includes package names,
 labels, cache bytes (`-1` means a failed per-package stats query), self-app
 flags, label-resolution flags, availability code, and the inclusive minimum
@@ -441,11 +441,13 @@ rows. A qualifying label lookup failure is omitted without incrementing the
 unavailable stats count, matching the existing Kotlin try/catch behavior.
 Kotlin continues to query Android APIs and publish its own sorted result; it
 compares exact original package indices and cache byte values. Usage Access
-denial and unsupported API availability are represented explicitly. The
-diagnostic is integrated but host/Android build and physical-device validation
-are pending. No Rust result is published.
-PackageManager/StorageStatsManager snapshot. Preserve the Kotlin behavior
-where a per-package query or qualifying label lookup exception omits that
-package. Compare ordered original indices/package identities and byte counts,
-not only aggregate totals. Then validate threshold boundaries, unavailable
-stats, Usage Access denial, empty results, and equal-size ties on device.
+denial and unsupported API availability are represented explicitly.
+
+Physical-device parity passed on SM-G988B / Android 13 on 2026-12-22:
+452 installed packages, 0 qualifying entries, and 0 unavailable per-package
+stats queries. This validates the real-device empty-result path and exact
+snapshot comparison. Kotlin remains authoritative and no Rust result is
+published. Positive-result, threshold-boundary, unavailable-query,
+label-resolution-failure, Usage Access denial, and equal-size tie cases remain
+important edge cases; deterministic core/JNI fixtures should cover them, with
+additional device coverage where practical.
