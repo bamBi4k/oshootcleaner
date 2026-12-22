@@ -1478,14 +1478,18 @@ private suspend fun scanEverything(
             hasUsageAccess = UnusedAppsFinder.hasUsageAccess(context)
         )
         if (analysisRun > 0L) {
-            val snapshot = RustNativeBridge.validateAnalysisResultTransfer(
-                result,
-                System.currentTimeMillis(),
-            )
+            val transfer = runCatching {
+                RustNativeBridge.validateAnalysisResultTransfer(
+                    result,
+                    System.currentTimeMillis(),
+                )
+            }
+            val snapshot = transfer.getOrNull()
             if (snapshot == null) {
                 android.util.Log.w(
                     "RustNativeBridge",
-                    "Analysis snapshot transfer parity FAILED"
+                    "Analysis snapshot transfer parity FAILED: " +
+                        (transfer.exceptionOrNull()?.message ?: "native validation rejected the snapshot")
                 )
             } else {
                 android.util.Log.i(
