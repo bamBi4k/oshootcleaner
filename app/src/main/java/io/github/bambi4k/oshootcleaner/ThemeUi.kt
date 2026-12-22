@@ -125,7 +125,7 @@ fun StatCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = if (compactHeader) 0.35.sp else 1.sp,
-                    modifier = Modifier.weight(if (compactHeader) 0.42f else 0.44f),
+                    modifier = Modifier.weight(if (compactHeader) 0.56f else 0.44f),
                     maxLines = 2,
                     softWrap = true
                 )
@@ -136,7 +136,7 @@ fun StatCard(
                     color = theme.fontsHeadings,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(if (compactHeader) 0.58f else 0.56f),
+                    modifier = Modifier.weight(if (compactHeader) 0.44f else 0.56f),
                     maxLines = 2,
                     softWrap = true,
                     textAlign = TextAlign.End
