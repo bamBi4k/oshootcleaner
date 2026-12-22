@@ -72,6 +72,15 @@ internal object RustNativeBridge {
     }
 
     external fun nativeBridgeVersion(): Int
+    private external fun nativeCreateAnalysisRun(): Long
+    private external fun nativeBeginAnalysisStage(handle: Long, stage: Int): Int
+    private external fun nativeCompleteAnalysisStage(handle: Long, stage: Int): Int
+    private external fun nativeFinishAnalysisRun(handle: Long): Int
+    private external fun nativeFailAnalysisRun(handle: Long): Int
+    private external fun nativeCancelAnalysisRun(handle: Long): Int
+    private external fun nativeAnalysisRunProgress(handle: Long): LongArray?
+    private external fun nativeDestroyAnalysisRun(handle: Long): Int
+
     private external fun nativeCreateSession(): Long
     private external fun nativeCreateVerificationSession(): Long
     private external fun nativeVerifyDuplicateCandidates(
@@ -588,6 +597,33 @@ internal object RustNativeBridge {
         if (fd < 0 || expectedSize < 0L) return null
         return nativeFingerprintDetachedDescriptor(fd, expectedSize)
     }
+
+
+    // Full Analysis screen lifecycle. Stage IDs follow the exact scanEverything order.
+    const val ANALYSIS_STAGE_OWN_CACHE = 1
+    const val ANALYSIS_STAGE_LARGE_FILES = 2
+    const val ANALYSIS_STAGE_DOWNLOADS = 3
+    const val ANALYSIS_STAGE_DUPLICATES = 4
+    const val ANALYSIS_STAGE_UNUSED_APPS = 5
+    const val ANALYSIS_STAGE_FOREIGN_CACHES = 6
+
+    fun createAnalysisRun(): Long = nativeCreateAnalysisRun()
+    fun beginAnalysisStage(handle: Long, stage: Int): Int =
+        if (handle <= 0L || stage !in 1..6) STATUS_INVALID_ARGUMENT
+        else nativeBeginAnalysisStage(handle, stage)
+    fun completeAnalysisStage(handle: Long, stage: Int): Int =
+        if (handle <= 0L || stage !in 1..6) STATUS_INVALID_ARGUMENT
+        else nativeCompleteAnalysisStage(handle, stage)
+    fun finishAnalysisRun(handle: Long): Int =
+        if (handle <= 0L) STATUS_INVALID_HANDLE else nativeFinishAnalysisRun(handle)
+    fun failAnalysisRun(handle: Long): Int =
+        if (handle <= 0L) STATUS_INVALID_HANDLE else nativeFailAnalysisRun(handle)
+    fun cancelAnalysisRun(handle: Long): Int =
+        if (handle <= 0L) STATUS_INVALID_HANDLE else nativeCancelAnalysisRun(handle)
+    fun analysisRunProgress(handle: Long): LongArray? =
+        if (handle <= 0L) null else nativeAnalysisRunProgress(handle)
+    fun destroyAnalysisRun(handle: Long): Int =
+        if (handle <= 0L) STATUS_INVALID_HANDLE else nativeDestroyAnalysisRun(handle)
 
     /** Creates a native session, or returns zero if creation failed. */
     fun createSession(): Long = nativeCreateSession()
