@@ -354,7 +354,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         tokens.push(value.to_string());
     }
     fn section<T>(tokens: &mut Vec<String>, section: &AnalysisSection<T>) {
-        match section.status {
+        match &section.status {
             crate::analysis_snapshot::SectionStatus::NotRun => {
                 push(tokens, 0); push(tokens, 0); push(tokens, 0);
             }
@@ -362,7 +362,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
                 push(tokens, 1); push(tokens, 0); push(tokens, 1);
             }
             crate::analysis_snapshot::SectionStatus::Partial { failed_items } => {
-                push(tokens, 2); push(tokens, failed_items); push(tokens, 1);
+                push(tokens, 2); push(tokens, *failed_items); push(tokens, 1);
             }
             crate::analysis_snapshot::SectionStatus::PermissionDenied => {
                 push(tokens, 3); push(tokens, 0); push(tokens, 0);
