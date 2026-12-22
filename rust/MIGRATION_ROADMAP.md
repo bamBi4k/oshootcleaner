@@ -45,7 +45,11 @@ Still open:
 
 ### 2. Analysis metadata processing
 
-Migrate and validate the pure processing portions of large-file filtering, download aggregation, duplicate metadata preparation, and result ordering. Android continues to query MediaStore and resolve permissions/URIs. Do not assume the existing Rust storage model matches Kotlin: first reconcile category, volume, MIME/extension, path, threshold, ordering, and overflow semantics with fixtures.
+**In progress: large-file metadata filtering has an opt-in JNI diagnostic path.** Kotlin still owns MediaStore collection queries, permission behavior, category selection, and published results. In Rust-enabled builds, the host submits the same already-enumerated rows to Rust; Rust applies the inclusive size threshold, the host-provided legacy volume classification, URI deduplication, and stable descending-size ordering. The original Kotlin indices are compared against Rust's output and logged. No Rust result is published.
+
+The first adapter intentionally mirrors the current Kotlin path-string volume heuristic rather than pretending it has authoritative MediaStore volume identity. The next step is to improve the Android adapter and define real multi-volume semantics before migrating volume selection. Category selection remains Kotlin-owned because the current BigFile DTO does not retain the originating MediaStore category.
+
+Next: validate parity on-device with empty, tied-size, duplicate-URI, and internal/removable-scope cases; then expose download-row aggregation through JNI and compare exact totals and timestamps. Android continues to own MediaStore queries, permissions, URI construction, and zero-size resolution. Reconcile MIME/extension, path, and overflow semantics before any production-path switch.
 
 ### 3. App inventory and unused-app selection
 
