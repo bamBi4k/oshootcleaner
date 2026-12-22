@@ -105,7 +105,7 @@ where
 
     // Stable sorting preserves MediaStore encounter order for equal-size files,
     // matching Kotlin's sortedByDescending behavior.
-    output.sort_by(|left, right| right.size_bytes.cmp(&left.size_bytes));
+    output.sort_by_key(|entry| std::cmp::Reverse(entry.size_bytes));
     output
 }
 
