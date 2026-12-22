@@ -23,10 +23,12 @@ Validated:
 - Descriptor reads now use a cancellation-aware `poll` loop with 50 ms intervals, allowing cancellation while pipe-backed/provider reads are waiting for data.
 - Host tests cover cancellation with the peer still open, plus successful pipe payload reads and EOF handling.
 - Android instrumentation covers cancellation with a pipe writer deliberately left open, and now includes a 64-iteration create/cancel/destroy handle-isolation stress test. The latest additions require a fresh local test run.
-- The original coroutine-to-JNI cancellation instrumentation test passed on SM-G988B / Android 13 on 2026-12-22.
+- All three Android instrumentation tests passed on SM-G988B / Android 13 on 2026-12-22, including pollable-descriptor cancellation and the 64-iteration session lifecycle stress test.
+- Rust host tests passed: 14 unit tests and 6 parity tests on 2026-12-22.
+- Real MediaStore candidate and full duplicate-verification parity passed on a 9,156-file snapshot on 2026-12-22.
 
 Still open:
-- Confirm the new pollable-descriptor read and 64-iteration session lifecycle instrumentation tests on the physical device.
+- Stress provider descriptors with different seekability/readiness behavior; `poll` support and readiness semantics can vary by descriptor type.
 - Stress provider descriptors with different seekability/readiness behavior; `poll` support and readiness semantics can vary by descriptor type.
 - Repeated cancellation/session lifecycle stress under longer-running workloads.
 - Broader real-device datasets, multiple storage volumes, provider edge cases, and repeated parity runs.
@@ -45,11 +47,13 @@ Still open:
 
 ### 2. Analysis metadata processing
 
-**In progress: large-file metadata filtering has an opt-in JNI diagnostic path.** Kotlin still owns MediaStore collection queries, permission behavior, category selection, and published results. In Rust-enabled builds, the host submits the same already-enumerated rows to Rust; Rust applies the inclusive size threshold, the host-provided legacy volume classification, URI deduplication, and stable descending-size ordering. The original Kotlin indices are compared against Rust's output and logged. No Rust result is published.
+**In progress: large-file filtering and download aggregation have opt-in JNI diagnostic paths.** Kotlin still owns MediaStore collection queries, permission behavior, category selection, and published results. In Rust-enabled builds, the host submits the same already-enumerated rows to Rust; Rust applies the inclusive size threshold, the host-provided legacy volume classification, URI deduplication, and stable descending-size ordering. The original Kotlin indices are compared against Rust's output and logged. No Rust result is published.
 
 The first adapter intentionally mirrors the current Kotlin path-string volume heuristic rather than pretending it has authoritative MediaStore volume identity. The next step is to improve the Android adapter and define real multi-volume semantics before migrating volume selection. Category selection remains Kotlin-owned because the current BigFile DTO does not retain the originating MediaStore category.
 
-Next: validate parity on-device with empty, tied-size, duplicate-URI, and internal/removable-scope cases; then expose download-row aggregation through JNI and compare exact totals and timestamps. Android continues to own MediaStore queries, permissions, URI construction, and zero-size resolution. Reconcile MIME/extension, path, and overflow semantics before any production-path switch.
+The download aggregation JNI path now accepts parallel size and millisecond-timestamp arrays and returns count, total bytes, and the minimum timestamp. Kotlin still performs the MediaStore query and remains authoritative; the opt-in diagnostic compares the exact result for non-negative rows whose Kotlin total does not overflow. Zero timestamps are retained as the minimum, matching the current Kotlin implementation. On-device parity for this new entry point is pending.
+
+Next: validate download aggregation on-device, then cover large-file empty/tied-size/duplicate-URI and storage-scope edge cases. Replace path-based volume classification only after the Android adapter supplies actual MediaStore volume identity. Android continues to own MediaStore queries, permissions, URI construction, and zero-size resolution. Reconcile MIME/extension, path, and overflow semantics before any production-path switch.
 
 ### 3. App inventory and unused-app selection
 
