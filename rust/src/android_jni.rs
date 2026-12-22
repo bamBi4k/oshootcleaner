@@ -27,7 +27,11 @@ fn log_native_verification_detail(message: &str) {
     };
     // ANDROID_LOG_WARN = 5. This is diagnostic-only and does not affect results.
     unsafe {
-        __android_log_write(5, tag.as_ptr(), text.as_ptr());
+        __android_log_write(
+            5,
+            tag.as_ptr() as *const c_char,
+            text.as_ptr() as *const c_char,
+        );
     }
 }
 
