@@ -16,7 +16,7 @@ The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP 
 - Background: WorkManager jobs, accessibility service, foreground scan service, Quick Settings tile and three widget families.
 - Safety: sensitive package exclusions, no false duplicate positives, permission-aware unavailable states, and no false claims about system cache deletion.
 
-## Rust ownership in alpha.24
+## Rust ownership in alpha.25
 
 - Battery fuel-gauge calculations, data-plan math, storage breakdown arithmetic, and analysis sorting/search are implemented as pure Rust helpers.
 - App inventory processing classifies launcher/system apps, combines supplied StorageStats snapshots, excludes self/missing/zero-stat entries, and deterministically ranks by footprint.
@@ -27,7 +27,7 @@ The app is Android-only (minSdk 26, targetSdk 34). It has no public CLI or HTTP 
 - Scan lifecycle primitives provide monotonic run IDs, stale-run detection, ordered stage progress, cancellation requests and terminal states. Item-level checkpoints expose processed/total counts and observe cancellation between items. The generic item processor preserves successful items and records indexed per-item failures, while cancellation aborts the stage without returning a partial batch. The snapshot-aware pipeline commits each completed section independently, preserving unrelated sections and completed results if a later stage is cancelled. The host must reject stale run IDs before publishing. Android enumeration and hashing adapters must call checkpoints between individual files and map item failures into partial section statuses. Streaming SHA-256 and head/tail candidate fingerprinting expose cancellable variants that check between reads and distinguish cancellation from I/O failure. End-to-end duplicate verification now opens each candidate through a host-provided reader factory, fingerprints candidate files, performs full SHA-256 only for matching large-file fingerprints, reports indexed open/read failures by phase, and tracks file-operation progress. Cancellation aborts the verification stage without publishing its partial result. A single blocked read remains non-preemptible, so the Android host must bound read sizes and close the underlying descriptor on cancellation.
 - A successful empty result is explicitly different from an unavailable result. The snapshot reports whether all sections completed and how many sections returned usable data.
 - Storage volume classification is explicit. Display paths are presentation data only; the Android adapter must map MediaStore volume identity to internal, removable, or unknown.
-- Rust remains a library core only. The Android app still uses Kotlin and has not yet been connected through JNI.
+- Rust is integrated into the Android app through an opt-in JNI diagnostic path. Kotlin submits eligible duplicate metadata and detached MediaStore descriptors; Rust performs candidate grouping and content verification. Kotlin remains the production implementation and authoritative result publisher until the migration gates are met.
 
 The duplicate candidate normalizer is tested against marker boundaries to avoid stripping ordinary words such as copycat. Candidate buckets remain pre-verification only.
 
@@ -61,7 +61,7 @@ The duplicate candidate normalizer is tested against marker boundaries to avoid 
 
 ## Benchmark baseline
 
-No valid hardware baseline has been collected yet. The Criterion suite measures streaming full SHA-256 and candidate fingerprint at 64 KiB, 128 KiB, 1 MiB and 16 MiB, plus candidate grouping at 1,000, 10,000 and 50,000 files including weak-suffix-heavy inputs. Record device/CPU, OS, Rust version, build profile, warm/cold state, throughput and peak RSS with every comparison. Never compare a desktop benchmark to Android and call it an Android speedup.
+No valid Android hardware baseline has been collected yet. The existing Criterion suite measures Rust hashing, candidate grouping, and synthetic verification, but those desktop/synthetic results are not an Android Kotlin-versus-Rust comparison. Before switching any feature's production path, capture the Kotlin reference on the same physical device and the same immutable input snapshot, then run the Rust implementation against that exact snapshot. Measure per-stage and end-to-end wall time, bytes read, files/operations processed, throughput, peak and steady-state memory, CPU time where available, and repeat-run variance. Separate cold-cache and warm-cache runs, keep device thermal/battery conditions controlled, and report medians plus spread over multiple repetitions. Do not include the diagnostic double-execution path in end-to-end timing. Never compare a desktop benchmark to Android and call it an Android speedup.
 
 
 ## Duplicate adapter parity work (Stage 3)
