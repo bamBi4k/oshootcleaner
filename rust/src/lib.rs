@@ -7,6 +7,8 @@ mod android_jni;
 pub mod analysis;
 pub mod analysis_pipeline;
 pub mod analysis_snapshot;
+pub mod analysis_run;
+pub mod analysis_run_sessions;
 pub mod applications;
 pub mod battery;
 pub mod battery_trend;
