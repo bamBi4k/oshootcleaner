@@ -1467,7 +1467,7 @@ private suspend fun scanEverything(
         }
 
         onProgress(1f, context.getString(R.string.analysis_progress_done))
-        return AnalysisResult(
+        val result = AnalysisResult(
             cache = cache,
             bigFiles = big,
             downloads = downloads,
@@ -1477,6 +1477,25 @@ private suspend fun scanEverything(
             hasAllFilesAccess = StorageAnalyzer.hasAllFilesAccess(),
             hasUsageAccess = UnusedAppsFinder.hasUsageAccess(context)
         )
+        if (analysisRun > 0L) {
+            val snapshot = RustNativeBridge.validateAnalysisResultTransfer(
+                result,
+                System.currentTimeMillis(),
+            )
+            if (snapshot == null) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Analysis snapshot transfer parity FAILED"
+                )
+            } else {
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    "Analysis snapshot transfer PASSED: sections=${snapshot[1]}, " +
+                        "records=${snapshot[3]}, fullyComplete=${snapshot[2]}"
+                )
+            }
+        }
+        return result
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (error: Throwable) {
