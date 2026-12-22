@@ -1387,6 +1387,16 @@ private suspend fun scanEverything(
                     "RustNativeBridge",
                     "Analysis stage completion diagnostic rejected: stage=$stage status=$status"
                 )
+            } else {
+                val progress = RustNativeBridge.analysisRunProgress(analysisRun)
+                if (progress == null || progress.size != 5) {
+                    android.util.Log.w("RustNativeBridge", "Analysis run progress unavailable after stage=$stage")
+                } else {
+                    android.util.Log.i(
+                        "RustNativeBridge",
+                        "Analysis run stage completed: stage=$stage, completed=${progress[3]}/${progress[4]}, status=${progress[1]}"
+                    )
+                }
             }
         }
         return value
