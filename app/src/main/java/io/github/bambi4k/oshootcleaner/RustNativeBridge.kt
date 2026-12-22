@@ -253,6 +253,11 @@ internal object RustNativeBridge {
             3L + encoded[2] * 2L != encoded.size.toLong()
         ) return null
 
+        val expectedUnavailable = packageNames.indices.count {
+            isSelf[it] == 0 && cacheBytes[it] == -1L
+        }
+        if (encoded[1] != expectedUnavailable.toLong()) return null
+
         val rowCount = encoded[2].toInt()
         val seen = HashSet<Int>(rowCount)
         for (row in 0 until rowCount) {
