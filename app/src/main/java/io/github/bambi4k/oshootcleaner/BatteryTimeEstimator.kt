@@ -77,6 +77,7 @@ private fun formatLastFullCharge(context: Context, ts: Long): String {
 
 object BatteryTimeEstimator {
     private val percentageTrendEstimator = BatteryPercentageTrendEstimator()
+    @Volatile private var trendHistoryRestored = false
 
     /**
      * Time-weighted moving average of recent CURRENT_NOW readings.
@@ -137,7 +138,25 @@ object BatteryTimeEstimator {
         // a subset of fuel-gauge properties, and a rejected sensor must not be
         // mistaken for a broken battery or an application failure.
         if (BuildConfig.RUST_ANDROID_ENABLED) {
+            if (!trendHistoryRestored) {
+                val restored = BatteryTrendHistoryStore.load(context, now)
+                percentageTrendEstimator.restore(restored)
+                if (BuildConfig.RUST_ANDROID_ENABLED) {
+                    restored.forEach { observation ->
+                        RustNativeBridge.estimateBatteryTrend(
+                            observation.percent,
+                            observation.isCharging,
+                            observation.timestampMs,
+                        )
+                    }
+                }
+                trendHistoryRestored = true
+            }
             val trend = percentageTrendEstimator.compute(percent, charging, now)
+            BatteryTrendHistoryStore.save(
+                context,
+                percentageTrendEstimator.snapshot(charging),
+            )
             val nativeTrend = try {
                 RustNativeBridge.estimateBatteryTrend(percent, charging, now)
             } catch (error: Throwable) {
@@ -295,6 +314,51 @@ object BatteryTimeEstimator {
  * Percentage-only fallback for devices that do not expose reliable fuel-gauge
  * current or charge-counter values. This in-memory reference mirrors Rust.
  */
+internal data class BatteryTrendObservation(
+    val percent: Int,
+    val isCharging: Boolean,
+    val timestampMs: Long,
+)
+
+private object BatteryTrendHistoryStore {
+    private const val PREFS = "oh_shoot_prefs"
+    private const val KEY = "battery_trend_history_v1"
+    private const val WINDOW_MS = 2L * 60L * 60L * 1_000L
+    private const val MAX_SAMPLES = 256
+
+    fun load(context: Context, nowMs: Long): List<BatteryTrendObservation> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY, null) ?: return emptyList()
+        val parsed = raw.split(';').mapNotNull { record ->
+            val fields = record.split(',')
+            if (fields.size != 3) return@mapNotNull null
+            val percent = fields[0].toIntOrNull() ?: return@mapNotNull null
+            val charging = fields[1].toIntOrNull() ?: return@mapNotNull null
+            val timestamp = fields[2].toLongOrNull() ?: return@mapNotNull null
+            if (percent !in 0..100 || charging !in 0..1 || timestamp <= 0L) {
+                return@mapNotNull null
+            }
+            BatteryTrendObservation(percent, charging == 1, timestamp)
+        }.filter { it.timestampMs <= nowMs && nowMs - it.timestampMs <= WINDOW_MS }
+            .takeLast(MAX_SAMPLES)
+
+        if (parsed.size < 2 ||
+            parsed.zipWithNext().any { (x, y) ->
+                y.timestampMs <= x.timestampMs || y.isCharging != x.isCharging
+            }
+        ) return emptyList()
+        return parsed
+    }
+
+    fun save(context: Context, observations: List<BatteryTrendObservation>) {
+        val encoded = observations.takeLast(MAX_SAMPLES).joinToString(";") {
+            "${it.percent},${if (it.isCharging) 1 else 0},${it.timestampMs}"
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, encoded).apply()
+    }
+}
+
 private class BatteryPercentageTrendEstimator {
     data class Estimate(
         val available: Boolean,
@@ -309,6 +373,17 @@ private class BatteryPercentageTrendEstimator {
     private data class Sample(val percent: Int, val atMs: Long)
     private val samples = ArrayDeque<Sample>()
     private var charging: Boolean? = null
+
+    fun restore(observations: List<BatteryTrendObservation>) {
+        samples.clear()
+        charging = observations.lastOrNull()?.isCharging
+        observations.takeLast(MAX_SAMPLES).forEach {
+            samples.addLast(Sample(it.percent, it.timestampMs))
+        }
+    }
+
+    fun snapshot(isCharging: Boolean): List<BatteryTrendObservation> =
+        samples.map { BatteryTrendObservation(it.percent, isCharging, it.atMs) }
 
     fun compute(batteryPercent: Int, isCharging: Boolean, timestampMs: Long): Estimate {
         val percent = batteryPercent.coerceIn(0, 100)
