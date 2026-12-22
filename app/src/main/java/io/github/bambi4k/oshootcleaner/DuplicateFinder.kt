@@ -10,6 +10,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -289,8 +290,9 @@ object DuplicateFinder {
         if (handle <= 0L) return@withContext null
 
         // Use the same cancellation bridge exercised by the instrumentation test.
+        val coroutineJob = currentCoroutineContext()[kotlinx.coroutines.Job]
         val cancellationHandle = registerNativeSessionCancellation(
-            currentCoroutineContext()[kotlinx.coroutines.Job],
+            coroutineJob,
             handle,
         )
 
