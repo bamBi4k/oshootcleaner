@@ -6,7 +6,10 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
@@ -262,6 +265,7 @@ object DuplicateFinder {
      * Kotlin remains authoritative until real-device content parity is proven.
      * A failed descriptor open/read/seek invalidates the entire native result.
      */
+    @OptIn(InternalCoroutinesApi::class)
     private suspend fun verifyContentWithRust(
         context: Context,
         entries: List<Entry>,
@@ -287,6 +291,28 @@ object DuplicateFinder {
             0L
         }
         if (handle <= 0L) return@withContext null
+
+        // JNI verification is synchronous and cannot observe coroutine
+        // cancellation by itself. Register an immediate cancellation handler
+        // so the parent scan can signal the native session from another thread.
+        val coroutineJob = currentCoroutineContext()[Job]
+        val cancellationHandle = coroutineJob?.invokeOnCompletion(
+            onCancelling = true,
+            invokeImmediately = true
+        ) { cause ->
+            if (cause != null) {
+                val cancelStatus = try {
+                    RustNativeBridge.cancelSession(handle)
+                } catch (_: Throwable) {
+                    RustNativeBridge.STATUS_INTERNAL_ERROR
+                }
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    "Coroutine cancellation forwarded to native session: " +
+                        "handle=$handle, status=$cancelStatus"
+                )
+            }
+        }
 
         try {
             val result = RustNativeBridge.verifyDuplicateCandidates(
@@ -324,7 +350,15 @@ object DuplicateFinder {
                         }
                     }
                 }
-            ) ?: return@withContext null
+            ) ?: run {
+                if (coroutineJob?.isActive == false) {
+                    android.util.Log.i(
+                        "RustNativeBridge",
+                        "Native verification stopped after coroutine cancellation: handle=$handle"
+                    )
+                }
+                return@withContext null
+            }
 
             if (!result.isComplete) {
                 android.util.Log.w(
@@ -343,6 +377,9 @@ object DuplicateFinder {
             )
             null
         } finally {
+            // Dispose before destroying the handle so a late cancellation
+            // cannot target a session that has already been removed.
+            cancellationHandle?.dispose()
             try {
                 RustNativeBridge.destroySession(handle)
             } catch (_: Throwable) {
