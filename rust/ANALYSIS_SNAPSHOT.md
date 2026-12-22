@@ -1,199 +1,335 @@
-# Rust-owned AnalysisResult snapshot
+# OhShootCleaner Rust Migration Status
 
-## Purpose
+**Branch:** `experimental-rust`  
+**Status date:** 2026-12-22  
+**Current milestone:** incremental Rust-owned Analysis snapshot population  
+**Production authority:** Kotlin remains authoritative; Rust is diagnostic and parity-checked.
 
-The Analysis screen currently obtains its data through Android APIs in Kotlin.
-The native snapshot boundary copies the completed values into an independent,
-Android-free Rust data model. This is a migration milestone, not a production
-ownership switch: Kotlin remains the authoritative source for the visible
-AnalysisResult until parity and device validation are complete.
+This document is the working migration map for the Rust branch. It records what has
+been implemented, what has been validated on the host/device, the intended end
+state, and the next safe migration steps. A source change is not considered
+validated merely because it has been committed.
 
-The implementation is split across:
+## 1. End goal
 
-- `src/analysis_data_snapshot.rs`: app-facing, owned Rust data model.
-- `src/analysis_data_snapshot_registry.rs`: opaque-handle registry and
-  per-snapshot locked updates.
-- `src/analysis_snapshot_jni.rs`: Android-only JNI conversion and validation.
-- `app/.../RustNativeBridge.kt`: typed Kotlin declarations and input checks.
+Move the application’s computational and application-state logic into a
+framework-independent Rust core, then progressively move UI rendering and
+interaction into Rust when the Android UI strategy is mature and proven.
 
-The older `AnalysisSnapshot` in `analysis_snapshot.rs` remains the
-pipeline-oriented model. It is not the Analysis screen transfer model because
-its duplicate-verification records contain indices into an intermediate scan.
+The intended end state is:
 
-## Ownership boundary
+- Rust owns application/domain models, state transitions, analysis orchestration,
+  scanning algorithms, duplicate detection and verification, aggregation,
+  sorting, formatting, and other portable business logic.
+- Rust owns the canonical in-memory application state and analysis snapshots.
+- Rust eventually owns UI composition/rendering and interaction logic, using a
+  renderer that is not coupled to the current Compose implementation.
+- A thin Android platform adapter provides Android-only capabilities: framework
+  queries, permissions, MediaStore, PackageManager, UsageStats, StorageStats,
+  content URI descriptor access, lifecycle integration, notifications, and
+  platform services.
+- The Android adapter transports typed data and events across a narrow JNI/NDK
+  boundary. Android framework objects do not leak into the portable Rust core.
+- Kotlin/Compose is reduced in stages to platform integration and, eventually,
+  can be replaced as the UI renderer without rewriting the domain layer.
 
-Kotlin continues to own:
+The migration is deliberately incremental. Kotlin remains the production
+authority until each replacement has parity coverage, failure-path coverage,
+and real-device validation. No current milestone silently switches production
+behavior to Rust.
 
-- MediaStore and filesystem enumeration.
-- PackageManager, UsageStatsManager and StorageStatsManager queries.
-- Runtime permissions and permission state acquisition.
-- Android `Uri` objects and opening content descriptors.
-- UI state, caching and publication of `AnalysisResult`.
+## 2. Target architecture
 
-Rust owns a deep copy of every transferred string, scalar and record. URI values
-cross the boundary as opaque strings; Rust does not parse them or attempt to
-open them. The file's display path is preserved separately from its URI.
-No Compose type is present in the Rust model, so a future renderer can consume
-the same application data without making the core depend on Compose.
+The diagram shows the intended long-term separation. Dashed boundaries are
+migration seams, not claims that every component is already implemented.
 
-## Snapshot lifecycle
+```mermaid
+flowchart TB
+    User[User]
+    subgraph Android["Android platform"]
+        Platform["Android platform adapter\nPermissions · MediaStore · PackageManager\nUsageStats · StorageStats · URI descriptors"]
+        Services["Android services\nLifecycle · notifications · intents"]
+    end
 
-1. Call `createAnalysisSnapshot(generatedAtMs)`; zero means creation failed.
-2. Transfer permission metadata and each of the six sections.
-3. Check every setter's returned status. A failed transfer must not be treated
-   as a successful snapshot.
-4. Call `analysisSnapshotSummary(handle)` to inspect aggregate completeness.
-5. Call `destroyAnalysisSnapshot(handle)` when the owner no longer needs it.
+    subgraph Rust["Rust application layer"]
+        Bridge["Narrow JNI boundary\nTyped inputs · outputs · cancellation"]
+        State["Application state and domain models\nAnalysisDataSnapshot · section outcomes"]
+        Orchestration["Analysis orchestration\nRun lifecycle · stage commits · recovery"]
+        Core["Portable Rust core\nScanning · hashing · duplicate verification\nAggregation · sorting · formatting"]
+        Ui["Future Rust UI layer\nRendering · navigation · interactions"]
+    end
 
-The handle is opaque and must not be persisted. The registry returns cloned
-snapshots to readers and serializes each mutation under that snapshot's lock.
-Destroying a handle prevents subsequent registry lookups.
+    Compose["Current Kotlin / Compose UI\nTemporary renderer and publication owner"]
 
-## Section status values
+    User --> Compose
+    Compose <-->|Current migration bridge| Bridge
+    Platform <--> Bridge
+    Services <--> Platform
+    Bridge <--> State
+    Orchestration --> State
+    Orchestration --> Core
+    Core <--> State
+    Ui <--> State
+    Ui --> User
+```
 
-All six sections use the same status values:
+### Ownership rules
 
-| Value | Meaning | Stored data |
-| --- | --- | --- |
-| 0 | Not run | None |
-| 1 | Complete | Full section value, including an empty collection |
-| 2 | Partial | Available value plus failed-item count |
-| 3 | Permission denied | None |
-| 4 | Unsupported | None |
-| 5 | Failed | Optional partial value |
+| Concern | Intended owner |
+|---|---|
+| Android framework APIs and permission prompts | Android adapter |
+| Portable algorithms and business rules | Rust core |
+| Canonical application and analysis state | Rust |
+| Analysis run lifecycle and section outcomes | Rust |
+| JNI marshaling and Android object conversion | Android adapter |
+| Current UI rendering and publication | Kotlin/Compose, temporarily |
+| Future UI rendering and interaction | Rust UI layer, after separate feasibility validation |
 
-A complete empty list is intentionally different from a not-run section.
-Partial and failed sections can retain rows when the caller has valid partial
-data. Cache and download setters also accept an explicit section status.
+The Rust core must not depend on Compose, Android classes, JNI types, or Android
+URI parsing. URI strings are opaque platform identifiers in the core. Rust may
+retain and compare them, but Android remains responsible for resolving/opening
+them.
 
-The current Kotlin `AnalysisResult` data class does not carry per-section
-availability or failure counts. Therefore the diagnostic
-`validateAnalysisResultTransfer` helper currently marks the six returned
-sections complete. This reflects the shape of the legacy Kotlin result model,
-not proof that every underlying Android query was free of partial provider
-failures. A later parity milestone must add explicit section outcomes at the
-Kotlin acquisition boundary before using these statuses for user-facing
-availability decisions.
+## 3. Current migration status
 
-## Transfer layouts
+### Validated foundations
 
-### Files
+The following work has been implemented and previously validated through Rust
+tests, Clippy, Android builds, and/or device parity logs as noted in the project
+migration history.
 
-Large-file and duplicate-file records use parallel arrays in this order:
+| Area | Rust responsibility | Validation status |
+|---|---|---|
+| Duplicate candidate filtering and grouping | Candidate construction, fingerprints, grouping and suffix handling | Host parity tests and device parity passed |
+| Duplicate content verification | Full content checks, failure handling and cancellation integration | Device fixtures and real MediaStore scan parity passed |
+| Detached descriptor hashing | Hash Android-provided file descriptors without moving URI access into Rust | Device smoke tests passed |
+| Download aggregation | Count, byte totals and oldest timestamp | Device parity passed |
+| App inventory | Filter/sort app metadata supplied by Kotlin | Device parity passed |
+| Storage breakdown | Pure aggregation math | Device parity passed |
+| Large-file metadata | Filtering/selection logic | Device parity passed |
+| Foreign cache analysis | Rust-side filtering/aggregation over Kotlin-provided package stats | Device empty-result parity passed; positive-result coverage remains desirable |
+| Unused app selection | Rust-side filtering over Kotlin-provided UsageStats metadata | Device parity passed |
+| Battery estimator | Fuel-gauge estimator mirror | Unavailable on tested device as expected; do not lower validity thresholds without evidence |
+| Battery percentage trend | Rust trend estimator and persisted history replay | Device parity passed; available trend and confidence reached 1000 permille |
+| Full Analysis run lifecycle | One ordered six-stage lifecycle, cancellation and progress | Device run completed all six stages |
+| App-facing analysis data model | Owned, Android-independent Rust representation of all six Analysis sections | Host unit tests and Clippy passed |
+| Snapshot registry | Opaque handles, per-snapshot locking, update/read/replace/destroy | Host unit tests and Clippy passed |
+| Snapshot JNI transfer/readback | Deep-copy transfer and versioned readback with Kotlin field-by-field comparison | Device round-trip passed: six sections, 140 records, readback matched |
 
-- URI string
-- display name
-- path
-- location
-- size in bytes
-- media flag (0 or 1)
-- modified time in milliseconds since Unix epoch
+Historical device evidence for the last completed milestone:
 
-Every array must have the same length. Negative sizes/timestamps and media flags
-outside 0/1 are rejected. The URI and path are stored independently.
+```text
+Analysis run lifecycle PASSED: stages=6
+Analysis snapshot round-trip PASSED: sections=6, records=140,
+    fullyComplete=1, readback=matched
+```
 
-### Duplicate groups
+The exact record count is device/data dependent; 140 is the count in the
+validation run, not a fixed expected value.
 
-Duplicate groups use:
+### Current Analysis data boundary
 
-- `hashes`: Kotlin's existing group fingerprint string (for example, the
-  `fp:`-prefixed strong candidate key); it is not represented as a SHA-256
-  content digest.
-- `groupSizes`: group file size.
-- `wastedBytes`: Kotlin's existing derived wasted-space value.
-- `offsets`: flattened-file boundaries, length = group count + 1.
-- The seven file arrays described above, flattened in Kotlin's existing group
-  and file order.
+The app-facing Rust model is in `src/analysis_data_snapshot.rs`:
 
-Offsets must start at zero, be monotonic, end at the flattened file count, and
-each group must contain at least two records. The adapter preserves supplied
-group/file order and values rather than recalculating the fingerprint or
-wasted-space formula.
+- `AnalysisFile`: opaque URI string, name, path, size, media flag, location,
+  modified timestamp.
+- `AnalysisDuplicateGroup`: original group fingerprint, size, wasted bytes,
+  and complete file records (not intermediate scan indices).
+- `UnusedAppsData`: app rows plus history sufficiency metadata.
+- `AnalysisPermissions`: all-files and usage-access state.
+- `AnalysisDataSnapshot`: generation timestamp and six typed sections:
+  cache, large files, downloads, duplicates, unused apps, and foreign caches.
 
-### Other sections
+The older `AnalysisSnapshot` in `src/analysis_snapshot.rs` is a
+pipeline-oriented model. It is not the Analysis screen's UI data model because
+its duplicate verification representation uses intermediate indices.
 
-- Cache: app bytes/files and external-cache bytes/files.
-- Downloads: count, total bytes and oldest timestamp in milliseconds.
-- Unused apps: package name, label, last-used timestamp, insufficient-history
-  flag and days of history available.
-- Foreign caches: package name, label and cache bytes.
-- Permissions: all-files access and usage access booleans.
+### In progress: incremental snapshot population
 
-## Summary layout
+The latest source change introduces a single Rust snapshot handle at the start
+of the full Analysis run. After each Kotlin/Android acquisition stage returns,
+the corresponding section is copied into Rust immediately:
 
-`analysisSnapshotSummary(handle)` returns six longs:
+1. Own cache
+2. Large files
+3. Downloads
+4. Duplicate groups
+5. Unused apps
+6. Foreign caches
 
-1. snapshot generation timestamp in milliseconds
-2. number of sections with usable data (complete or partial)
-3. fully complete flag (1 or 0)
-4. total displayable record count
-5. all-files-access flag (1 or 0)
-6. usage-access flag (1 or 0)
+The same handle is read back and compared with the completed Kotlin
+`AnalysisResult` at the end. The handle is destroyed with the run. Section
+write failures are logged and do not interrupt or replace the existing Kotlin
+scan result. This keeps the migration diagnostic-only.
 
-The summary is diagnostic metadata, not a replacement for reading individual
-section records. The first transfer milestone intentionally exposes the
-summary only; a typed native readback API is a subsequent milestone.
+**Important:** this incremental implementation is committed but still awaits
+the next local host/build/device validation. Do not mark this row complete
+until the user has run the commands in Section 7 and provided successful
+output.
 
-## Status codes
+## 4. Analysis run lifecycle
 
-Setter/destroy methods return the existing bridge status values:
+The six-stage run lifecycle is separate from the existing duplicate verification
+session lifecycle. It models the entire Analysis screen scan and enforces stage
+ordering:
 
-- 0: success
-- 1: invalid argument or malformed array layout
-- 2: invalid/unknown handle
-- 6: internal error (including a poisoned registry lock)
+```text
+Own cache -> Large files -> Downloads -> Duplicates
+          -> Unused apps -> Foreign caches -> Completed
+```
 
-A JNI conversion error or a caught native panic returns an error rather than
-publishing a partial success.
+Cancellation is forwarded from the Kotlin coroutine to Rust. An in-flight
+synchronous Android query may finish, but the next stage boundary observes
+cancellation and does not continue the run. Kotlin continues to own the actual
+Android queries.
 
-## Validation plan
+## 5. Section outcomes and partial failures
 
-Run on the host:
+The Rust section model distinguishes:
+
+| Status | Meaning |
+|---|---|
+| NotRun | No result has been committed |
+| Complete | Query completed, including a valid empty result |
+| Partial | Usable data exists, but some items failed; failed-item count is retained |
+| PermissionDenied | Required permission is unavailable |
+| Unsupported | Required platform capability is unavailable |
+| Failed | Section failed; optional partial data may be retained |
+
+A successful empty collection is not the same as a missing or failed result.
+
+**Known limitation:** the current Kotlin `AnalysisResult` does not expose
+per-section outcomes or failed-item counts. The current transfer helper
+therefore records the six legacy result sections as Complete. This proves
+field-for-field transfer parity, not that every Android provider operation had
+zero partial failures.
+
+Before Rust section status becomes user-facing or authoritative, add explicit
+outcomes at the Kotlin Android acquisition boundary (or move the acquisition
+into Rust-facing platform adapters that return typed outcomes). Permission
+denial, unsupported APIs, provider exceptions, skipped rows, and successful
+empty results must remain distinguishable. Do not infer Partial/Complete from
+collection size alone.
+
+## 6. Migration roadmap
+
+### Phase A: portable Rust core
+
+- [x] Establish Rust crate and Android native build integration.
+- [x] Port and parity-check duplicate candidate and verification logic.
+- [x] Port aggregation/filtering/sorting helpers for several Analysis sections.
+- [x] Add host tests, parity fixtures, benchmarks, and Clippy gates.
+- [x] Keep Android framework access outside portable Rust modules.
+
+### Phase B: native run coordination and app-facing state
+
+- [x] Add the full six-stage Analysis run lifecycle.
+- [x] Expose run creation, stage transitions, cancellation, progress and destroy
+      through JNI.
+- [x] Add a framework-independent, app-facing Rust Analysis data model.
+- [x] Add an opaque-handle snapshot registry with locked updates.
+- [x] Add JNI snapshot transfer, summary and versioned readback.
+- [x] Validate a full transfer/readback round-trip on the physical Android device.
+- [ ] Validate incremental per-stage snapshot population on host and device.
+- [ ] Add explicit section outcomes and failed-item counts at acquisition boundaries.
+- [ ] Make Rust snapshot reads the source for Analysis presentation models while
+      Kotlin still renders them.
+- [ ] Remove duplicate Kotlin result ownership only after parity and rollback
+      coverage are complete.
+
+### Phase C: Rust-owned application state
+
+- [ ] Expand Rust state beyond Analysis to the other app domains.
+- [ ] Define typed commands/events and state transitions independent of UI.
+- [ ] Make persistence and cache invalidation boundaries explicit.
+- [ ] Add versioned state snapshots and migration tests.
+- [ ] Define deterministic error, cancellation, and recovery behavior.
+- [ ] Keep Android-specific data acquisition behind narrow platform traits/adapters.
+
+### Phase D: Rust UI rendering
+
+- [ ] Evaluate Android-capable Rust UI renderers independently; do not assume
+      desktop support implies production-ready Android support.
+- [ ] Prototype one representative screen on the physical device.
+- [ ] Validate accessibility, touch input, keyboard/IME, navigation, lifecycle,
+      GPU compatibility, memory, frame pacing, and maintenance cost.
+- [ ] Keep UI view models and state independent of Compose during the transition.
+- [ ] Migrate screens incrementally only if the prototype demonstrates a
+      measurable architectural or product benefit.
+- [ ] Retain a stable Android platform adapter for permissions, intents,
+      notifications, system pickers, and other framework-owned behavior.
+
+### Phase E: reduce Kotlin to platform integration
+
+- [ ] Move remaining portable application logic to Rust.
+- [ ] Narrow Kotlin to Android framework adapters and lifecycle glue.
+- [ ] Remove legacy Kotlin logic only after equivalent Rust behavior is validated.
+- [ ] Run full regression, device, performance, memory, and cancellation testing.
+
+## 7. Validation commands
+
+Run on the Windows development machine:
 
 ```powershell
 cd E:\OhShootCleaner\rust
-cargo fmt --all
 cargo fmt --all -- --check
 cargo test --all-targets
 cargo clippy --all-targets -- -D warnings
-```
 
-Then build Android native libraries and the debug APK:
-
-```powershell
 cd E:\OhShootCleaner
 .\gradlew.bat :app:assembleDebug -PbuildRustAndroid=true
+adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-The current diagnostic hook is called from `scanEverything` after the
-Kotlin `AnalysisResult` is assembled. It creates one snapshot, transfers all
-six sections and permissions, checks every setter result, compares the native
-summary against Kotlin-derived counts, and destroys the handle in a
-`finally` block. A successful device run logs
-`Analysis snapshot round-trip PASSED` with `readback=matched`. Production UI state continues to use the
-Kotlin result during this diagnostic phase.
+After launching the app and completing a full Analysis scan:
 
+```powershell
+adb logcat -d -v time -s RustNativeBridge | Select-String "Analysis snapshot|Analysis run lifecycle"
+```
 
-## Native readback
+For the incremental milestone, expected log sequence includes:
 
-The summary is diagnostic metadata. The native readback API now returns
-all snapshot fields as a versioned `String[]` wire format (version 1). Each
-array element is one complete token, so labels, paths, URIs and fingerprints
-are not delimiter-escaped or split. The order is fixed:
+```text
+Analysis snapshot created: handle=...
+Analysis snapshot section committed: section=own_cache
+Analysis snapshot section committed: section=large_files
+Analysis snapshot section committed: section=downloads
+Analysis snapshot section committed: section=duplicates
+Analysis snapshot section committed: section=unused_apps
+Analysis snapshot section committed: section=foreign_caches
+Analysis run lifecycle PASSED: stages=6
+Analysis snapshot incremental round-trip PASSED: sections=6, records=..., fullyComplete=1, readback=matched
+```
 
-1. Version, generation timestamp, permission flags.
-2. Cache section metadata and its four scalar values when data is present.
-3. Large-file section metadata, row count and seven tokens per file.
-4. Downloads section metadata and its three scalar values.
-5. Duplicate section metadata, then each group's fingerprint, size, wasted
-   bytes, file count and seven tokens per file.
-6. Unused-app section metadata, history flags, then package/label/timestamp
-   triples.
-7. Foreign-cache section metadata, then package/label/bytes triples.
+The record count depends on device contents. If a section write or final parity
+check fails, capture the complete `RustNativeBridge` log and the build output.
+A missing success line is not a pass.
 
-Every section begins with status, failed-item count and data-present flag.
-The Kotlin decoder rejects unsupported versions, malformed values, invalid
-section metadata and trailing tokens. It reconstructs framework-independent
-records and compares every field and ordering against the original Kotlin
-result before the snapshot handle is destroyed. This remains diagnostic-only;
-the visible result and cache continue to be Kotlin-owned.
+## 8. Working rules for future migration changes
+
+1. Inspect the exact current source before editing; do not assume a prior local
+   checkout matches the remote branch.
+2. Keep Kotlin production behavior authoritative until the relevant Rust path
+   has host tests, parity tests, failure-path coverage, and device validation.
+3. Do not move Android framework objects into the Rust core. Pass owned,
+   validated primitive/string/record data or narrow platform callbacks.
+4. Preserve exact Kotlin behavior, ordering, overflow semantics, empty-result
+   behavior, and error handling unless a deliberate behavior change is separately
+   specified and tested.
+5. Keep UI-facing models and application state independent of Compose so a
+   future Rust renderer can replace the current renderer without rewriting the
+   domain model.
+6. Treat commits as implementation checkpoints, not proof of runtime success.
+7. Do not apply local Git stashes or discard local/untracked work without
+   inspecting it and obtaining explicit approval.
+
+## 9. Current checkpoint
+
+- Last user-confirmed device validation before the incremental change:
+  snapshot round-trip passed, six sections, 140 records, readback matched.
+- Incremental snapshot writer and scan-stage hooks are now committed on
+  `experimental-rust`, but await local compilation and device validation.
+- Kotlin remains the production source of the visible Analysis result.
+- The next milestone after incremental validation is explicit per-section
+  acquisition outcomes, followed by reading Analysis presentation data from the
+  Rust-owned snapshot rather than reconstructing it from a Kotlin-owned result.
