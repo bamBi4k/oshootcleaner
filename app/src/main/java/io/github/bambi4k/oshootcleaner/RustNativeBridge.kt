@@ -748,6 +748,101 @@ internal object RustNativeBridge {
     fun analysisSnapshotSummary(handle: Long): LongArray? =
         if (handle <= 0L) null else nativeAnalysisSnapshotSummary(handle)
 
+    /**
+     * Diagnostic-only deep transfer of the current Kotlin AnalysisResult.
+     * The native snapshot is always destroyed after its summary is checked.
+     * Kotlin remains the authoritative result and publication source.
+     */
+    fun validateAnalysisResultTransfer(result: AnalysisResult, generatedAtMs: Long): LongArray? {
+        val handle = createAnalysisSnapshot(generatedAtMs)
+        if (handle <= 0L) return null
+        try {
+            fun accepted(status: Int): Boolean = status == STATUS_OK
+            if (!accepted(setAnalysisSnapshotPermissions(
+                    handle, result.hasAllFilesAccess, result.hasUsageAccess,
+                ))) return null
+
+            val cache = result.cache
+            if (!accepted(setAnalysisSnapshotCache(
+                    handle, cache.appCacheBytes, cache.appCacheFiles,
+                    cache.externalCacheBytes, cache.externalCacheFiles,
+                ))) return null
+
+            val downloads = result.downloads
+            if (!accepted(setAnalysisSnapshotDownloads(
+                    handle, downloads.count.toLong(), downloads.totalBytes,
+                    downloads.oldestTimestampMs,
+                ))) return null
+
+            val large = result.bigFiles
+            if (!accepted(setAnalysisSnapshotLargeFiles(
+                    handle,
+                    large.map { it.uri.toString() }.toTypedArray(),
+                    large.map { it.name }.toTypedArray(),
+                    large.map { it.path }.toTypedArray(),
+                    large.map { it.location }.toTypedArray(),
+                    large.map { it.sizeBytes }.toLongArray(),
+                    large.map { if (it.isMedia) 1 else 0 }.toIntArray(),
+                    large.map { it.modifiedTime }.toLongArray(),
+                ))) return null
+
+            val duplicateGroups = result.duplicateGroups
+            val duplicateFiles = duplicateGroups.flatMap { it.files }
+            val offsets = IntArray(duplicateGroups.size + 1)
+            var cursor = 0
+            duplicateGroups.forEachIndexed { index, group ->
+                cursor += group.files.size
+                offsets[index + 1] = cursor
+            }
+            if (!accepted(setAnalysisSnapshotDuplicates(
+                    handle,
+                    duplicateGroups.map { it.hash }.toTypedArray(),
+                    duplicateGroups.map { it.sizeBytes }.toLongArray(),
+                    duplicateGroups.map { it.wastedBytes }.toLongArray(),
+                    offsets,
+                    duplicateFiles.map { it.uri.toString() }.toTypedArray(),
+                    duplicateFiles.map { it.name }.toTypedArray(),
+                    duplicateFiles.map { it.path }.toTypedArray(),
+                    duplicateFiles.map { it.location }.toTypedArray(),
+                    duplicateFiles.map { it.sizeBytes }.toLongArray(),
+                    duplicateFiles.map { if (it.isMedia) 1 else 0 }.toIntArray(),
+                    duplicateFiles.map { it.modifiedTime }.toLongArray(),
+                ))) return null
+
+            val unused = result.unusedApps
+            if (!accepted(setAnalysisSnapshotUnusedApps(
+                    handle,
+                    unused.apps.map { it.packageName }.toTypedArray(),
+                    unused.apps.map { it.label }.toTypedArray(),
+                    unused.apps.map { it.lastUsedMs }.toLongArray(),
+                    unused.insufficientHistory,
+                    unused.daysOfHistoryAvailable,
+                ))) return null
+
+            val foreign = result.foreignCaches
+            if (!accepted(setAnalysisSnapshotForeignCaches(
+                    handle,
+                    foreign.map { it.packageName }.toTypedArray(),
+                    foreign.map { it.label }.toTypedArray(),
+                    foreign.map { it.cacheBytes }.toLongArray(),
+                ))) return null
+
+            val summary = analysisSnapshotSummary(handle) ?: return null
+            val expectedRecords = large.size.toLong() +
+                duplicateFiles.size.toLong() +
+                unused.apps.size.toLong() +
+                foreign.size.toLong()
+            if (summary.size != 6 || summary[1] != 6L || summary[2] != 1L ||
+                summary[3] != expectedRecords ||
+                summary[4] != if (result.hasAllFilesAccess) 1L else 0L ||
+                summary[5] != if (result.hasUsageAccess) 1L else 0L
+            ) return null
+            return summary
+        } finally {
+            destroyAnalysisSnapshot(handle)
+        }
+    }
+
     // Full Analysis screen lifecycle. Stage IDs follow the exact scanEverything order.
     const val ANALYSIS_STAGE_OWN_CACHE = 1
     const val ANALYSIS_STAGE_LARGE_FILES = 2
