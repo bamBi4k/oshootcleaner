@@ -746,8 +746,6 @@ object DuplicateFinder {
                         if (name.isBlank() || name.startsWith('.')) continue
 
                         val mime = if (mimeIdx >= 0 && !c.isNull(mimeIdx)) c.getString(mimeIdx) else null
-                        if (mime == DIRECTORY_MIME) continue
-
                         val mediaType = if (typeIdx >= 0 && !c.isNull(typeIdx)) c.getInt(typeIdx)
                         else MediaStore.Files.FileColumns.MEDIA_TYPE_NONE
                         val isImage = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
