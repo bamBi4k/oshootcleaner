@@ -76,6 +76,7 @@ private fun formatLastFullCharge(context: Context, ts: Long): String {
 }
 
 object BatteryTimeEstimator {
+    private val percentageTrendEstimator = BatteryPercentageTrendEstimator()
 
     /**
      * Time-weighted moving average of recent CURRENT_NOW readings.
@@ -135,6 +136,38 @@ object BatteryTimeEstimator {
         // Keep diagnostics capability-oriented: Android vendors may expose only
         // a subset of fuel-gauge properties, and a rejected sensor must not be
         // mistaken for a broken battery or an application failure.
+        if (BuildConfig.RUST_ANDROID_ENABLED) {
+            val trend = percentageTrendEstimator.compute(percent, charging, now)
+            val nativeTrend = try {
+                RustNativeBridge.estimateBatteryTrend(percent, charging, now)
+            } catch (error: Throwable) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Battery trend diagnostic unavailable: ${error.javaClass.simpleName}"
+                )
+                null
+            }
+            val expectedTrend = longArrayOf(
+                if (trend.available) 1L else 0L,
+                trend.minutes.toLong(),
+                if (trend.isCharging) 1L else 0L,
+                trend.confidencePermille.toLong(),
+                trend.sampleCount.toLong(),
+                trend.spanMs,
+                trend.batteryPercent.toLong(),
+            )
+            android.util.Log.i(
+                "RustNativeBridge",
+                if (nativeTrend != null && nativeTrend.contentEquals(expectedTrend)) {
+                    "Battery percentage trend parity PASSED: available=${trend.available}, " +
+                        "samples=${trend.sampleCount}, spanMs=${trend.spanMs}, confidencePermille=${trend.confidencePermille}"
+                } else {
+                    "Battery percentage trend parity FAILED: kotlin=${expectedTrend.contentToString()}, " +
+                        "native=${nativeTrend?.contentToString()}"
+                }
+            )
+        }
+
         if (BuildConfig.RUST_ANDROID_ENABLED && lastFull >= 0L) {
             val capacityStatus = when {
                 percent <= 0 -> "unavailable_percent"
@@ -255,5 +288,103 @@ object BatteryTimeEstimator {
         val elapsed = now - prevMs
         if (elapsed < 3_000L) return true
         return currentUah != prevUah
+    }
+}
+
+/**
+ * Percentage-only fallback for devices that do not expose reliable fuel-gauge
+ * current or charge-counter values. This in-memory reference mirrors Rust.
+ */
+private class BatteryPercentageTrendEstimator {
+    data class Estimate(
+        val available: Boolean,
+        val minutes: Int,
+        val isCharging: Boolean,
+        val confidencePermille: Int,
+        val sampleCount: Int,
+        val spanMs: Long,
+        val batteryPercent: Int,
+    )
+
+    private data class Sample(val percent: Int, val atMs: Long)
+    private val samples = ArrayDeque<Sample>()
+    private var charging: Boolean? = null
+
+    fun compute(batteryPercent: Int, isCharging: Boolean, timestampMs: Long): Estimate {
+        val percent = batteryPercent.coerceIn(0, 100)
+        if (charging?.let { it != isCharging } == true ||
+            samples.lastOrNull()?.let { timestampMs <= it.atMs } == true
+        ) {
+            samples.clear()
+        }
+        charging = isCharging
+        if (samples.lastOrNull()?.atMs != timestampMs) {
+            samples.addLast(Sample(percent, timestampMs))
+        }
+        while (samples.firstOrNull()?.let {
+                timestampMs - it.atMs > TREND_WINDOW_MS
+            } == true
+        ) samples.removeFirst()
+        while (samples.size > MAX_SAMPLES) samples.removeFirst()
+
+        val spanMs = if (samples.size >= 2) {
+            samples.last().atMs - samples.first().atMs
+        } else 0L
+        val rates = mutableListOf<Double>()
+        var directionalPairs = 0
+        var changedPairs = 0
+        for (left in 0 until samples.size) {
+            for (right in left + 1 until samples.size) {
+                val a = samples.elementAt(left)
+                val b = samples.elementAt(right)
+                val elapsed = b.atMs - a.atMs
+                if (elapsed < MIN_PAIR_SPAN_MS) continue
+                val delta = b.percent - a.percent
+                if (delta == 0) continue
+                changedPairs++
+                val expected = if (isCharging) delta > 0 else delta < 0
+                if (!expected) continue
+                directionalPairs++
+                val magnitude = kotlin.math.abs(delta)
+                if (magnitude >= MIN_DIRECTIONAL_DELTA_PERCENT) {
+                    rates += magnitude.toDouble() * 3_600_000.0 / elapsed.toDouble()
+                }
+            }
+        }
+
+        val base = { available: Boolean, minutes: Int = 0, confidence: Int = 0 ->
+            Estimate(
+                available, minutes, isCharging, confidence,
+                samples.size, spanMs, percent
+            )
+        }
+        if (samples.size < 3 || spanMs < MIN_SPAN_MS || rates.isEmpty()) return base(false)
+        val consistency = if (changedPairs == 0) 0.0
+            else directionalPairs.toDouble() / changedPairs.toDouble()
+        if (consistency < 0.75) return base(false)
+
+        rates.sort()
+        val middle = rates.size / 2
+        val rate = if (rates.size % 2 == 0) {
+            (rates[middle - 1] + rates[middle]) / 2.0
+        } else rates[middle]
+        if (!rate.isFinite() || rate <= 0.0) return base(false)
+
+        val remainingPercent = if (isCharging) 100 - percent else percent
+        val minutes = (remainingPercent.toDouble() * 60.0 / rate)
+            .let { kotlin.math.round(it).toInt().coerceIn(0, 10_080) }
+        val sampleFactor = (samples.size.toDouble() / 8.0).coerceAtMost(1.0)
+        val spanFactor = (spanMs.toDouble() / (60.0 * 60.0 * 1_000.0)).coerceAtMost(1.0)
+        val confidence = (sampleFactor * spanFactor * consistency * 1_000.0)
+            .let { kotlin.math.round(it).toInt().coerceIn(0, 1_000) }
+        return base(true, minutes, confidence)
+    }
+
+    private companion object {
+        const val TREND_WINDOW_MS = 2L * 60L * 60L * 1_000L
+        const val MIN_SPAN_MS = 10L * 60L * 1_000L
+        const val MIN_PAIR_SPAN_MS = 5L * 60L * 1_000L
+        const val MIN_DIRECTIONAL_DELTA_PERCENT = 2
+        const val MAX_SAMPLES = 256
     }
 }
