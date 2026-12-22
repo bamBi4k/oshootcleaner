@@ -330,7 +330,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         if snapshot.permissions.has_all_files_access { 1 } else { 0 },
         if snapshot.permissions.has_usage_access { 1 } else { 0 },
     ];
-    let Ok(mut env) = (unsafe { JNIEnv::from_raw(raw_env as *mut _) }) else { return std::ptr::null_mut(); };
+    let Ok(env) = (unsafe { JNIEnv::from_raw(raw_env as *mut _) }) else { return std::ptr::null_mut(); };
     let Ok(array) = env.new_long_array(values.len() as i32) else { return std::ptr::null_mut(); };
     if env.set_long_array_region(&array, 0, &values).is_err() { return std::ptr::null_mut(); }
     array.into_raw()
