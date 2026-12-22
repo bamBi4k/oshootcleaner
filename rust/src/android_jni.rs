@@ -1209,3 +1209,141 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         .map(status_code)
         .unwrap_or(NativeStatusCode::InternalError as jint)
 }
+
+static ANALYSIS_RUN_REGISTRY: OnceLock<crate::analysis_run_sessions::AnalysisRunRegistry> = OnceLock::new();
+
+fn analysis_run_registry() -> &'static crate::analysis_run_sessions::AnalysisRunRegistry {
+    ANALYSIS_RUN_REGISTRY.get_or_init(crate::analysis_run_sessions::AnalysisRunRegistry::default)
+}
+
+fn analysis_stage(stage: jint) -> Option<crate::analysis_run::AnalysisStage> {
+    use crate::analysis_run::AnalysisStage::*;
+    match stage {
+        1 => Some(OwnCache),
+        2 => Some(LargeFiles),
+        3 => Some(Downloads),
+        4 => Some(Duplicates),
+        5 => Some(UnusedApps),
+        6 => Some(ForeignCaches),
+        _ => None,
+    }
+}
+
+fn analysis_status(status: crate::analysis_run::AnalysisRunStatus) -> jlong {
+    use crate::analysis_run::AnalysisRunStatus::*;
+    match status { Running => 1, Cancelling => 2, Cancelled => 3, Completed => 4, Failed => 5 }
+}
+
+fn analysis_stage_code(stage: Option<crate::analysis_run::AnalysisStage>) -> jlong {
+    use crate::analysis_run::AnalysisStage::*;
+    match stage {
+        None => 0,
+        Some(OwnCache) => 1,
+        Some(LargeFiles) => 2,
+        Some(Downloads) => 3,
+        Some(Duplicates) => 4,
+        Some(UnusedApps) => 5,
+        Some(ForeignCaches) => 6,
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeCreateAnalysisRun(
+    _env: *mut JniNativeEnv, _receiver: jobject,
+) -> jlong {
+    catch_unwind(|| as_jlong(analysis_run_registry().create())).unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeBeginAnalysisStage(
+    _env: *mut JniNativeEnv, _receiver: jobject, handle: jlong, stage: jint,
+) -> jint {
+    if handle <= 0 { return NativeStatusCode::InvalidHandle as jint; }
+    let Some(stage) = analysis_stage(stage) else { return NativeStatusCode::InvalidArgument as jint; };
+    catch_unwind(AssertUnwindSafe(|| {
+        analysis_run_registry().session(handle as u64).map_err(|_| NativeStatusCode::InvalidHandle)?
+            .begin_stage(stage).map_err(|error| match error {
+                crate::analysis_run::AnalysisRunError::Cancelled => NativeStatusCode::Cancelled,
+                crate::analysis_run::AnalysisRunError::InvalidTransition => NativeStatusCode::InvalidState,
+            })
+    })).map(status_code).unwrap_or(NativeStatusCode::InternalError as jint)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeCompleteAnalysisStage(
+    _env: *mut JniNativeEnv, _receiver: jobject, handle: jlong, stage: jint,
+) -> jint {
+    if handle <= 0 { return NativeStatusCode::InvalidHandle as jint; }
+    let Some(stage) = analysis_stage(stage) else { return NativeStatusCode::InvalidArgument as jint; };
+    catch_unwind(AssertUnwindSafe(|| {
+        analysis_run_registry().session(handle as u64).map_err(|_| NativeStatusCode::InvalidHandle)?
+            .complete_stage(stage).map_err(|error| match error {
+                crate::analysis_run::AnalysisRunError::Cancelled => NativeStatusCode::Cancelled,
+                crate::analysis_run::AnalysisRunError::InvalidTransition => NativeStatusCode::InvalidState,
+            })
+    })).map(status_code).unwrap_or(NativeStatusCode::InternalError as jint)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeFinishAnalysisRun(
+    _env: *mut JniNativeEnv, _receiver: jobject, handle: jlong,
+) -> jint {
+    if handle <= 0 { return NativeStatusCode::InvalidHandle as jint; }
+    catch_unwind(AssertUnwindSafe(|| {
+        analysis_run_registry().session(handle as u64).map_err(|_| NativeStatusCode::InvalidHandle)?
+            .finish().map_err(|error| match error {
+                crate::analysis_run::AnalysisRunError::Cancelled => NativeStatusCode::Cancelled,
+                crate::analysis_run::AnalysisRunError::InvalidTransition => NativeStatusCode::InvalidState,
+            })
+    })).map(status_code).unwrap_or(NativeStatusCode::InternalError as jint)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeFailAnalysisRun(
+    _env: *mut JniNativeEnv, _receiver: jobject, handle: jlong,
+) -> jint {
+    if handle <= 0 { return NativeStatusCode::InvalidHandle as jint; }
+    catch_unwind(AssertUnwindSafe(|| {
+        let session = analysis_run_registry().session(handle as u64).map_err(|_| NativeStatusCode::InvalidHandle)?;
+        session.fail();
+        Ok::<(), NativeStatusCode>(())
+    })).map(status_code).unwrap_or(NativeStatusCode::InternalError as jint)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeCancelAnalysisRun(
+    _env: *mut JniNativeEnv, _receiver: jobject, handle: jlong,
+) -> jint {
+    if handle <= 0 { return NativeStatusCode::InvalidHandle as jint; }
+    catch_unwind(AssertUnwindSafe(|| analysis_run_registry().cancel(handle as u64).map_err(|_| NativeStatusCode::InvalidHandle)))
+        .map(status_code).unwrap_or(NativeStatusCode::InternalError as jint)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeAnalysisRunProgress(
+    raw_env: *mut JniNativeEnv, _receiver: jobject, handle: jlong,
+) -> JLongArrayRaw {
+    if raw_env.is_null() || handle <= 0 { return core::ptr::null_mut(); }
+    let result = catch_unwind(AssertUnwindSafe(|| analysis_run_registry().progress(handle as u64)));
+    let Ok(Ok(progress)) = result else { return core::ptr::null_mut(); };
+    let values = [
+        as_jlong(progress.run_id),
+        analysis_status(progress.status),
+        analysis_stage_code(progress.current_stage),
+        jlong::from(progress.completed_stages),
+        jlong::from(progress.total_stages),
+    ];
+    let Ok(env) = (unsafe { JNIEnv::from_raw(raw_env) }) else { return core::ptr::null_mut(); };
+    let Ok(array) = env.new_long_array(values.len() as i32) else { return core::ptr::null_mut(); };
+    if env.set_long_array_region(&array, 0, &values).is_err() { return core::ptr::null_mut(); }
+    array.into_raw()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeDestroyAnalysisRun(
+    _env: *mut JniNativeEnv, _receiver: jobject, handle: jlong,
+) -> jint {
+    if handle <= 0 { return NativeStatusCode::InvalidHandle as jint; }
+    catch_unwind(AssertUnwindSafe(|| analysis_run_registry().destroy(handle as u64).map_err(|_| NativeStatusCode::InvalidHandle)))
+        .map(status_code).unwrap_or(NativeStatusCode::InternalError as jint)
+}
