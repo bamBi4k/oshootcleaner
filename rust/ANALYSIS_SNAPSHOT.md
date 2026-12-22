@@ -172,3 +172,28 @@ summary against Kotlin-derived counts, and destroys the handle in a
 `finally` block. A successful device run logs
 `Analysis snapshot transfer PASSED`. Production UI state continues to use the
 Kotlin result during this diagnostic phase.
+
+
+## Native readback
+
+The summary is diagnostic metadata. The native readback API now returns
+all snapshot fields as a versioned `String[]` wire format (version 1). Each
+array element is one complete token, so labels, paths, URIs and fingerprints
+are not delimiter-escaped or split. The order is fixed:
+
+1. Version, generation timestamp, permission flags.
+2. Cache section metadata and its four scalar values when data is present.
+3. Large-file section metadata, row count and seven tokens per file.
+4. Downloads section metadata and its three scalar values.
+5. Duplicate section metadata, then each group's fingerprint, size, wasted
+   bytes, file count and seven tokens per file.
+6. Unused-app section metadata, history flags, then package/label/timestamp
+   triples.
+7. Foreign-cache section metadata, then package/label/bytes triples.
+
+Every section begins with status, failed-item count and data-present flag.
+The Kotlin decoder rejects unsupported versions, malformed values, invalid
+section metadata and trailing tokens. It reconstructs framework-independent
+records and compares every field and ordering against the original Kotlin
+result before the snapshot handle is destroyed. This remains diagnostic-only;
+the visible result and cache continue to be Kotlin-owned.
