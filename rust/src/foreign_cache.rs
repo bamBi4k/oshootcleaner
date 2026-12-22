@@ -92,7 +92,7 @@ where
     // Kotlin's sortedByDescending is stable. Preserve the PackageManager
     // encounter order for equal cache sizes rather than introducing a
     // package-name tie-breaker.
-    entries.sort_by(|left, right| right.cache_bytes.cmp(&left.cache_bytes));
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.cache_bytes));
 
     ForeignCacheResult {
         availability,
