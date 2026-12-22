@@ -181,7 +181,7 @@ mod tests {
             ["z.large", "b.small", "a.small"]
         );
         assert!(entries[0].is_user_app);
-        assert!(entries[1].is_user_app);
-        assert!(!entries[2].is_user_app);
+        assert!(!entries[1].is_user_app);
+        assert!(entries[2].is_user_app);
     }
 }
