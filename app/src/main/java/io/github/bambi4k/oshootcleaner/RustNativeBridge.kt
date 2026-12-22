@@ -108,6 +108,15 @@ internal object RustNativeBridge {
         sizes: LongArray,
         timestampsMs: LongArray,
     ): LongArray?
+    private external fun nativeCalculateStorageBreakdown(
+        totalUsedBytes: Long,
+        appsBytes: Long,
+        cacheBytes: Long,
+        mediaBytes: Long,
+        downloadsBytes: Long,
+        hasUsageAccess: Boolean,
+        hasMediaAccess: Boolean,
+    ): LongArray?
     private external fun nativeBuildAppInventory(
         packageNames: Array<String>,
         labels: Array<String>,
@@ -202,6 +211,40 @@ internal object RustNativeBridge {
             timestampsMs.any { it < 0L }) return null
         val result = nativeSummarizeDownloads(sizes, timestampsMs) ?: return null
         if (result.size != 3 || result.any { it < 0L }) return null
+        return result
+    }
+
+    /**
+     * Calculates storage category totals from a completed Kotlin Android API snapshot.
+     * Returns [apps, cache, media, downloads, other, hasUsageAccess, hasMediaAccess].
+     */
+    fun calculateStorageBreakdown(
+        totalUsedBytes: Long,
+        appsBytes: Long,
+        cacheBytes: Long,
+        mediaBytes: Long,
+        downloadsBytes: Long,
+        hasUsageAccess: Boolean,
+        hasMediaAccess: Boolean,
+    ): LongArray? {
+        if (listOf(totalUsedBytes, appsBytes, cacheBytes, mediaBytes, downloadsBytes).any { it < 0L }) {
+            return null
+        }
+        val result = nativeCalculateStorageBreakdown(
+            totalUsedBytes,
+            appsBytes,
+            cacheBytes,
+            mediaBytes,
+            downloadsBytes,
+            hasUsageAccess,
+            hasMediaAccess,
+        ) ?: return null
+        if (
+            result.size != 7 ||
+            result.take(5).any { it < 0L } ||
+            result[5] !in 0L..1L ||
+            result[6] !in 0L..1L
+        ) return null
         return result
     }
 
