@@ -86,7 +86,7 @@ where
 
     // Kotlin's sortedByDescending is stable. Preserve PackageManager encounter
     // order for equal-size entries rather than introducing a package-name tie-break.
-    entries.sort_by(|left, right| right.total_bytes.cmp(&left.total_bytes));
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.total_bytes));
     entries
 }
 
