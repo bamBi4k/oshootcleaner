@@ -993,6 +993,106 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     }
 }
 
+/// Selects unused launcher apps from an Android-owned PackageManager/UsageStats snapshot.
+///
+/// Output: [entryCount, originalIndex, lastUsedMs, ...].
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeFindUnusedApps(
+    raw_env: *mut JniNativeEnv,
+    _receiver: jobject,
+    raw_package_names: JObjectArrayRaw,
+    raw_flags: jni::sys::jintArray,
+    raw_has_launcher: jni::sys::jintArray,
+    raw_is_self: jni::sys::jintArray,
+    raw_last_used_ms: jni::sys::jlongArray,
+    now_ms: jlong,
+    threshold_days: jint,
+) -> JLongArrayRaw {
+    if raw_env.is_null()
+        || raw_package_names.is_null()
+        || raw_flags.is_null()
+        || raw_has_launcher.is_null()
+        || raw_is_self.is_null()
+        || raw_last_used_ms.is_null()
+        || now_ms < 0
+        || threshold_days < 0
+    {
+        return core::ptr::null_mut();
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let mut env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let package_names = read_string_array(&mut env, raw_package_names)?;
+        let flags = read_int_array(&mut env, raw_flags)?;
+        let has_launcher = read_int_array(&mut env, raw_has_launcher)?;
+        let is_self = read_int_array(&mut env, raw_is_self)?;
+        let last_used_ms = read_long_array(&mut env, raw_last_used_ms)?;
+        let count = package_names.len();
+        if flags.len() != count
+            || has_launcher.len() != count
+            || is_self.len() != count
+            || last_used_ms.len() != count
+        {
+            return Err(());
+        }
+
+        let mut seen = std::collections::HashSet::with_capacity(count);
+        let mut inputs = Vec::with_capacity(count);
+        for index in 0..count {
+            if package_names[index].is_empty() || !seen.insert(package_names[index].clone()) {
+                return Err(());
+            }
+            if flags[index] < 0 {
+                return Err(());
+            }
+            let launcher = match has_launcher[index] {
+                0 => false,
+                1 => true,
+                _ => return Err(()),
+            };
+            let self_app = match is_self[index] {
+                0 => false,
+                1 => true,
+                _ => return Err(()),
+            };
+            let last_used = match last_used_ms[index] {
+                -1 => None,
+                value if value >= 0 => Some(value),
+                _ => return Err(()),
+            };
+            inputs.push(crate::unused_apps::UnusedAppInput {
+                package_name: package_names[index].clone(),
+                flags: u32::try_from(flags[index]).map_err(|_| ())?,
+                has_launcher: launcher,
+                is_self: self_app,
+                last_used_ms: last_used,
+            });
+        }
+
+        let entries = crate::unused_apps::find_unused_apps(
+            inputs,
+            now_ms,
+            u32::try_from(threshold_days).map_err(|_| ())?,
+        );
+        let mut values = Vec::with_capacity(1 + entries.len().saturating_mul(2));
+        values.push(jlong::try_from(entries.len()).map_err(|_| ())?);
+        for entry in entries {
+            values.push(jlong::try_from(entry.original_index).map_err(|_| ())?);
+            values.push(entry.last_used_ms);
+        }
+        let array = env
+            .new_long_array(i32::try_from(values.len()).map_err(|_| ())?)
+            .map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
+        Ok::<JLongArrayRaw, ()>(array.into_raw())
+    }));
+
+    match result {
+        Ok(Ok(array)) => array,
+        _ => core::ptr::null_mut(),
+    }
+}
+
 /// Removes the public handle and requests cancellation of active work.
 #[no_mangle]
 pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeDestroySession(
