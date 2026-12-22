@@ -6,7 +6,7 @@
 //! snapshot registry. No Android classes or Compose types enter the core.
 
 use core::ffi::c_void;
-use jni::objects::{JObjectArray, JString};
+use jni::objects::{JIntArray, JLongArray, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jlong, jobject, jobjectArray, jlongArray, jintArray};
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -46,24 +46,27 @@ fn strings(env: &mut JNIEnv<'_>, raw: jobjectArray) -> Result<Vec<String>, ()> {
     for index in 0..length {
         let object = env.get_object_array_element(&array, index).map_err(|_| ())?;
         let value = JString::from(object);
-        values.push(env.get_string(&value).map_err(|_| ())?.into());
+        let value = env.get_string(&value).map_err(|_| ())?;
+        values.push(value.to_string_lossy().into_owned());
     }
     Ok(values)
 }
 
 fn longs(env: &mut JNIEnv<'_>, raw: jlongArray) -> Result<Vec<jlong>, ()> {
     if raw.is_null() { return Err(()); }
-    let length = env.get_array_length(&raw).map_err(|_| ())?;
+    let array = unsafe { JLongArray::from_raw(raw) };
+    let length = env.get_array_length(&array).map_err(|_| ())?;
     let mut values = vec![0; length as usize];
-    env.get_long_array_region(&raw, 0, &mut values).map_err(|_| ())?;
+    env.get_long_array_region(&array, 0, &mut values).map_err(|_| ())?;
     Ok(values)
 }
 
 fn ints(env: &mut JNIEnv<'_>, raw: jintArray) -> Result<Vec<jint>, ()> {
     if raw.is_null() { return Err(()); }
-    let length = env.get_array_length(&raw).map_err(|_| ())?;
+    let array = unsafe { JIntArray::from_raw(raw) };
+    let length = env.get_array_length(&array).map_err(|_| ())?;
     let mut values = vec![0; length as usize];
-    env.get_int_array_region(&raw, 0, &mut values).map_err(|_| ())?;
+    env.get_int_array_region(&array, 0, &mut values).map_err(|_| ())?;
     Ok(values)
 }
 
