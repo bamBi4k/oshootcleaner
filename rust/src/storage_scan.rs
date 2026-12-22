@@ -103,12 +103,9 @@ where
         })
         .collect::<Vec<_>>();
 
-    output.sort_by(|left, right| {
-        right
-            .size_bytes
-            .cmp(&left.size_bytes)
-            .then_with(|| left.uri.cmp(&right.uri))
-    });
+    // Stable sorting preserves MediaStore encounter order for equal-size files,
+    // matching Kotlin's sortedByDescending behavior.
+    output.sort_by(|left, right| right.size_bytes.cmp(&left.size_bytes));
     output
 }
 
@@ -329,6 +326,21 @@ mod tests {
             },
         );
         assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn equal_size_large_files_preserve_input_order() {
+        let files = filter_large_files(
+            [
+                record("z-first", 100, "DCIM/", StorageVolume::Internal, MediaCategory::Image),
+                record("a-second", 100, "DCIM/", StorageVolume::Internal, MediaCategory::Image),
+            ],
+            LargeFileScope { threshold_bytes: 1, ..LargeFileScope::default() },
+        );
+        assert_eq!(
+            files.iter().map(|file| file.uri.as_str()).collect::<Vec<_>>(),
+            ["z-first", "a-second"]
+        );
     }
 
     #[test]
