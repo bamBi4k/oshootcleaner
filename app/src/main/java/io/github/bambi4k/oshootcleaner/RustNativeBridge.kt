@@ -108,6 +108,87 @@ internal object RustNativeBridge {
         sizes: LongArray,
         timestampsMs: LongArray,
     ): LongArray?
+    private external fun nativeBuildAppInventory(
+        packageNames: Array<String>,
+        labels: Array<String>,
+        flags: IntArray,
+        hasLauncher: IntArray,
+        isSelf: IntArray,
+        statsAvailable: IntArray,
+        appBytes: LongArray,
+        dataBytes: LongArray,
+        cacheBytes: LongArray,
+    ): LongArray?
+
+    /**
+     * Builds an app inventory from a completed Kotlin PackageManager /
+     * StorageStatsManager snapshot. Each output row is encoded as
+     * [originalIndex, totalBytes, appBytes, dataBytes, cacheBytes, isUserApp].
+     */
+    fun buildAppInventory(
+        packageNames: Array<String>,
+        labels: Array<String>,
+        flags: IntArray,
+        hasLauncher: IntArray,
+        isSelf: IntArray,
+        statsAvailable: IntArray,
+        appBytes: LongArray,
+        dataBytes: LongArray,
+        cacheBytes: LongArray,
+    ): LongArray? {
+        val count = packageNames.size
+        if (
+            labels.size != count ||
+            flags.size != count ||
+            hasLauncher.size != count ||
+            isSelf.size != count ||
+            statsAvailable.size != count ||
+            appBytes.size != count ||
+            dataBytes.size != count ||
+            cacheBytes.size != count ||
+            hasLauncher.any { it !in 0..1 } ||
+            isSelf.any { it !in 0..1 } ||
+            statsAvailable.any { it !in 0..1 } ||
+            appBytes.any { it < 0L } ||
+            dataBytes.any { it < 0L } ||
+            cacheBytes.any { it < 0L }
+        ) return null
+
+        val encoded = nativeBuildAppInventory(
+            packageNames,
+            labels,
+            flags,
+            hasLauncher,
+            isSelf,
+            statsAvailable,
+            appBytes,
+            dataBytes,
+            cacheBytes,
+        ) ?: return null
+
+        if (encoded.isEmpty() || encoded[0] < 0L || encoded[0] > Int.MAX_VALUE.toLong()) {
+            return null
+        }
+        val rowCount = encoded[0].toInt()
+        if (rowCount > (encoded.size - 1) / 6 || encoded.size != 1 + rowCount * 6) {
+            return null
+        }
+        val seen = HashSet<Int>(rowCount)
+        for (row in 0 until rowCount) {
+            val offset = 1 + row * 6
+            val index = encoded[offset]
+            if (
+                index < 0L || index >= count.toLong() ||
+                !seen.add(index.toInt()) ||
+                encoded[offset + 1] < 0L ||
+                encoded[offset + 2] < 0L ||
+                encoded[offset + 3] < 0L ||
+                encoded[offset + 4] < 0L ||
+                encoded[offset + 5] !in 0L..1L
+            ) return null
+        }
+        return encoded
+    }
 
     fun isBridgeCompatible(): Boolean =
         nativeBridgeVersion() == EXPECTED_BRIDGE_VERSION
