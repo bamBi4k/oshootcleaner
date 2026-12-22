@@ -140,6 +140,25 @@ mod tests {
     }
 
     #[test]
+    fn reads_available_pipe_data_and_reports_eof() {
+        use std::io::Write;
+
+        let (reader, mut writer) = UnixStream::pair().expect("create test stream");
+        let raw_fd = reader.into_raw_fd();
+        // SAFETY: into_raw_fd transferred exclusive ownership to this test.
+        let file = unsafe { take_owned_file_descriptor(raw_fd) }.unwrap();
+
+        writer.write_all(b"rust").expect("write test payload");
+        drop(writer);
+
+        let mut reader = CancellableFile::new(file, || false);
+        let mut buffer = [0u8; 8];
+        let count = reader.read(&mut buffer).expect("read available payload");
+        assert_eq!(&buffer[..count], b"rust");
+        assert_eq!(reader.read(&mut buffer).expect("read pipe EOF"), 0);
+    }
+
+    #[test]
     fn cancellation_interrupts_a_blocked_stream_read_without_closing_the_peer() {
         let (reader, _writer) = UnixStream::pair().expect("create test stream");
         let raw_fd = reader.into_raw_fd();
