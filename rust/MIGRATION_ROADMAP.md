@@ -1,0 +1,108 @@
+# Rust migration roadmap
+
+## Goal and migration rules
+
+Move the application's platform-independent processing and performance-sensitive logic into Rust incrementally. Keep Kotlin as the Android framework and UI host for MediaStore, ContentResolver, PackageManager, UsageStatsManager, StorageStatsManager, permissions, Compose, services, widgets, WorkManager, Shizuku, and lifecycle integration.
+
+Do not rewrite the whole application in one step. Each feature must have a stable host/core contract, parity evidence, failure semantics, cancellation/stale-result protection where applicable, and measured device performance before its Kotlin implementation can be retired.
+
+Kotlin remains the production authority until a feature independently passes its acceptance gates. The diagnostic Rust path must never publish incomplete or unverified results.
+
+## Current milestone
+
+**Duplicate verification: opt-in JNI diagnostic integration validated on a physical device.**
+
+Validated:
+- Android shared-library loading and JNI bridge version.
+- Native session creation, progress, cancellation, destruction, and invalid handles.
+- Rust duplicate candidate grouping against Kotlin on a real MediaStore snapshot.
+- Detached descriptor ownership and real MediaStore descriptor reads.
+- Small-file fingerprints and large-file head/tail fingerprints followed by full SHA-256 confirmation.
+- False-match rejection, provider-failure reporting, and fallback retention.
+- Kotlin coroutine cancellation forwarded to JNI while verification is active in the descriptor-provider callback; cancelled results are discarded and the session is destroyed safely.
+- Instrumentation test passed on SM-G988B / Android 13 on 2026-12-22.
+
+Still open:
+- Cancellation while a kernel/provider read is blocked. Cancellation is cooperative and is observed after the current blocking read returns.
+- Repeated cancellation/session lifecycle stress under longer-running workloads.
+- Broader real-device datasets, multiple storage volumes, provider edge cases, and repeated parity runs.
+- Same-device Kotlin reference benchmarks and Rust-versus-Kotlin comparisons.
+- Production-path switch. Kotlin remains authoritative.
+
+## Feature migration order
+
+### 1. Duplicate detection
+
+- Finish stress, lifecycle, provider-failure, and stale-run validation.
+- Expand real-device parity beyond the currently observed candidate groups.
+- Test internal/removable volumes, missing and zero sizes, non-seekable providers, unreadable/stale URIs, large files, changing files, hidden/system/download exclusions, and cancellation.
+- Build an isolated same-device Kotlin-versus-Rust benchmark harness.
+- Switch to Rust only after parity and reliability acceptance; retain a safe fallback until the new path has a proven rollback strategy.
+
+### 2. Analysis metadata processing
+
+Migrate and validate the pure processing portions of large-file filtering, download aggregation, duplicate metadata preparation, and result ordering. Android continues to query MediaStore and resolve permissions/URIs. Do not assume the existing Rust storage model matches Kotlin: first reconcile category, volume, MIME/extension, path, threshold, ordering, and overflow semantics with fixtures.
+
+### 3. App inventory and unused-app selection
+
+Move classification, filtering, aggregation, and deterministic ordering to Rust after exact parity fixtures are added. PackageManager, launcher resolution, UsageStats, and StorageStats queries remain Kotlin-owned. Preserve unavailable/permission-denied states rather than converting them into empty results.
+
+### 4. Storage and cache analysis
+
+Migrate pure aggregation and classification for app sizes, cache totals, foreign caches, and storage breakdown. Keep all Android stats queries and privileged cleanup operations in Kotlin. Validate saturation, missing per-package data, permission changes, and inconsistent OEM values.
+
+### 5. Remaining processing domains
+
+Review battery calculations, network/data-plan calculations, sorting/search, filename formatting, safety predicates, and other existing Rust modules. Integrate each only where the Rust implementation has a clear ownership boundary and a measurable or maintainability benefit. Avoid JNI calls for trivial work when boundary/conversion overhead exceeds the processing cost.
+
+### 6. Android host reduction
+
+After feature-by-feature migration, Kotlin should primarily coordinate Android APIs, permissions, UI, lifecycle, persistence, and native calls. This is the end state, not a reason to move Android framework APIs into Rust.
+
+## Benchmark protocol
+
+The benchmark goal is to quantify the real application improvement, not merely the speed of isolated Rust functions.
+
+### Reference baseline
+
+Before replacing a Kotlin feature, capture its current implementation on the target physical device. Use the same device, OS version, permissions, storage state, immutable input snapshot, and output contract for both implementations. Save the raw run data and environment metadata in the repository or benchmark artifacts.
+
+### Measurements
+
+For each feature and for the complete analysis workflow, record:
+- End-to-end wall-clock duration.
+- Per-stage wall-clock duration.
+- Files/items and operations processed.
+- Bytes read and written, where applicable.
+- Throughput (files/s and MiB/s where meaningful).
+- Peak and steady-state memory.
+- CPU time/utilization where available.
+- Cancellation response time and cleanup time.
+- Result parity and failure counts.
+
+### Test conditions
+
+- Separate cold-cache and warm-cache runs.
+- Use representative small, medium, and large datasets, including realistic duplicate prevalence and large-file distributions.
+- Run multiple repetitions; report median and spread, not the single fastest run.
+- Keep thermal state, battery state, background activity, and power mode consistent; record them.
+- Benchmark release-optimized builds for performance claims.
+- Do not time the current diagnostic double-execution path as if it were either implementation alone.
+- Keep desktop Criterion results separate from Android device measurements.
+
+### Reporting
+
+Report per-feature speedup as Kotlin median divided by Rust median for the same workload. Report end-to-end application speedup separately. Also report absolute time saved, memory change, and any regressions. Do not claim a whole-app multiplier from a single hash or microbenchmark.
+
+## Production acceptance gate
+
+A feature can become Rust-authoritative only when all applicable checks pass:
+
+1. Exact output parity on deterministic fixtures and representative device data.
+2. Correct behavior for permission denial, empty data, partial failures, invalid metadata, and provider/API errors.
+3. Cancellation and stale-run protection, with no partial result publication.
+4. Descriptor/resource ownership and cleanup verified under normal, failure, and cancellation paths.
+5. No unacceptable memory, battery, thermal, or latency regression.
+6. Same-device benchmark results recorded against the Kotlin reference.
+7. Kotlin fallback/rollback remains available until the Rust path has accumulated sufficient real-world confidence.
+
