@@ -1,8 +1,8 @@
 # Android integration architecture
 
-> **Current status note (2026-12-22):** The Kotlin-to-JNI cancellation bridge is shared by production diagnostics and Android instrumentation. Tests cover cancellation during descriptor acquisition and while a pipe-backed descriptor is waiting for data with its writer kept open. The native reader uses a 50 ms `poll` loop and the hashing layer checks cancellation immediately after each read, so the cancellation sentinel cannot be mistaken for successful EOF. Host tests now cover cancellation, payload delivery, and EOF. A 64-iteration Android session create/cancel/destroy stress test has been added and needs a fresh device test run. Kotlin remains authoritative for production duplicate results.
+> **Current status note (2026-12-22):** Rust host tests passed (14 unit and 6 parity tests), and all three Android instrumentation tests passed on SM-G988B / Android 13. The tests cover coroutine cancellation during descriptor acquisition, cancellation while a pipe-backed descriptor waits for data, and 64 repeated native session create/cancel/destroy cycles. Real MediaStore duplicate candidate and full verification parity passed for a 9,156-file snapshot. Large-file metadata parity also passed for the observed 83-row input. Kotlin remains authoritative for all published analysis results. Download aggregation now has a JNI diagnostic path; device parity is pending.
 
-Status: Duplicate JNI stages and real MediaStore parity have been validated on-device. The original coroutine-to-JNI cancellation instrumentation test passed on SM-G988B / Android 13 on 2026-12-22. Pollable-descriptor cancellation and repeated lifecycle stress are now covered by additional tests awaiting the next local run.Status: Duplicate JNI stages validated on-device. The Kotlin coroutine-to-JNI cancellation instrumentation test passed on SM-G988B / Android 13 on 2026-12-22. Cancellation while a provider read is blocked remains an open limitation.
+Status: Duplicate JNI and cancellation validation passed on the physical device. Provider-specific readiness/seekability behavior and broader multi-volume testing remain open.
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
@@ -361,3 +361,19 @@ category filtering remains on the Kotlin side for this stage.
 
 The Rust host suite includes a stable equal-size ordering fixture. Physical
 device parity for the new JNI entry point is pending.
+
+
+### Stage 6: download aggregation JNI diagnostic
+
+The bridge now exposes `nativeSummarizeDownloads`. Kotlin continues to query
+`MediaStore.Downloads` and submits parallel arrays containing file sizes and
+timestamps converted from `DATE_ADDED` seconds to milliseconds. Rust returns
+`[count, totalBytes, oldestTimestampMs]` using saturating byte aggregation.
+The timestamp minimum includes zero, matching the current Kotlin implementation.
+
+The Kotlin wrapper validates array lengths and rejects negative values. The
+diagnostic skips comparison if the input contains negative metadata, timestamp
+conversion would overflow, or Kotlin's existing byte-total addition would
+overflow; this avoids claiming parity after changing the reference semantics.
+Kotlin remains authoritative and no native result is published. Physical-device
+parity for this JNI entry point is pending.
