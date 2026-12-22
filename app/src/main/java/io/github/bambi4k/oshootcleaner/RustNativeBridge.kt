@@ -11,6 +11,51 @@ package io.github.bambi4k.oshootcleaner
  * Stage values: 0 none, 1 large files, 2 downloads, 3 duplicate candidates,
  * 4 duplicate verification.
  */
+
+internal data class RustAnalysisSectionState(
+    val status: Int,
+    val failedItems: Long,
+    val hasData: Boolean,
+)
+
+internal data class RustAnalysisFileSnapshot(
+    val uri: String, val name: String, val path: String, val location: String,
+    val sizeBytes: Long, val isMedia: Boolean, val modifiedTimeMs: Long,
+)
+
+internal data class RustAnalysisDuplicateSnapshot(
+    val hash: String, val sizeBytes: Long, val wastedBytes: Long,
+    val files: List<RustAnalysisFileSnapshot>,
+)
+
+internal data class RustAnalysisUnusedAppSnapshot(
+    val packageName: String, val label: String, val lastUsedMs: Long,
+)
+
+internal data class RustAnalysisForeignCacheSnapshot(
+    val packageName: String, val label: String, val cacheBytes: Long,
+)
+
+internal data class RustAnalysisSnapshotReadback(
+    val generatedAtMs: Long,
+    val hasAllFilesAccess: Boolean,
+    val hasUsageAccess: Boolean,
+    val cacheState: RustAnalysisSectionState,
+    val cache: LongArray?,
+    val largeFilesState: RustAnalysisSectionState,
+    val largeFiles: List<RustAnalysisFileSnapshot>?,
+    val downloadsState: RustAnalysisSectionState,
+    val downloads: LongArray?,
+    val duplicatesState: RustAnalysisSectionState,
+    val duplicates: List<RustAnalysisDuplicateSnapshot>?,
+    val unusedAppsState: RustAnalysisSectionState,
+    val insufficientHistory: Boolean?,
+    val daysOfHistoryAvailable: Int?,
+    val unusedApps: List<RustAnalysisUnusedAppSnapshot>?,
+    val foreignCachesState: RustAnalysisSectionState,
+    val foreignCaches: List<RustAnalysisForeignCacheSnapshot>?,
+)
+
 internal data class RustNativeCandidateGroup(
     val sizeBytes: Long,
     val fileIndices: IntArray,
@@ -114,7 +159,7 @@ internal object RustNativeBridge {
         handle: Long, packages: Array<String>, labels: Array<String>, cacheBytes: LongArray,
         sectionStatus: Int, failedItems: Long,
     ): Int
-    private external fun nativeAnalysisSnapshotSummary(handle: Long): LongArray?
+    private external fun nativeAnalysisSnapshotSummary(handle: Long): LongArray?\n    private external fun nativeReadAnalysisSnapshot(handle: Long): Array<String>?
 
     private external fun nativeCreateSession(): Long
     private external fun nativeCreateVerificationSession(): Long
@@ -827,7 +872,7 @@ internal object RustNativeBridge {
                     foreign.map { it.cacheBytes }.toLongArray(),
                 ))) return null
 
-            val summary = analysisSnapshotSummary(handle) ?: return null
+            val readback = readAnalysisSnapshot(handle) ?: return null\n            if (!readback.matches(result, generatedAtMs)) return null\n            val summary = analysisSnapshotSummary(handle) ?: return null
             val expectedRecords = large.size.toLong() +
                 duplicateFiles.size.toLong() +
                 unused.apps.size.toLong() +
