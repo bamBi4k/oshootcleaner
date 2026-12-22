@@ -35,6 +35,8 @@ class RustSessionCancellationTest {
         second.writeBytes(bytes)
 
         val enteredProvider = CountDownLatch(1)
+        val cancellationForwarded = CountDownLatch(1)
+        val forwardedStatus = AtomicInteger(-1)
         val releaseProvider = CountDownLatch(1)
         val providerCalls = AtomicInteger()
         val verificationResult = AtomicReference<RustNativeVerificationResult?>(null)
@@ -44,7 +46,13 @@ class RustSessionCancellationTest {
 
         val verificationJob = launch(Dispatchers.IO) {
             val cancellationJob: Job? = currentCoroutineContext()[Job]
-            val cancellation = registerNativeSessionCancellation(cancellationJob, handle)
+            val cancellation = registerNativeSessionCancellation(
+                cancellationJob,
+                handle,
+            ) { status ->
+                forwardedStatus.set(status)
+                cancellationForwarded.countDown()
+            }
             try {
                 verificationResult.set(
                     RustNativeBridge.verifyDuplicateCandidates(
@@ -85,10 +93,11 @@ class RustSessionCancellationTest {
             )
 
             verificationJob.cancel()
-            val cancelStatus = RustNativeBridge.cancelSession(handle)
-            // The explicit call above is an idempotent safety check; the
-            // assertion below proves the coroutine callback also ran.
-            assertEquals(RustNativeBridge.STATUS_OK, cancelStatus)
+            assertTrue(
+                "Coroutine cancellation callback did not reach native cancelSession",
+                cancellationForwarded.await(5, TimeUnit.SECONDS),
+            )
+            assertEquals(RustNativeBridge.STATUS_OK, forwardedStatus.get())
 
             val cancelling = RustNativeBridge.sessionProgress(handle)
             assertFalse("Native session disappeared before cleanup", cancelling == null)
