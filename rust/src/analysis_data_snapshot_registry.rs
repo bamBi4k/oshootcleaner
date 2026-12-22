@@ -26,7 +26,7 @@ impl AnalysisDataSnapshotRegistry {
     pub fn create(&self, generated_at_ms: u64) -> Result<u64, AnalysisDataSnapshotError> {
         let previous = self
             .next_handle
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
                 current.checked_add(1)
             })
             .map_err(|_| AnalysisDataSnapshotError::InvalidHandle)?;
