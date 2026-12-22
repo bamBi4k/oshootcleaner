@@ -51,27 +51,111 @@ object AppSizeScanner {
         val launcherPackages = pm.queryIntentActivities(launcherIntent, 0)
             .mapTo(HashSet()) { it.activityInfo.packageName }
 
+        val installedApps = pm.getInstalledApplications(0)
         val out = mutableListOf<AppSizeEntry>()
-        for (app in pm.getInstalledApplications(0)) {
+
+        // Parallel snapshot arrays for the opt-in Rust diagnostic. Kotlin still
+        // owns PackageManager and StorageStatsManager access and publishes results.
+        val diagnosticPackageNames = Array(installedApps.size) { "" }
+        val diagnosticLabels = Array(installedApps.size) { "" }
+        val diagnosticFlags = IntArray(installedApps.size)
+        val diagnosticHasLauncher = IntArray(installedApps.size)
+        // AppSizeScanner currently includes this app itself; preserve that behavior.
+        val diagnosticIsSelf = IntArray(installedApps.size)
+        val diagnosticStatsAvailable = IntArray(installedApps.size)
+        val diagnosticAppBytes = LongArray(installedApps.size)
+        val diagnosticDataBytes = LongArray(installedApps.size)
+        val diagnosticCacheBytes = LongArray(installedApps.size)
+        var rustComparable = true
+
+        for ((index, app) in installedApps.withIndex()) {
+            diagnosticPackageNames[index] = app.packageName
+            diagnosticLabels[index] = app.packageName
+            diagnosticFlags[index] = app.flags
+            diagnosticHasLauncher[index] = if (app.packageName in launcherPackages) 1 else 0
+
             try {
                 val stats = statsManager.queryStatsForUid(uuid, app.uid)
-                val total = stats.appBytes + stats.dataBytes + stats.cacheBytes
-                if (total <= 0) continue
+                val appBytes = stats.appBytes
+                val dataBytes = stats.dataBytes
+                val cacheBytes = stats.cacheBytes
+                val total = appBytes + dataBytes + cacheBytes
+                if (appBytes < 0L || dataBytes < 0L || cacheBytes < 0L) {
+                    rustComparable = false
+                } else {
+                    try {
+                        Math.addExact(Math.addExact(appBytes, dataBytes), cacheBytes)
+                    } catch (_: ArithmeticException) {
+                        rustComparable = false
+                    }
+                }
 
+                diagnosticStatsAvailable[index] = 1
+                diagnosticAppBytes[index] = appBytes
+                diagnosticDataBytes[index] = dataBytes
+                diagnosticCacheBytes[index] = cacheBytes
+                if (total <= 0L) continue
+
+                val label = pm.getApplicationLabel(app).toString()
+                diagnosticLabels[index] = label
                 out += AppSizeEntry(
                     packageName = app.packageName,
-                    label = pm.getApplicationLabel(app).toString(),
+                    label = label,
                     totalBytes = total,
-                    appBytes = stats.appBytes,
-                    dataBytes = stats.dataBytes,
-                    cacheBytes = stats.cacheBytes,
+                    appBytes = appBytes,
+                    dataBytes = dataBytes,
+                    cacheBytes = cacheBytes,
                     isUserApp = isUserApp(app, launcherPackages)
                 )
             } catch (_: Exception) {
                 // Skip apps we can't query — OEM restriction or mid-uninstall.
+                diagnosticStatsAvailable[index] = 0
             }
         }
-        return out.sortedByDescending { it.totalBytes }.also {
+
+        val sorted = out.sortedByDescending { it.totalBytes }
+        if (BuildConfig.RUST_ANDROID_ENABLED && rustComparable) {
+            val native = RustNativeBridge.buildAppInventory(
+                packageNames = diagnosticPackageNames,
+                labels = diagnosticLabels,
+                flags = diagnosticFlags,
+                hasLauncher = diagnosticHasLauncher,
+                isSelf = diagnosticIsSelf,
+                statsAvailable = diagnosticStatsAvailable,
+                appBytes = diagnosticAppBytes,
+                dataBytes = diagnosticDataBytes,
+                cacheBytes = diagnosticCacheBytes,
+            )
+            val matches = native != null &&
+                native[0].toInt() == sorted.size &&
+                sorted.indices.all { row ->
+                    val offset = 1 + row * 6
+                    val originalIndex = native[offset].toInt()
+                    originalIndex in installedApps.indices &&
+                        diagnosticPackageNames[originalIndex] == sorted[row].packageName &&
+                        native[offset + 1] == sorted[row].totalBytes &&
+                        native[offset + 2] == sorted[row].appBytes &&
+                        native[offset + 3] == sorted[row].dataBytes &&
+                        native[offset + 4] == sorted[row].cacheBytes &&
+                        (native[offset + 5] == 1L) == sorted[row].isUserApp
+                }
+            android.util.Log.i(
+                "RustNativeBridge",
+                if (matches) {
+                    "App inventory parity PASSED: installed=${installedApps.size}, entries=${sorted.size}"
+                } else {
+                    "App inventory parity FAILED: installed=${installedApps.size}, kotlinEntries=${sorted.size}, " +
+                        "nativeEntries=${native?.firstOrNull() ?: -1L}"
+                }
+            )
+        } else if (BuildConfig.RUST_ANDROID_ENABLED) {
+            android.util.Log.w(
+                "RustNativeBridge",
+                "App inventory parity skipped: negative or overflowing StorageStats values"
+            )
+        }
+
+        return sorted.also {
             cached = it
             cachedAtMs = android.os.SystemClock.elapsedRealtime()
         }
