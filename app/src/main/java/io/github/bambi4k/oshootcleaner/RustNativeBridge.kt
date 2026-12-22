@@ -128,6 +128,15 @@ internal object RustNativeBridge {
         dataBytes: LongArray,
         cacheBytes: LongArray,
     ): LongArray?
+    private external fun nativeFindForeignCaches(
+        packageNames: Array<String>,
+        labels: Array<String>,
+        cacheBytes: LongArray,
+        isSelf: IntArray,
+        labelAvailable: IntArray,
+        availabilityCode: Int,
+        minCacheBytes: Long,
+    ): LongArray?
 
     /**
      * Builds an app inventory from a completed Kotlin PackageManager /
@@ -201,6 +210,67 @@ internal object RustNativeBridge {
 
     fun isBridgeCompatible(): Boolean =
         nativeBridgeVersion() == EXPECTED_BRIDGE_VERSION
+
+    /**
+     * Runs foreign-cache filtering over one Kotlin-owned package/statistics snapshot.
+     * Output: [availabilityCode, unavailableStatsCount, entryCount, index, bytes, ...].
+     */
+    fun findForeignCaches(
+        packageNames: Array<String>,
+        labels: Array<String>,
+        cacheBytes: LongArray,
+        isSelf: IntArray,
+        labelAvailable: IntArray,
+        availabilityCode: Int,
+        minCacheBytes: Long,
+    ): LongArray? {
+        val count = packageNames.size
+        if (
+            labels.size != count ||
+            cacheBytes.size != count ||
+            isSelf.size != count ||
+            labelAvailable.size != count ||
+            availabilityCode !in 0..2 ||
+            minCacheBytes < 0L ||
+            packageNames.any { it.isBlank() } ||
+            packageNames.toSet().size != count ||
+            cacheBytes.any { it < -1L } ||
+            isSelf.any { it !in 0..1 } ||
+            labelAvailable.any { it !in 0..1 }
+        ) return null
+
+        val encoded = nativeFindForeignCaches(
+            packageNames, labels, cacheBytes, isSelf, labelAvailable,
+            availabilityCode, minCacheBytes
+        ) ?: return null
+        if (
+            encoded.size < 3 ||
+            encoded[0] != availabilityCode.toLong() ||
+            encoded[1] < 0L ||
+            encoded[1] > count.toLong() ||
+            encoded[2] < 0L ||
+            encoded[2] > Int.MAX_VALUE.toLong() ||
+            3L + encoded[2] * 2L != encoded.size.toLong()
+        ) return null
+
+        val rowCount = encoded[2].toInt()
+        val seen = HashSet<Int>(rowCount)
+        for (row in 0 until rowCount) {
+            val offset = 3 + row * 2
+            val index = encoded[offset]
+            val bytes = encoded[offset + 1]
+            if (
+                index < 0L || index >= count.toLong() ||
+                !seen.add(index.toInt()) ||
+                bytes < minCacheBytes ||
+                isSelf[index.toInt()] != 0 ||
+                labelAvailable[index.toInt()] != 1 ||
+                cacheBytes[index.toInt()] != bytes
+            ) return null
+        }
+        if (availabilityCode != 0 && (encoded[1] != 0L || rowCount != 0)) return null
+        return encoded
+    }
 
     /**
      * Aggregates a completed Kotlin MediaStore.Downloads snapshot in Rust.
