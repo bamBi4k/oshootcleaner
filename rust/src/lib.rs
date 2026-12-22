@@ -5,6 +5,7 @@
 mod android_jni;
 
 pub mod analysis;
+pub mod analysis_data_snapshot;
 pub mod analysis_pipeline;
 pub mod analysis_snapshot;
 pub mod analysis_run;
