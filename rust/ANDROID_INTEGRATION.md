@@ -333,3 +333,31 @@ Two additional opt-in startup fixtures now exercise JNI failure semantics:
 - **Cancellation:** the descriptor callback requests cancellation on the active native session and then returns an unavailable descriptor. The next Rust progress checkpoint must observe cancellation, the JNI call must return no result, and session progress must show `CANCELLED` with the three Kotlin-owned stages still completed.
 
 These fixtures do not interrupt a blocking provider read. They validate cancellation propagation at the descriptor-acquisition/checkpoint boundary. Cancellation during a live provider read remains a separate device-level reliability test.
+
+
+### Stage 5: large-file metadata JNI diagnostic
+
+The Android bridge now exposes nativeFilterLargeFiles. It accepts parallel URI,
+location, size, and host-classified volume-code arrays plus the threshold and
+volume-scope flags. The result is a list of indices into the original snapshot,
+ordered by descending size while preserving encounter order for equal sizes.
+The JNI adapter validates array lengths, non-negative sizes, volume codes, and
+the returned index representation.
+
+In Rust-enabled builds, StorageAnalyzer.bigFiles() submits its existing
+MediaStore rows to this path and compares the returned indices with Kotlin's
+already-filtered, deduplicated, sorted result. Kotlin remains authoritative;
+the diagnostic logs either Large-file metadata parity PASSED or a mismatch.
+Media-category selection and MediaStore enumeration remain Kotlin-owned.
+
+Compatibility limitation: the current Kotlin large-file path classifies
+internal versus SD-card storage using location-string heuristics. The diagnostic
+passes that same classification to Rust so it can reproduce existing behavior;
+it does not claim that this is authoritative MediaStore volume identity.
+A later adapter revision must query and preserve actual volume identity before
+Rust takes ownership of volume selection. The current BigFile DTO also does
+not retain whether a row came from the image, video, or audio collection, so
+category filtering remains on the Kotlin side for this stage.
+
+The Rust host suite includes a stable equal-size ordering fixture. Physical
+device parity for the new JNI entry point is pending.
