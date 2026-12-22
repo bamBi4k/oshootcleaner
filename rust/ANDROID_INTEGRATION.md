@@ -1,6 +1,6 @@
 # Android integration architecture
 
-> **Current status note (2026-12-22):** All three Android instrumentation tests passed on SM-G988B / Android 13, covering coroutine cancellation during descriptor acquisition, cancellation while a pipe-backed descriptor waits for data, and 64 repeated native session create/cancel/destroy cycles. Real MediaStore duplicate candidate and full verification parity passed for a 9,156-file snapshot. Large-file metadata parity passed for 83 rows; download aggregation parity passed for 190 rows totaling 2,121,159,006 bytes; app inventory parity passed for 452 installed packages and 404 entries; storage breakdown parity passed; and foreign-cache parity passed for 452 installed packages with 0 qualifying entries and 0 unavailable stats queries. Kotlin remains authoritative for all published analysis results.
+> **Current status note (2026-12-22):** All three Android instrumentation tests passed on SM-G988B / Android 13, covering coroutine cancellation during descriptor acquisition, cancellation while a pipe-backed descriptor waits for data, and 64 repeated native session create/cancel/destroy cycles. Real MediaStore duplicate candidate and full verification parity passed for a 9,156-file snapshot. Large-file metadata parity passed for 83 rows; download aggregation parity passed for 190 rows totaling 2,121,159,006 bytes; app inventory parity passed for 452 installed packages and 404 entries; storage breakdown parity passed; and foreign-cache parity passed for 452 installed packages with 0 qualifying entries and 0 unavailable stats queries; unused-app parity passed for 452 installed packages with 55 selected entries at a 60-day threshold. Battery-time estimator JNI diagnostics are now integrated; device validation is pending. Kotlin remains authoritative for all published analysis results.
 
 Status: Duplicate JNI and cancellation validation, large-file metadata parity, and download aggregation parity passed on the physical device. Provider-specific readiness/seekability behavior and broader multi-volume testing remain open.
 Target branch: `experimental-rust`
@@ -21,6 +21,16 @@ This document is an implementation contract for the bridge work. The descriptor-
 - The opt-in JNI bridge now exposes metadata-only candidate grouping and runs a synthetic candidate smoke test at app startup.
 - The Kotlin `DuplicateFinder` remains the production implementation and parity reference. Opt-in JNI metadata grouping and descriptor-backed content verification are now wired as diagnostics; Kotlin results remain authoritative and are always retained.
 - The Rust scan lifecycle supports run identity, ordered stages, progress, and thread-safe cancellation.
+
+## Additional processing integrations
+
+### Unused-app selection
+
+Kotlin owns yearly `UsageStatsManager` queries, installed-package enumeration, launcher resolution, and user-visible result construction. The host submits one immutable snapshot to Rust, which applies the timestamp validity window, strict inactivity cutoff, self/system/launcher exclusions, and stable oldest-first ordering. The result is compared by original PackageManager index and timestamp. Physical-device parity passed on SM-G988B / Android 13 on 2026-12-22: 452 installed packages, 55 selected entries, 60-day threshold. Kotlin remains authoritative pending broader boundary and permission/failure tests.
+
+### Battery-time estimation
+
+Kotlin reads `BatteryManager` sensor properties and persisted last-full-charge metadata. A process-wide Rust `BatteryEstimator`, protected by a mutex, receives the same sensor snapshot as the Kotlin reference estimator and retains its rolling current samples and frozen-counter history across calls. JNI returns the six estimate fields for exact comparison. This is diagnostic-only; device parity, repeated-call behavior, fallback behavior, and app-resume lifecycle validation are pending. Kotlin remains authoritative.
 
 ## Boundary and ownership rules
 
