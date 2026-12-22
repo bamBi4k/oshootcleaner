@@ -159,7 +159,8 @@ internal object RustNativeBridge {
         handle: Long, packages: Array<String>, labels: Array<String>, cacheBytes: LongArray,
         sectionStatus: Int, failedItems: Long,
     ): Int
-    private external fun nativeAnalysisSnapshotSummary(handle: Long): LongArray?\n    private external fun nativeReadAnalysisSnapshot(handle: Long): Array<String>?
+    private external fun nativeAnalysisSnapshotSummary(handle: Long): LongArray?
+    private external fun nativeReadAnalysisSnapshot(handle: Long): Array<String>?
 
     private external fun nativeCreateSession(): Long
     private external fun nativeCreateVerificationSession(): Long
