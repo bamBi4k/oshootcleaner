@@ -70,6 +70,7 @@ pub const JNI_BRIDGE_VERSION: i32 = 1;
 
 static SESSION_REGISTRY: OnceLock<NativeSessionRegistry> = OnceLock::new();
 static BATTERY_ESTIMATOR: OnceLock<Mutex<crate::battery::BatteryEstimator>> = OnceLock::new();
+static BATTERY_TREND_ESTIMATOR: OnceLock<Mutex<crate::battery_trend::BatteryTrendEstimator>> = OnceLock::new();
 
 fn registry() -> &'static NativeSessionRegistry {
     SESSION_REGISTRY.get_or_init(NativeSessionRegistry::default)
@@ -1081,6 +1082,55 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         let array = env
             .new_long_array(i32::try_from(values.len()).map_err(|_| ())?)
             .map_err(|_| ())?;
+        env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
+        Ok::<JLongArrayRaw, ()>(array.into_raw())
+    }));
+
+    match result {
+        Ok(Ok(array)) => array,
+        _ => core::ptr::null_mut(),
+    }
+}
+
+/// Computes a battery estimate from Android percentage observations.
+/// Output: [available, minutes, isCharging, confidencePermille, sampleCount, spanMs, batteryPercent].
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeEstimateBatteryTrend(
+    raw_env: *mut JniNativeEnv,
+    _receiver: jobject,
+    battery_percent: jint,
+    is_charging: jint,
+    timestamp_ms: jlong,
+) -> JLongArrayRaw {
+    if raw_env.is_null()
+        || !(0..=100).contains(&battery_percent)
+        || !matches!(is_charging, 0 | 1)
+        || timestamp_ms < 0
+    {
+        return core::ptr::null_mut();
+    }
+
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let estimator = BATTERY_TREND_ESTIMATOR.get_or_init(|| {
+            Mutex::new(crate::battery_trend::BatteryTrendEstimator::default())
+        });
+        let mut estimator = estimator.lock().map_err(|_| ())?;
+        let estimate = estimator.compute(
+            u8::try_from(battery_percent).map_err(|_| ())?,
+            is_charging == 1,
+            u64::try_from(timestamp_ms).map_err(|_| ())?,
+        );
+        let values = [
+            if estimate.available { 1 } else { 0 },
+            jlong::from(estimate.minutes),
+            if estimate.is_charging { 1 } else { 0 },
+            jlong::from(estimate.confidence_permille),
+            jlong::from(estimate.sample_count),
+            jlong::try_from(estimate.span_ms).map_err(|_| ())?,
+            jlong::from(estimate.battery_percent),
+        ];
+        let env = unsafe { JNIEnv::from_raw(raw_env) }.map_err(|_| ())?;
+        let array = env.new_long_array(values.len() as i32).map_err(|_| ())?;
         env.set_long_array_region(&array, 0, &values).map_err(|_| ())?;
         Ok::<JLongArrayRaw, ()>(array.into_raw())
     }));
