@@ -7,9 +7,8 @@
 //! be wrapped again or closed separately by the caller.
 
 use std::fs::File;
-use std::io;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::io::{Read, Seek, SeekFrom};
 
 const READ_POLL_INTERVAL_MS: i32 = 50;
 
@@ -34,7 +33,6 @@ pub unsafe fn take_owned_file_descriptor(raw_fd: RawFd) -> io::Result<File> {
     let owned = unsafe { OwnedFd::from_raw_fd(raw_fd) };
     Ok(File::from(owned))
 }
-
 
 /// A descriptor-backed reader that checks native-session cancellation while
 /// waiting for data. Regular files are immediately readable; pipe-backed
@@ -113,10 +111,12 @@ impl<C> Seek for CancellableFile<C> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
     use std::os::fd::IntoRawFd;
     use std::os::unix::net::UnixStream;
-    use std::sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc};
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    };
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -150,9 +150,7 @@ mod tests {
         let (started_tx, started_rx) = mpsc::channel();
 
         let worker = thread::spawn(move || {
-            let mut reader = CancellableFile::new(file, move || {
-                worker_cancelled.load(Ordering::Acquire)
-            });
+            let mut reader = CancellableFile::new(file, move || worker_cancelled.load(Ordering::Acquire));
             started_tx.send(()).unwrap();
             let mut byte = [0u8; 1];
             reader.read(&mut byte).unwrap()
@@ -171,5 +169,4 @@ mod tests {
         assert_eq!(count, 0);
         assert!(started.elapsed() < Duration::from_secs(1));
     }
-
 }
