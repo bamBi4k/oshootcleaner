@@ -363,6 +363,34 @@ The Rust host suite includes a stable equal-size ordering fixture. Physical
 device parity for the new JNI entry point is pending.
 
 
+### Stage 7: app inventory JNI diagnostic
+
+The bridge exposes `nativeBuildAppInventory` over an immutable snapshot assembled
+by Kotlin. The adapter submits parallel package-name, label, application-flag,
+launcher-presence, self-package, stats-availability, and app/data/cache byte
+arrays. Rust applies the platform-independent inventory policy and returns
+rows encoded as:
+
+```
+[rowCount, originalIndex, totalBytes, appBytes, dataBytes, cacheBytes, isUserApp, ...]
+```
+
+The JNI boundary validates all array lengths, boolean-like integer fields,
+non-negative storage values, unique package names, and output integer ranges.
+The Kotlin wrapper validates record length, unique/in-range original indices,
+non-negative sizes, and classification values.
+
+In `AppSizeScanner`, Kotlin remains responsible for PackageManager and
+StorageStatsManager calls and for the published result. The opt-in diagnostic
+compares Rust row order, original package identity, all storage components,
+total bytes, and user-app classification with the existing Kotlin output.
+Kotlin's current behavior includes the cleaner app itself, so the diagnostic
+does not exclude the host package. Equal-size rows preserve PackageManager
+encounter order, matching Kotlin's stable `sortedByDescending` behavior.
+The diagnostic skips comparison if negative or overflowing storage values
+would make the current Kotlin arithmetic differ from Rust's saturating
+aggregation. Physical-device parity is pending.
+
 ### Stage 6: download aggregation JNI diagnostic
 
 The bridge now exposes `nativeSummarizeDownloads`. Kotlin continues to query
