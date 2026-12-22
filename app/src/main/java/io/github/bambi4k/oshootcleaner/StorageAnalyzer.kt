@@ -503,6 +503,7 @@ object StorageAnalyzer {
         val diagnosticIsSelf = IntArray(installedApps.size)
         val diagnosticLabelAvailable = IntArray(installedApps.size)
         var rustComparable = true
+        var unavailableStatsCount = 0
 
         for ((index, app) in installedApps.withIndex()) {
             val isSelf = app.packageName == context.packageName
@@ -518,6 +519,7 @@ object StorageAnalyzer {
             }
             if (cacheBytes == null) {
                 diagnosticCacheBytes[index] = -1L
+                unavailableStatsCount++
                 continue
             }
             if (cacheBytes < 0L) {
@@ -563,6 +565,7 @@ object StorageAnalyzer {
             }
 
             val matches = native != null &&
+                native[1] == unavailableStatsCount.toLong() &&
                 native[2].toInt() == sorted.size &&
                 sorted.indices.all { row ->
                     val offset = 3 + row * 2
