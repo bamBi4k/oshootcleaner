@@ -307,7 +307,6 @@ internal object RustNativeBridge {
             lastUsedMs.size != count ||
             packageNames.any { it.isBlank() } ||
             packageNames.toSet().size != count ||
-            flags.any { it < 0 } ||
             hasLauncher.any { it !in 0..1 } ||
             isSelf.any { it !in 0..1 } ||
             lastUsedMs.any { it < -1L } ||
