@@ -81,6 +81,39 @@ internal object RustNativeBridge {
     private external fun nativeAnalysisRunProgress(handle: Long): LongArray?
     private external fun nativeDestroyAnalysisRun(handle: Long): Int
 
+    // App-facing Rust-owned AnalysisResult snapshot transfer.
+    private external fun nativeCreateAnalysisSnapshot(generatedAtMs: Long): Long
+    private external fun nativeDestroyAnalysisSnapshot(handle: Long): Int
+    private external fun nativeSetAnalysisSnapshotPermissions(
+        handle: Long, hasAllFilesAccess: Boolean, hasUsageAccess: Boolean,
+    ): Int
+    private external fun nativeSetAnalysisSnapshotCache(
+        handle: Long, appBytes: Long, appFiles: Int, externalBytes: Long, externalFiles: Int,
+    ): Int
+    private external fun nativeSetAnalysisSnapshotDownloads(
+        handle: Long, count: Long, totalBytes: Long, oldestTimestampMs: Long,
+    ): Int
+    private external fun nativeSetAnalysisSnapshotLargeFiles(
+        handle: Long, uris: Array<String>, names: Array<String>, paths: Array<String>,
+        locations: Array<String>, sizes: LongArray, media: IntArray, modifiedTimes: LongArray,
+        sectionStatus: Int, failedItems: Long,
+    ): Int
+    private external fun nativeSetAnalysisSnapshotDuplicates(
+        handle: Long, hashes: Array<String>, groupSizes: LongArray, wastedBytes: LongArray,
+        offsets: IntArray, uris: Array<String>, names: Array<String>, paths: Array<String>,
+        locations: Array<String>, fileSizes: LongArray, media: IntArray, modifiedTimes: LongArray,
+        sectionStatus: Int, failedItems: Long,
+    ): Int
+    private external fun nativeSetAnalysisSnapshotUnusedApps(
+        handle: Long, packages: Array<String>, labels: Array<String>, lastUsedMs: LongArray,
+        insufficientHistory: Boolean, daysAvailable: Int, sectionStatus: Int, failedItems: Long,
+    ): Int
+    private external fun nativeSetAnalysisSnapshotForeignCaches(
+        handle: Long, packages: Array<String>, labels: Array<String>, cacheBytes: LongArray,
+        sectionStatus: Int, failedItems: Long,
+    ): Int
+    private external fun nativeAnalysisSnapshotSummary(handle: Long): LongArray?
+
     private external fun nativeCreateSession(): Long
     private external fun nativeCreateVerificationSession(): Long
     private external fun nativeVerifyDuplicateCandidates(
@@ -598,6 +631,108 @@ internal object RustNativeBridge {
         return nativeFingerprintDetachedDescriptor(fd, expectedSize)
     }
 
+
+    // Analysis snapshot section status: 0 not-run, 1 complete, 2 partial,
+    // 3 permission-denied, 4 unsupported, 5 failed (partial rows may be retained).
+    const val SNAPSHOT_NOT_RUN = 0
+    const val SNAPSHOT_COMPLETE = 1
+    const val SNAPSHOT_PARTIAL = 2
+    const val SNAPSHOT_PERMISSION_DENIED = 3
+    const val SNAPSHOT_UNSUPPORTED = 4
+    const val SNAPSHOT_FAILED = 5
+
+    fun createAnalysisSnapshot(generatedAtMs: Long): Long =
+        if (generatedAtMs < 0L) 0L else nativeCreateAnalysisSnapshot(generatedAtMs)
+
+    fun destroyAnalysisSnapshot(handle: Long): Int =
+        if (handle <= 0L) STATUS_INVALID_HANDLE else nativeDestroyAnalysisSnapshot(handle)
+
+    fun setAnalysisSnapshotPermissions(handle: Long, hasAllFilesAccess: Boolean, hasUsageAccess: Boolean): Int =
+        if (handle <= 0L) STATUS_INVALID_HANDLE
+        else nativeSetAnalysisSnapshotPermissions(handle, hasAllFilesAccess, hasUsageAccess)
+
+    fun setAnalysisSnapshotCache(
+        handle: Long, appBytes: Long, appFiles: Int, externalBytes: Long, externalFiles: Int,
+    ): Int = if (handle <= 0L) STATUS_INVALID_HANDLE
+    else nativeSetAnalysisSnapshotCache(handle, appBytes, appFiles, externalBytes, externalFiles)
+
+    fun setAnalysisSnapshotDownloads(
+        handle: Long, count: Long, totalBytes: Long, oldestTimestampMs: Long,
+    ): Int = if (handle <= 0L) STATUS_INVALID_HANDLE
+    else nativeSetAnalysisSnapshotDownloads(handle, count, totalBytes, oldestTimestampMs)
+
+    fun setAnalysisSnapshotLargeFiles(
+        handle: Long, uris: Array<String>, names: Array<String>, paths: Array<String>,
+        locations: Array<String>, sizes: LongArray, media: IntArray, modifiedTimes: LongArray,
+        sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
+    ): Int {
+        val count = uris.size
+        if (handle <= 0L) return STATUS_INVALID_HANDLE
+        if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
+            names.size != count || paths.size != count || locations.size != count ||
+            sizes.size != count || media.size != count || modifiedTimes.size != count ||
+            sizes.any { it < 0L } || modifiedTimes.any { it < 0L } || media.any { it !in 0..1 }
+        ) return STATUS_INVALID_ARGUMENT
+        return nativeSetAnalysisSnapshotLargeFiles(
+            handle, uris, names, paths, locations, sizes, media, modifiedTimes, sectionStatus, failedItems,
+        )
+    }
+
+    fun setAnalysisSnapshotDuplicates(
+        handle: Long, hashes: Array<String>, groupSizes: LongArray, wastedBytes: LongArray,
+        offsets: IntArray, uris: Array<String>, names: Array<String>, paths: Array<String>,
+        locations: Array<String>, fileSizes: LongArray, media: IntArray, modifiedTimes: LongArray,
+        sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
+    ): Int {
+        val fileCount = uris.size
+        if (handle <= 0L) return STATUS_INVALID_HANDLE
+        if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
+            groupSizes.size != hashes.size || wastedBytes.size != hashes.size ||
+            offsets.size != hashes.size + 1 || offsets.firstOrNull() != 0 ||
+            offsets.lastOrNull() != fileCount || offsets.any { it < 0 } ||
+            offsets.zipWithNext().any { (a, b) -> b < a } ||
+            names.size != fileCount || paths.size != fileCount || locations.size != fileCount ||
+            fileSizes.size != fileCount || media.size != fileCount || modifiedTimes.size != fileCount ||
+            groupSizes.any { it < 0L } || wastedBytes.any { it < 0L } ||
+            fileSizes.any { it < 0L } || modifiedTimes.any { it < 0L } || media.any { it !in 0..1 }
+        ) return STATUS_INVALID_ARGUMENT
+        return nativeSetAnalysisSnapshotDuplicates(
+            handle, hashes, groupSizes, wastedBytes, offsets, uris, names, paths, locations,
+            fileSizes, media, modifiedTimes, sectionStatus, failedItems,
+        )
+    }
+
+    fun setAnalysisSnapshotUnusedApps(
+        handle: Long, packages: Array<String>, labels: Array<String>, lastUsedMs: LongArray,
+        insufficientHistory: Boolean, daysAvailable: Int,
+        sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
+    ): Int {
+        if (handle <= 0L) return STATUS_INVALID_HANDLE
+        if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
+            daysAvailable < 0 || packages.size != labels.size || packages.size != lastUsedMs.size ||
+            lastUsedMs.any { it < 0L }
+        ) return STATUS_INVALID_ARGUMENT
+        return nativeSetAnalysisSnapshotUnusedApps(
+            handle, packages, labels, lastUsedMs, insufficientHistory, daysAvailable, sectionStatus, failedItems,
+        )
+    }
+
+    fun setAnalysisSnapshotForeignCaches(
+        handle: Long, packages: Array<String>, labels: Array<String>, cacheBytes: LongArray,
+        sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
+    ): Int {
+        if (handle <= 0L) return STATUS_INVALID_HANDLE
+        if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
+            packages.size != labels.size || packages.size != cacheBytes.size || cacheBytes.any { it < 0L }
+        ) return STATUS_INVALID_ARGUMENT
+        return nativeSetAnalysisSnapshotForeignCaches(
+            handle, packages, labels, cacheBytes, sectionStatus, failedItems,
+        )
+    }
+
+    /** [generatedAtMs, availableSections, fullyComplete, recordCount, allFiles, usageAccess]. */
+    fun analysisSnapshotSummary(handle: Long): LongArray? =
+        if (handle <= 0L) null else nativeAnalysisSnapshotSummary(handle)
 
     // Full Analysis screen lifecycle. Stage IDs follow the exact scanEverything order.
     const val ANALYSIS_STAGE_OWN_CACHE = 1
