@@ -297,12 +297,24 @@ object DuplicateFinder {
                     if (index !in entries.indices) {
                         -1
                     } else {
+                        val uri = entries[index].file.uri
                         try {
-                            context.contentResolver
-                                .openFileDescriptor(entries[index].file.uri, "r")
-                                ?.use { descriptor -> descriptor.detachFd() }
-                                ?: -1
-                        } catch (_: Throwable) {
+                            val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
+                            if (descriptor == null) {
+                                android.util.Log.w(
+                                    "RustNativeBridge",
+                                    "Descriptor provider returned null: index=$index, uri=$uri"
+                                )
+                                -1
+                            } else {
+                                descriptor.use { it.detachFd() }
+                            }
+                        } catch (error: Throwable) {
+                            android.util.Log.e(
+                                "RustNativeBridge",
+                                "Descriptor provider failed: index=$index, uri=$uri",
+                                error
+                            )
                             -1
                         }
                     }
