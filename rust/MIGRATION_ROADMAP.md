@@ -56,13 +56,15 @@ Next: cover large-file empty/tied-size/duplicate-URI and storage-scope edge case
 
 ### 3. App inventory and unused-app selection
 
-**In progress: AppSizeScanner has an opt-in Rust JNI parity path.** Kotlin still owns installed-package enumeration, launcher resolution, StorageStatsManager queries, cache handling, and published results. It submits package names, labels, flags, launcher presence, and optional per-package storage snapshots to Rust. Rust applies the existing user-app classification, excludes unavailable/zero-footprint rows, aggregates app/data/cache bytes, and performs stable descending-size ordering. The Kotlin adapter compares every returned row and original package index against its own result. The current Kotlin behavior includes the cleaner app itself, so this adapter deliberately does not mark the host package as self. The native result is diagnostic-only; device validation is pending.
+**Device parity validated:** AppSizeScanner has an opt-in Rust JNI parity path. Kotlin still owns installed-package enumeration, launcher resolution, StorageStatsManager queries, cache handling, and published results. It submits package names, labels, flags, launcher presence, and optional per-package storage snapshots to Rust. Rust applies the existing user-app classification, excludes unavailable/zero-footprint rows, aggregates app/data/cache bytes, and performs stable descending-size ordering. The Kotlin adapter compares every returned row and original package index against its own result. The current Kotlin behavior includes the cleaner app itself, so this adapter deliberately does not mark the host package as self. On SM-G988B / Android 13, device parity passed on 2026-12-22: 452 installed packages processed and 404 inventory entries matched.
 
-Next: validate app inventory parity on-device, then add fixtures for permission denial, per-package query failures, zero footprints, updated system apps, and equal-size ordering. PackageManager, launcher resolution, UsageStats, and StorageStats queries remain Kotlin-owned. Preserve unavailable/permission-denied states rather than converting them into empty results.
+Next: add fixtures for permission denial, per-package query failures, zero footprints, updated system apps, and equal-size ordering. PackageManager, launcher resolution, UsageStats, and StorageStats queries remain Kotlin-owned. Preserve unavailable/permission-denied states rather than converting them into empty results.
 
 ### 4. Storage and cache analysis
 
-Migrate pure aggregation and classification for app sizes, cache totals, foreign caches, and storage breakdown. Keep all Android stats queries and privileged cleanup operations in Kotlin. Validate saturation, missing per-package data, permission changes, and inconsistent OEM values.
+**In progress: storage breakdown has an opt-in JNI parity diagnostic.** Kotlin continues to query Android storage statistics, StorageStatsManager, and MediaStore, then submits the completed aggregate measurements and permission states to Rust. Rust calculates the accounted remainder with saturating arithmetic. The Kotlin adapter compares category bytes, remainder, and access flags, and skips parity if negative inputs or Kotlin Long overflow would change the reference semantics. Kotlin remains authoritative; device validation is pending.
+
+Next: validate storage-breakdown parity on-device, then migrate cache totals and foreign-cache aggregation where the host/core boundary is well-defined. Keep Android stats queries and privileged cleanup operations in Kotlin. Validate saturation, missing per-package data, permission changes, and inconsistent OEM values.
 
 ### 5. Remaining processing domains
 
