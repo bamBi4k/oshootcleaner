@@ -61,6 +61,23 @@ impl AnalysisDataSnapshotRegistry {
         Ok(snapshot)
     }
 
+    /// Mutates one registered snapshot while holding its per-snapshot lock.
+    ///
+    /// The closure cannot retain a reference to the snapshot beyond this call,
+    /// so callers can update individual sections without cloning the complete
+    /// analysis result for every JNI transfer.
+    pub fn update<T>(
+        &self,
+        handle: u64,
+        update: impl FnOnce(&mut AnalysisDataSnapshot) -> T,
+    ) -> Result<T, AnalysisDataSnapshotError> {
+        let entry = self.entry(handle)?;
+        let mut snapshot = entry
+            .lock()
+            .map_err(|_| AnalysisDataSnapshotError::Poisoned)?;
+        Ok(update(&mut snapshot))
+    }
+
     pub fn destroy(&self, handle: u64) -> Result<(), AnalysisDataSnapshotError> {
         if handle == 0 {
             return Err(AnalysisDataSnapshotError::InvalidHandle);
@@ -150,5 +167,21 @@ mod tests {
         detached.large_files = AnalysisSection::complete(Vec::new());
 
         assert!(!registry.snapshot(handle).unwrap().large_files.is_available());
+    }
+
+    #[test]
+    fn update_mutates_only_the_selected_registered_snapshot() {
+        let registry = AnalysisDataSnapshotRegistry::default();
+        let first = registry.create(100).unwrap();
+        let second = registry.create(200).unwrap();
+
+        registry
+            .update(first, |snapshot| {
+                snapshot.permissions.has_usage_access = true;
+            })
+            .unwrap();
+
+        assert!(registry.snapshot(first).unwrap().permissions.has_usage_access);
+        assert!(!registry.snapshot(second).unwrap().permissions.has_usage_access);
     }
 }
