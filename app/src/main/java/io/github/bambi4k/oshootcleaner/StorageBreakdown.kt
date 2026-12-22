@@ -108,14 +108,71 @@ object StorageBreakdownManager {
         val accountedFor = apps + cache + photosVideos + downloads
         val other = (storage.usedBytes - accountedFor).coerceAtLeast(0L)
 
-        return StorageBreakdown(
+        val usageAccess = hasUsageAccess(context)
+        val mediaAccess = hasMediaAccess(context)
+        val result = StorageBreakdown(
             appsBytes = apps,
             cacheBytes = cache,
             photosVideosBytes = photosVideos,
             downloadsBytes = downloads,
             otherBytes = other,
-            hasUsageAccess = hasUsageAccess(context),
-            hasMediaAccess = hasMediaAccess(context)
+            hasUsageAccess = usageAccess,
+            hasMediaAccess = mediaAccess
         )
+
+        // Kotlin remains authoritative. Compare only when every aggregate is
+        // non-negative and the accounted sum cannot overflow Kotlin Long.
+        if (BuildConfig.RUST_ANDROID_ENABLED) {
+            val inputs = longArrayOf(storage.usedBytes, apps, cache, photosVideos, downloads)
+            val safeInput = inputs.all { it >= 0L } && try {
+                Math.addExact(Math.addExact(apps, cache), Math.addExact(photosVideos, downloads))
+                true
+            } catch (_: ArithmeticException) {
+                false
+            }
+            if (safeInput) {
+                val expected = longArrayOf(
+                    apps, cache, photosVideos, downloads, other,
+                    if (usageAccess) 1L else 0L,
+                    if (mediaAccess) 1L else 0L
+                )
+                val rust = try {
+                    RustNativeBridge.calculateStorageBreakdown(
+                        totalUsedBytes = storage.usedBytes,
+                        appsBytes = apps,
+                        cacheBytes = cache,
+                        mediaBytes = photosVideos,
+                        downloadsBytes = downloads,
+                        hasUsageAccess = usageAccess,
+                        hasMediaAccess = mediaAccess,
+                    )
+                } catch (error: Throwable) {
+                    android.util.Log.w(
+                        "RustNativeBridge",
+                        "Storage breakdown diagnostic unavailable: ${error.javaClass.simpleName}"
+                    )
+                    null
+                }
+                if (rust == null || !rust.contentEquals(expected)) {
+                    android.util.Log.w(
+                        "RustNativeBridge",
+                        "Storage breakdown parity FAILED: kotlin=${expected.contentToString()}, " +
+                            "rust=${rust?.contentToString() ?: "unavailable"}"
+                    )
+                } else {
+                    android.util.Log.i(
+                        "RustNativeBridge",
+                        "Storage breakdown parity PASSED: usedBytes=${storage.usedBytes}"
+                    )
+                }
+            } else {
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    "Storage breakdown parity skipped: negative or overflowing aggregate"
+                )
+            }
+        }
+
+        return result
     }
 }
