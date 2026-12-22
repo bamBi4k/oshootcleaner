@@ -111,6 +111,7 @@ impl<C> Seek for CancellableFile<C> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
     use std::os::fd::IntoRawFd;
     use std::os::unix::net::UnixStream;
     use std::sync::{
@@ -139,8 +140,8 @@ mod tests {
     }
 
     #[test]
-    fn cancellation_interrupts_a_pipe_read_without_closing_the_writer() {
-        let (reader, _writer) = UnixStream::pair().expect("create test pipe");
+    fn cancellation_interrupts_a_blocked_stream_read_without_closing_the_peer() {
+        let (reader, _writer) = UnixStream::pair().expect("create test stream");
         let raw_fd = reader.into_raw_fd();
         // SAFETY: into_raw_fd transferred exclusive ownership to this test.
         let file = unsafe { take_owned_file_descriptor(raw_fd) }.unwrap();
