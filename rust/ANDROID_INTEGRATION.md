@@ -1,6 +1,8 @@
 # Android integration architecture
 
-Status: Stages 1-4 validated on-device, including deterministic content verification, provider-failure handling, and cancellation at the descriptor-acquisition checkpoint
+> **Current status note (2026-12-22):** The historical stage notes below are chronological and include earlier descriptions of work that was still pending at the time. The current implementation has a Kotlin-to-JNI cancellation bridge shared by production diagnostics and an Android instrumentation test. The test starts native verification on an I/O coroutine, blocks the descriptor-provider callback, cancels the coroutine, verifies that `cancelSession()` receives the request and native progress enters CANCELLING, releases the callback, verifies the result is discarded, and confirms worker cleanup destroys the handle. The test passed on the SM-G988B running Android 13. This validates cancellation forwarding and cleanup at the descriptor-acquisition boundary; it does not prove that a blocked kernel/provider read can be interrupted. Kotlin remains authoritative for production duplicate results.
+
+Status: Duplicate JNI stages validated on-device. The Kotlin coroutine-to-JNI cancellation instrumentation test passed on SM-G988B / Android 13 on 2026-12-22. Cancellation while a provider read is blocked remains an open limitation.
 Target branch: `experimental-rust`
 Current core baseline: `0.1.0-alpha.25`
 
