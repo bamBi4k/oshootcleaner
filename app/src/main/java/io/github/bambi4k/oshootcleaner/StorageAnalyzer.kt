@@ -455,7 +455,35 @@ object StorageAnalyzer {
         context: Context,
         minBytes: Long = 50L * 1024 * 1024
     ): List<ForeignCacheInfo> {
-        if (!StorageBreakdownManager.hasUsageAccess(context)) return emptyList()
+        val availabilityCode = when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O -> 2
+            !StorageBreakdownManager.hasUsageAccess(context) -> 1
+            else -> 0
+        }
+        if (availabilityCode != 0) {
+            if (BuildConfig.RUST_ANDROID_ENABLED) {
+                val native = RustNativeBridge.findForeignCaches(
+                    packageNames = emptyArray(),
+                    labels = emptyArray(),
+                    cacheBytes = LongArray(0),
+                    isSelf = IntArray(0),
+                    labelAvailable = IntArray(0),
+                    availabilityCode = availabilityCode,
+                    minCacheBytes = minBytes,
+                )
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    when {
+                        native == null -> "Foreign-cache diagnostic unavailable: availability=$availabilityCode"
+                        availabilityCode == 1 -> "Foreign-cache availability parity PASSED: Usage Access denied"
+                        else -> "Foreign-cache availability parity PASSED: unsupported Android version"
+                    }
+                )
+            }
+            return emptyList()
+        }
+        if (minBytes < 0L) return emptyList()
+
         val sm = context.getSystemService(Context.STORAGE_STATS_SERVICE)
                 as android.app.usage.StorageStatsManager
         val stm = context.getSystemService(Context.STORAGE_SERVICE)
@@ -468,21 +496,100 @@ object StorageAnalyzer {
             java.util.UUID.fromString(uuidStr)
         }
 
+        val installedApps = pm.getInstalledApplications(0)
         val out = mutableListOf<ForeignCacheInfo>()
-        for (app in pm.getInstalledApplications(0)) {
-            if (app.packageName == context.packageName) continue
+        val diagnosticPackageNames = Array(installedApps.size) { "" }
+        val diagnosticLabels = Array(installedApps.size) { "" }
+        val diagnosticCacheBytes = LongArray(installedApps.size) { -1L }
+        val diagnosticIsSelf = IntArray(installedApps.size)
+        val diagnosticLabelAvailable = IntArray(installedApps.size)
+        var rustComparable = true
+
+        for ((index, app) in installedApps.withIndex()) {
+            val isSelf = app.packageName == context.packageName
+            diagnosticPackageNames[index] = app.packageName
+            diagnosticLabels[index] = app.packageName
+            diagnosticIsSelf[index] = if (isSelf) 1 else 0
+            if (isSelf) continue
+
+            val cacheBytes = try {
+                sm.queryStatsForUid(uuid, app.uid).cacheBytes
+            } catch (_: Exception) {
+                null
+            }
+            if (cacheBytes == null) {
+                diagnosticCacheBytes[index] = -1L
+                continue
+            }
+            if (cacheBytes < 0L) {
+                rustComparable = false
+                continue
+            }
+            diagnosticCacheBytes[index] = cacheBytes
+            if (cacheBytes < minBytes) continue
+
             try {
-                val stats = sm.queryStatsForUid(uuid, app.uid)
-                if (stats.cacheBytes >= minBytes) {
-                    out += ForeignCacheInfo(
-                        packageName = app.packageName,
-                        label = pm.getApplicationLabel(app).toString(),
-                        cacheBytes = stats.cacheBytes
-                    )
-                }
-            } catch (_: Exception) { }
+                val label = pm.getApplicationLabel(app).toString()
+                diagnosticLabels[index] = label
+                diagnosticLabelAvailable[index] = 1
+                out += ForeignCacheInfo(
+                    packageName = app.packageName,
+                    label = label,
+                    cacheBytes = cacheBytes
+                )
+            } catch (_: Exception) {
+                // Kotlin's existing behavior omits a qualifying row if its label cannot be resolved.
+                diagnosticLabelAvailable[index] = 0
+            }
         }
-        return out.sortedByDescending { it.cacheBytes }
+
+        val sorted = out.sortedByDescending { it.cacheBytes }
+        if (BuildConfig.RUST_ANDROID_ENABLED && rustComparable) {
+            val native = try {
+                RustNativeBridge.findForeignCaches(
+                    packageNames = diagnosticPackageNames,
+                    labels = diagnosticLabels,
+                    cacheBytes = diagnosticCacheBytes,
+                    isSelf = diagnosticIsSelf,
+                    labelAvailable = diagnosticLabelAvailable,
+                    availabilityCode = 0,
+                    minCacheBytes = minBytes,
+                )
+            } catch (error: Throwable) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Foreign-cache diagnostic unavailable: ${error.javaClass.simpleName}"
+                )
+                null
+            }
+
+            val matches = native != null &&
+                native[2].toInt() == sorted.size &&
+                sorted.indices.all { row ->
+                    val offset = 3 + row * 2
+                    val originalIndex = native[offset].toInt()
+                    originalIndex in installedApps.indices &&
+                        diagnosticPackageNames[originalIndex] == sorted[row].packageName &&
+                        native[offset + 1] == sorted[row].cacheBytes
+                }
+            val unavailableStats = native?.getOrNull(1) ?: -1L
+            android.util.Log.i(
+                "RustNativeBridge",
+                if (matches) {
+                    "Foreign-cache parity PASSED: installed=${installedApps.size}, entries=${sorted.size}, unavailableStats=$unavailableStats"
+                } else {
+                    "Foreign-cache parity FAILED: installed=${installedApps.size}, kotlinEntries=${sorted.size}, " +
+                        "nativeEntries=${native?.getOrNull(2) ?: -1L}"
+                }
+            )
+        } else if (BuildConfig.RUST_ANDROID_ENABLED) {
+            android.util.Log.w(
+                "RustNativeBridge",
+                "Foreign-cache parity skipped: negative StorageStats cache value"
+            )
+        }
+
+        return sorted
     }
 
     /**
