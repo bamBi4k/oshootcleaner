@@ -318,9 +318,10 @@ private class BatteryPercentageTrendEstimator {
             samples.clear()
         }
         charging = isCharging
-        if (samples.lastOrNull()?.atMs != timestampMs) {
-            samples.addLast(Sample(percent, timestampMs))
-        }
+        val shouldSample = samples.lastOrNull()?.let {
+            timestampMs - it.atMs >= MIN_SAMPLE_INTERVAL_MS
+        } ?: true
+        if (shouldSample) samples.addLast(Sample(percent, timestampMs))
         while (samples.firstOrNull()?.let {
                 timestampMs - it.atMs > TREND_WINDOW_MS
             } == true
@@ -384,6 +385,7 @@ private class BatteryPercentageTrendEstimator {
         const val TREND_WINDOW_MS = 2L * 60L * 60L * 1_000L
         const val MIN_SPAN_MS = 10L * 60L * 1_000L
         const val MIN_PAIR_SPAN_MS = 5L * 60L * 1_000L
+        const val MIN_SAMPLE_INTERVAL_MS = 60L * 1_000L
         const val MIN_DIRECTIONAL_DELTA_PERCENT = 2
         const val MAX_SAMPLES = 256
     }
