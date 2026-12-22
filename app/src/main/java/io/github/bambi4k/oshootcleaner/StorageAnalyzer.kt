@@ -238,7 +238,58 @@ object StorageAnalyzer {
             out
         }
 
-        return filtered.distinctBy { it.uri }.sortedByDescending { it.sizeBytes }
+        val result = filtered.distinctBy { it.uri }.sortedByDescending { it.sizeBytes }
+
+        // Opt-in diagnostic only: Kotlin still publishes the result. Rust
+        // independently filters and orders the same host-enumerated snapshot.
+        if (BuildConfig.RUST_ANDROID_ENABLED) {
+            val firstIndexByUri = HashMap<Uri, Int>(out.size)
+            out.forEachIndexed { index, file ->
+                firstIndexByUri.putIfAbsent(file.uri, index)
+            }
+            val expectedIndices = result.mapNotNull { firstIndexByUri[it.uri] }.toIntArray()
+            val applyLegacyVolumeScope =
+                scope != null && (scope.includeInternal || scope.includeSdCard)
+            val includeInternal = !applyLegacyVolumeScope || scope!!.includeInternal
+            val includeSdCard = !applyLegacyVolumeScope || scope!!.includeSdCard
+            val volumeCodes = out.map { file ->
+                val location = file.location.lowercase()
+                if (location.contains("/sdcard/") || location.contains("/external/")) 1 else 0
+            }.toIntArray()
+
+            val rustIndices = try {
+                RustNativeBridge.filterLargeFiles(
+                    uris = out.map { it.uri.toString() }.toTypedArray(),
+                    locations = out.map { it.location }.toTypedArray(),
+                    sizes = out.map { it.sizeBytes }.toLongArray(),
+                    volumeCodes = volumeCodes,
+                    thresholdBytes = thresholdBytes,
+                    includeInternal = includeInternal,
+                    includeSdCard = includeSdCard,
+                )
+            } catch (error: Throwable) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Large-file metadata diagnostic unavailable: ${error.javaClass.simpleName}"
+                )
+                null
+            }
+
+            if (rustIndices == null || !rustIndices.contentEquals(expectedIndices)) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Large-file metadata parity FAILED: kotlin=${expectedIndices.size}, " +
+                        "rust=${rustIndices?.size ?: -1}"
+                )
+            } else {
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    "Large-file metadata parity PASSED: input=${out.size}, selected=${rustIndices.size}"
+                )
+            }
+        }
+
+        return result
     }
 
     private fun queryMediaCollection(
