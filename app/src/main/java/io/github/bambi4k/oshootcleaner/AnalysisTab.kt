@@ -1343,53 +1343,134 @@ private suspend fun scanEverything(
     scope: DuplicateScope,
     onProgress: (Float, String) -> Unit
 ): AnalysisResult {
-    onProgress(0f, context.getString(R.string.analysis_progress_own_cache))
-    val cache = StorageAnalyzer.ownCache(context)
-
-    onProgress(0.15f, context.getString(R.string.analysis_progress_big))
-    val big = StorageAnalyzer.bigFiles(context, scope = scope)
-
-    onProgress(0.35f, context.getString(R.string.analysis_progress_downloads))
-    val downloads = StorageAnalyzer.downloadsInfo(context)
-
-    onProgress(0.5f, context.getString(R.string.analysis_progress_dupes))
-    val dupesRaw = DuplicateFinder.findDuplicates(
-        context = context,
-        scope = scope,
-        onProgress = { scanned, total ->
-            val sub = if (total > 0) scanned.toFloat() / total else 0f
-            onProgress(
-                0.5f + 0.35f * sub,
-                context.getString(R.string.analysis_progress_dupes) + " $scanned/$total"
-            )
+    // Diagnostic lifecycle only: Kotlin remains authoritative for all data and
+    // publication. Cancellation is forwarded even while a synchronous Android
+    // query is in progress; the next boundary then rejects further stages.
+    val analysisRun = if (BuildConfig.RUST_ANDROID_ENABLED) {
+        RustNativeBridge.createAnalysisRun().also { handle ->
+            if (handle <= 0L) {
+                android.util.Log.w("RustNativeBridge", "Analysis run lifecycle unavailable")
+            } else {
+                android.util.Log.i("RustNativeBridge", "Analysis run started: handle=$handle")
+            }
         }
-    )
+    } else 0L
+    val currentJob = kotlinx.coroutines.currentCoroutineContext().job
+    val cancellationRegistration = if (analysisRun > 0L) {
+        currentJob.invokeOnCompletion { cause ->
+            if (cause is kotlinx.coroutines.CancellationException) {
+                RustNativeBridge.cancelAnalysisRun(analysisRun)
+            }
+        }
+    } else null
 
-    // DuplicateFinder already returns verified groups; only defensive URI dedupe.
-    onProgress(0.85f, context.getString(R.string.analysis_progress_dupes))
-    val dupes = dupesRaw.mapNotNull { group ->
-        val distinctFiles = group.files
-            .filter { it.sizeBytes > 0L }
-            .distinctBy { it.uri.toString() }
-        if (distinctFiles.size < 2) return@mapNotNull null
-        group.copy(files = distinctFiles)
+    suspend fun <T> trackedStage(stage: Int, operation: suspend () -> T): T {
+        if (analysisRun > 0L) {
+            val status = RustNativeBridge.beginAnalysisStage(analysisRun, stage)
+            if (status != RustNativeBridge.STATUS_OK) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Analysis stage begin diagnostic rejected: stage=$stage status=$status"
+                )
+            }
+        }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        val value = operation()
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (analysisRun > 0L) {
+            val status = RustNativeBridge.completeAnalysisStage(analysisRun, stage)
+            if (status != RustNativeBridge.STATUS_OK) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Analysis stage completion diagnostic rejected: stage=$stage status=$status"
+                )
+            }
+        }
+        return value
     }
 
-    onProgress(0.88f, context.getString(R.string.analysis_progress_unused))
-    val unused = UnusedAppsFinder.findUnused(context, 60)
+    try {
+        onProgress(0f, context.getString(R.string.analysis_progress_own_cache))
+        val cache = trackedStage(RustNativeBridge.ANALYSIS_STAGE_OWN_CACHE) {
+            StorageAnalyzer.ownCache(context)
+        }
 
-    onProgress(0.95f, context.getString(R.string.analysis_progress_foreign))
-    val foreign = StorageAnalyzer.foreignCaches(context)
+        onProgress(0.15f, context.getString(R.string.analysis_progress_big))
+        val big = trackedStage(RustNativeBridge.ANALYSIS_STAGE_LARGE_FILES) {
+            StorageAnalyzer.bigFiles(context, scope = scope)
+        }
 
-    onProgress(1f, context.getString(R.string.analysis_progress_done))
-    return AnalysisResult(
-        cache = cache,
-        bigFiles = big,
-        downloads = downloads,
-        duplicateGroups = dupes,
-        unusedApps = unused,
-        foreignCaches = foreign,
-        hasAllFilesAccess = StorageAnalyzer.hasAllFilesAccess(),
-        hasUsageAccess = UnusedAppsFinder.hasUsageAccess(context)
-    )
+        onProgress(0.35f, context.getString(R.string.analysis_progress_downloads))
+        val downloads = trackedStage(RustNativeBridge.ANALYSIS_STAGE_DOWNLOADS) {
+            StorageAnalyzer.downloadsInfo(context)
+        }
+
+        onProgress(0.5f, context.getString(R.string.analysis_progress_dupes))
+        val dupes = trackedStage(RustNativeBridge.ANALYSIS_STAGE_DUPLICATES) {
+            val dupesRaw = DuplicateFinder.findDuplicates(
+                context = context,
+                scope = scope,
+                onProgress = { scanned, total ->
+                    val sub = if (total > 0) scanned.toFloat() / total else 0f
+                    onProgress(
+                        0.5f + 0.35f * sub,
+                        context.getString(R.string.analysis_progress_dupes) + " $scanned/$total"
+                    )
+                }
+            )
+
+            // DuplicateFinder already returns verified groups; only defensive URI dedupe.
+            onProgress(0.85f, context.getString(R.string.analysis_progress_dupes))
+            dupesRaw.mapNotNull { group ->
+                val distinctFiles = group.files
+                    .filter { it.sizeBytes > 0L }
+                    .distinctBy { it.uri.toString() }
+                if (distinctFiles.size < 2) return@mapNotNull null
+                group.copy(files = distinctFiles)
+            }
+        }
+
+        onProgress(0.88f, context.getString(R.string.analysis_progress_unused))
+        val unused = trackedStage(RustNativeBridge.ANALYSIS_STAGE_UNUSED_APPS) {
+            UnusedAppsFinder.findUnused(context, 60)
+        }
+
+        onProgress(0.95f, context.getString(R.string.analysis_progress_foreign))
+        val foreign = trackedStage(RustNativeBridge.ANALYSIS_STAGE_FOREIGN_CACHES) {
+            StorageAnalyzer.foreignCaches(context)
+        }
+
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (analysisRun > 0L) {
+            val status = RustNativeBridge.finishAnalysisRun(analysisRun)
+            if (status == RustNativeBridge.STATUS_OK) {
+                android.util.Log.i("RustNativeBridge", "Analysis run lifecycle PASSED: stages=6")
+            } else {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Analysis run finish diagnostic rejected: status=$status"
+                )
+            }
+        }
+
+        onProgress(1f, context.getString(R.string.analysis_progress_done))
+        return AnalysisResult(
+            cache = cache,
+            bigFiles = big,
+            downloads = downloads,
+            duplicateGroups = dupes,
+            unusedApps = unused,
+            foreignCaches = foreign,
+            hasAllFilesAccess = StorageAnalyzer.hasAllFilesAccess(),
+            hasUsageAccess = UnusedAppsFinder.hasUsageAccess(context)
+        )
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        if (analysisRun > 0L) RustNativeBridge.failAnalysisRun(analysisRun)
+        throw error
+    } finally {
+        cancellationRegistration?.dispose()
+        if (analysisRun > 0L) RustNativeBridge.destroyAnalysisRun(analysisRun)
+    }
 }
