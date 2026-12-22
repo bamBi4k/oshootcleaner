@@ -5,6 +5,30 @@
 //! cross this boundary.
 
 use core::ffi::c_void;
+#[cfg(target_os = "android")]
+use std::ffi::CString;
+
+#[cfg(target_os = "android")]
+#[link(name = "log")]
+unsafe extern "C" {
+    fn __android_log_write(priority: i32, tag: *const i8, text: *const i8) -> i32;
+}
+
+#[cfg(target_os = "android")]
+fn log_native_verification_detail(message: &str) {
+    let Ok(tag) = CString::new("RustNativeBridge") else {
+        return;
+    };
+    let sanitized = message.replace('\\0', "�");
+    let Ok(text) = CString::new(sanitized) else {
+        return;
+    };
+    // ANDROID_LOG_WARN = 5. This is diagnostic-only and does not affect results.
+    unsafe {
+        __android_log_write(5, tag.as_ptr(), text.as_ptr());
+    }
+}
+
 use jni::objects::{JObject, JObjectArray, JString, JValue};
 use jni::sys::{
     jint, jlong, jlongArray as JLongArrayRaw, jobject, jobjectArray as JObjectArrayRaw, jstring,
@@ -430,6 +454,18 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
             unsafe { take_owned_file_descriptor(raw_fd) }
         })
         .map_err(|_| ())?;
+
+        #[cfg(target_os = "android")]
+        for failure in &verification.failures {
+            let size_bytes = file_sizes.get(failure.file_index).copied();
+            log_native_verification_detail(&format!(
+                "Native verification I/O detail: index={}, sizeBytes={:?}, stage={:?}, failure={:?}",
+                failure.file_index,
+                size_bytes,
+                failure.stage,
+                failure.kind
+            ));
+        }
 
         let failures = verification
             .failures
