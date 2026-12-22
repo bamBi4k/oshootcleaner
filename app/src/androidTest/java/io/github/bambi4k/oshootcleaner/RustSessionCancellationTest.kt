@@ -37,6 +37,7 @@ class RustSessionCancellationTest {
         val enteredProvider = CountDownLatch(1)
         val cancellationForwarded = CountDownLatch(1)
         val forwardedStatus = AtomicInteger(-1)
+        val destroyStatus = AtomicInteger(-1)
         val releaseProvider = CountDownLatch(1)
         val providerCalls = AtomicInteger()
         val verificationResult = AtomicReference<RustNativeVerificationResult?>(null)
@@ -83,6 +84,7 @@ class RustSessionCancellationTest {
                 verificationFailure.set(error)
             } finally {
                 cancellation?.dispose()
+                destroyStatus.set(RustNativeBridge.destroySession(handle))
             }
         }
 
@@ -113,14 +115,17 @@ class RustSessionCancellationTest {
             assertNull("Cancelled verification must not publish a result", verificationResult.get())
             assertNull("Verification should stop without throwing into the caller", verificationFailure.get())
             assertTrue("Descriptor callback was not exercised", providerCalls.get() >= 1)
+            assertEquals(RustNativeBridge.STATUS_OK, destroyStatus.get())
+            assertNull(
+                "Worker cleanup must invalidate the native session handle",
+                RustNativeBridge.sessionProgress(handle),
+            )
         } finally {
             releaseProvider.countDown()
             verificationJob.cancelAndJoin()
+            // Fallback cleanup only covers an assertion/timeout before the worker
+            // reaches its own finally block. The normal assertion checks worker cleanup.
             RustNativeBridge.destroySession(handle)
-            assertNull(
-                "Destroyed native session handle must no longer resolve",
-                RustNativeBridge.sessionProgress(handle),
-            )
             first.delete()
             second.delete()
         }
