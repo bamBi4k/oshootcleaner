@@ -777,6 +777,25 @@ object DuplicateFinder {
                         val uri = Uri.withAppendedPath(collection, id.toString())
                         val fsPath = resolveFsPath(volume, rawLoc, name)
 
+                        // Some MediaStore providers expose directory rows with a
+                        // non-directory MIME type. Reject them using the resolved
+                        // filesystem metadata as a second, independent check.
+                        // isDirectory() is only used for absolute paths; when
+                        // scoped-storage metadata is unavailable it returns false
+                        // and normal URI-based verification remains unchanged.
+                        if (mime.equals(DIRECTORY_MIME, ignoreCase = true) ||
+                            (fsPath != null && fsPath.startsWith("/") && File(fsPath).isDirectory)
+                        ) {
+                            if (BuildConfig.RUST_ANDROID_ENABLED) {
+                                android.util.Log.d(
+                                    "RustNativeBridge",
+                                    "Skipping MediaStore directory entry: id=$id, " +
+                                        "name=$name, mime=$mime, mediaType=$mediaType, path=$fsPath"
+                                )
+                            }
+                            continue
+                        }
+
                         val modifiedSec = if (dateIdx >= 0 && !c.isNull(dateIdx)) c.getLong(dateIdx) else 0L
                         val modified = if (modifiedSec > 0L) modifiedSec * 1000L else 0L
 
