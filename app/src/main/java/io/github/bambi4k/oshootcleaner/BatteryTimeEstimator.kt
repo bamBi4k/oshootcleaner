@@ -132,8 +132,8 @@ object BatteryTimeEstimator {
 
         val estimable = inferredFullUah != null && currentSane && counterMoving
 
-        if (!estimable) {
-            return BatteryTimeEstimate(
+        val result = if (!estimable) {
+            BatteryTimeEstimate(
                 estimateAvailable = false,
                 minutesRemaining = 0,
                 isCharging = charging,
@@ -141,49 +141,84 @@ object BatteryTimeEstimator {
                 lastFullChargeMs = lastFull,
                 batteryPercent = percent
             )
-        }
-
-        // ---- Time-weighted smoothing ----
-        samples.addLast(Sample(absCurrentUa, now))
-        while (samples.isNotEmpty() && now - samples.first().atMs > SMOOTHING_WINDOW_MS) {
-            samples.removeFirst()
-        }
-
-        val smoothedCurrentUa = if (samples.isEmpty()) {
-            absCurrentUa
         } else {
-            var weightedSum = 0.0
-            var weightTotal = 0.0
-            val newestMs = samples.last().atMs
-            samples.forEach { s ->
-                val ageMs = newestMs - s.atMs
-                val rawWeight = 1.0 - (ageMs.toDouble() / SMOOTHING_WINDOW_MS.toDouble())
-                val safeWeight = rawWeight.coerceAtLeast(0.05)
-                weightedSum += s.ua.toDouble() * safeWeight
-                weightTotal += safeWeight
+            // ---- Time-weighted smoothing ----
+            samples.addLast(Sample(absCurrentUa, now))
+            while (samples.isNotEmpty() && now - samples.first().atMs > SMOOTHING_WINDOW_MS) {
+                samples.removeFirst()
             }
-            if (weightTotal > 0.0) (weightedSum / weightTotal).toLong() else absCurrentUa
-        }.coerceAtLeast(50_000L)
 
-        val fullUah = inferredFullUah!!
+            val smoothedCurrentUa = if (samples.isEmpty()) {
+                absCurrentUa
+            } else {
+                var weightedSum = 0.0
+                var weightTotal = 0.0
+                val newestMs = samples.last().atMs
+                samples.forEach { s ->
+                    val ageMs = newestMs - s.atMs
+                    val rawWeight = 1.0 - (ageMs.toDouble() / SMOOTHING_WINDOW_MS.toDouble())
+                    val safeWeight = rawWeight.coerceAtLeast(0.05)
+                    weightedSum += s.ua.toDouble() * safeWeight
+                    weightTotal += safeWeight
+                }
+                if (weightTotal > 0.0) (weightedSum / weightTotal).toLong() else absCurrentUa
+            }.coerceAtLeast(50_000L)
 
-        val minutesRemaining = (chargeCounterUah.toDouble() / smoothedCurrentUa.toDouble() * 60.0)
-            .toInt()
-            .coerceIn(0, 60 * 24 * 7)
+            val fullUah = inferredFullUah!!
+            val minutesRemaining = (chargeCounterUah.toDouble() / smoothedCurrentUa.toDouble() * 60.0)
+                .toInt()
+                .coerceIn(0, 60 * 24 * 7)
+            val toFullUah = (fullUah - chargeCounterUah).coerceAtLeast(0L)
+            val minutesToFull = (toFullUah.toDouble() / smoothedCurrentUa.toDouble() * 60.0)
+                .toInt()
+                .coerceIn(0, 60 * 24)
 
-        val toFullUah = (fullUah - chargeCounterUah).coerceAtLeast(0L)
-        val minutesToFull = (toFullUah.toDouble() / smoothedCurrentUa.toDouble() * 60.0)
-            .toInt()
-            .coerceIn(0, 60 * 24)
+            BatteryTimeEstimate(
+                estimateAvailable = true,
+                minutesRemaining = minutesRemaining,
+                isCharging = charging,
+                minutesToFull = minutesToFull,
+                lastFullChargeMs = lastFull,
+                batteryPercent = percent
+            )
+        }
 
-        return BatteryTimeEstimate(
-            estimateAvailable = true,
-            minutesRemaining = minutesRemaining,
-            isCharging = charging,
-            minutesToFull = minutesToFull,
-            lastFullChargeMs = lastFull,
-            batteryPercent = percent
-        )
+        if (BuildConfig.RUST_ANDROID_ENABLED && lastFull >= 0L && chargeCounterUah >= 0L) {
+            val native = try {
+                RustNativeBridge.estimateBattery(
+                    batteryPercent = percent,
+                    chargeCounterUah = chargeCounterUah,
+                    currentNowUa = currentNowUa,
+                    isCharging = charging,
+                    timestampMs = now,
+                    lastFullChargeMs = lastFull,
+                )
+            } catch (error: Throwable) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Battery estimate diagnostic unavailable: ${error.javaClass.simpleName}"
+                )
+                null
+            }
+            val expected = longArrayOf(
+                if (result.estimateAvailable) 1L else 0L,
+                result.minutesRemaining.toLong(),
+                if (result.isCharging) 1L else 0L,
+                result.minutesToFull.toLong(),
+                result.lastFullChargeMs,
+                result.batteryPercent.toLong(),
+            )
+            android.util.Log.i(
+                "RustNativeBridge",
+                if (native != null && native.contentEquals(expected)) {
+                    "Battery estimator parity PASSED: available=${result.estimateAvailable}, percent=${result.batteryPercent}"
+                } else {
+                    "Battery estimator parity FAILED: kotlin=${expected.contentToString()}, native=${native?.contentToString()}"
+                }
+            )
+        }
+
+        return result
     }
 
     /**
