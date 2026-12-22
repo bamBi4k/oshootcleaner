@@ -44,7 +44,7 @@ pub struct ForeignCacheResult {
 /// Filters foreign-app caches using the same inclusive threshold as the
 /// Kotlin implementation. System and user apps are both eligible; only this
 /// app itself is excluded. Results are ordered by cache size descending,
-/// then package name ascending for deterministic ties.
+/// with stable ordering so equal-size entries retain Android PackageManager encounter order.
 ///
 /// Permission/API availability is explicit so callers cannot confuse a
 /// denied or unsupported scan with a valid empty result.
@@ -89,12 +89,10 @@ where
         })
         .collect::<Vec<_>>();
 
-    entries.sort_unstable_by(|left, right| {
-        right
-            .cache_bytes
-            .cmp(&left.cache_bytes)
-            .then_with(|| left.package_name.cmp(&right.package_name))
-    });
+    // Kotlin's sortedByDescending is stable. Preserve the PackageManager
+    // encounter order for equal cache sizes rather than introducing a
+    // package-name tie-breaker.
+    entries.sort_by(|left, right| right.cache_bytes.cmp(&left.cache_bytes));
 
     ForeignCacheResult {
         availability,
@@ -164,7 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn includes_system_apps_and_sorts_deterministically() {
+    fn includes_system_apps_and_preserves_input_order_for_equal_sizes() {
         let result = find_foreign_caches(
             ForeignCacheAvailability::Available,
             [
@@ -181,7 +179,7 @@ mod tests {
                 .iter()
                 .map(|entry| entry.package_name.as_str())
                 .collect::<Vec<_>>(),
-            ["b.user", "a.system", "z.system"]
+            ["b.user", "z.system", "a.system"]
         );
     }
 
