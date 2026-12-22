@@ -6,7 +6,7 @@
 //! snapshot registry. No Android classes or Compose types enter the core.
 
 use core::ffi::c_void;
-use jni::objects::{JIntArray, JLongArray, JObjectArray, JString};
+use jni::objects::{JIntArray, JLongArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jlong, jobject, jobjectArray, jlongArray, jintArray};
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -333,5 +333,128 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     let Ok(env) = (unsafe { JNIEnv::from_raw(raw_env as *mut _) }) else { return std::ptr::null_mut(); };
     let Ok(array) = env.new_long_array(values.len() as i32) else { return std::ptr::null_mut(); };
     if env.set_long_array_region(&array, 0, &values).is_err() { return std::ptr::null_mut(); }
+    array.into_raw()
+}
+
+
+/// Serializes a complete owned snapshot into a versioned String[] wire format.
+/// Tokens are length-delimited by the JVM array itself; string contents are
+/// never split or escaped, so arbitrary paths and labels round-trip unchanged.
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeReadAnalysisSnapshot(
+    raw_env: *mut c_void, _receiver: jobject, handle: jlong,
+) -> jobjectArray {
+    if raw_env.is_null() || handle <= 0 { return std::ptr::null_mut(); }
+    let snapshot = match catch_unwind(|| registry().snapshot(handle as u64)) {
+        Ok(Ok(value)) => value,
+        _ => return std::ptr::null_mut(),
+    };
+
+    fn push<T: ToString>(tokens: &mut Vec<String>, value: T) {
+        tokens.push(value.to_string());
+    }
+    fn section<T>(tokens: &mut Vec<String>, section: &AnalysisSection<T>) {
+        match section.status {
+            crate::analysis_snapshot::SectionStatus::NotRun => {
+                push(tokens, 0); push(tokens, 0); push(tokens, 0);
+            }
+            crate::analysis_snapshot::SectionStatus::Complete => {
+                push(tokens, 1); push(tokens, 0); push(tokens, 1);
+            }
+            crate::analysis_snapshot::SectionStatus::Partial { failed_items } => {
+                push(tokens, 2); push(tokens, failed_items); push(tokens, 1);
+            }
+            crate::analysis_snapshot::SectionStatus::PermissionDenied => {
+                push(tokens, 3); push(tokens, 0); push(tokens, 0);
+            }
+            crate::analysis_snapshot::SectionStatus::Unsupported => {
+                push(tokens, 4); push(tokens, 0); push(tokens, 0);
+            }
+            crate::analysis_snapshot::SectionStatus::Failed => {
+                push(tokens, 5); push(tokens, 0); push(tokens, if section.data.is_some() { 1 } else { 0 });
+            }
+        }
+    }
+    fn file(tokens: &mut Vec<String>, row: &AnalysisFile) {
+        tokens.push(row.uri.clone());
+        tokens.push(row.name.clone());
+        tokens.push(row.path.clone());
+        tokens.push(row.location.clone());
+        push(tokens, row.size_bytes);
+        push(tokens, if row.is_media { 1 } else { 0 });
+        push(tokens, row.modified_time_ms);
+    }
+
+    let mut tokens = Vec::new();
+    push(&mut tokens, 1); // wire version
+    push(&mut tokens, snapshot.generated_at_ms);
+    push(&mut tokens, if snapshot.permissions.has_all_files_access { 1 } else { 0 });
+    push(&mut tokens, if snapshot.permissions.has_usage_access { 1 } else { 0 });
+
+    section(&mut tokens, &snapshot.cache);
+    if let Some(value) = &snapshot.cache.data {
+        push(&mut tokens, value.app_cache_bytes);
+        push(&mut tokens, value.app_cache_files);
+        push(&mut tokens, value.external_cache_bytes);
+        push(&mut tokens, value.external_cache_files);
+    }
+    section(&mut tokens, &snapshot.large_files);
+    if let Some(rows) = &snapshot.large_files.data {
+        push(&mut tokens, rows.len());
+        for row in rows { file(&mut tokens, row); }
+    }
+    section(&mut tokens, &snapshot.downloads);
+    if let Some(value) = &snapshot.downloads.data {
+        push(&mut tokens, value.count);
+        push(&mut tokens, value.total_bytes);
+        push(&mut tokens, value.oldest_timestamp_ms);
+    }
+    section(&mut tokens, &snapshot.duplicates);
+    if let Some(groups) = &snapshot.duplicates.data {
+        push(&mut tokens, groups.len());
+        for group in groups {
+            tokens.push(group.hash.clone());
+            push(&mut tokens, group.size_bytes);
+            push(&mut tokens, group.wasted_bytes);
+            push(&mut tokens, group.files.len());
+            for row in &group.files { file(&mut tokens, row); }
+        }
+    }
+    section(&mut tokens, &snapshot.unused_apps);
+    if let Some(value) = &snapshot.unused_apps.data {
+        push(&mut tokens, if value.insufficient_history { 1 } else { 0 });
+        push(&mut tokens, value.days_of_history_available);
+        push(&mut tokens, value.apps.len());
+        for app in &value.apps {
+            tokens.push(app.package_name.clone());
+            tokens.push(app.label.clone());
+            push(&mut tokens, app.last_used_ms);
+        }
+    }
+    section(&mut tokens, &snapshot.foreign_caches);
+    if let Some(rows) = &snapshot.foreign_caches.data {
+        push(&mut tokens, rows.len());
+        for row in rows {
+            tokens.push(row.package_name.clone());
+            tokens.push(row.label.clone());
+            push(&mut tokens, row.cache_bytes);
+        }
+    }
+
+    let Ok(mut env) = (unsafe { JNIEnv::from_raw(raw_env as *mut _) }) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(class) = env.find_class("java/lang/String") else {
+        return std::ptr::null_mut();
+    };
+    let Ok(array) = env.new_object_array(tokens.len() as i32, class, JObject::null()) else {
+        return std::ptr::null_mut();
+    };
+    for (index, token) in tokens.iter().enumerate() {
+        let Ok(value) = env.new_string(token) else { return std::ptr::null_mut(); };
+        if env.set_object_array_element(&array, index as i32, value).is_err() {
+            return std::ptr::null_mut();
+        }
+    }
     array.into_raw()
 }
