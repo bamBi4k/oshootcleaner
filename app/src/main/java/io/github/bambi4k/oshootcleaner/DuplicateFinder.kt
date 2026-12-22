@@ -307,6 +307,11 @@ object DuplicateFinder {
                                 )
                                 -1
                             } else {
+                                android.util.Log.d(
+                                    "RustNativeBridge",
+                                    "Detached descriptor opened: index=$index, " +
+                                        "sizeBytes=${entries[index].file.sizeBytes}, uri=$uri"
+                                )
                                 descriptor.use { it.detachFd() }
                             }
                         } catch (error: Throwable) {
