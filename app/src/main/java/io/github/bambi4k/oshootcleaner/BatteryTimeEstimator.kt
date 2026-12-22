@@ -151,6 +151,15 @@ object BatteryTimeEstimator {
             trendHistoryRestored = true
         }
         val trend = percentageTrendEstimator.compute(percent, charging, now)
+        android.util.Log.i(
+            "BatteryTrend",
+            "Observation diagnostics: percent=${trend.batteryPercent}, " +
+                "range=${trend.minimumPercent}..${trend.maximumPercent}, " +
+                "netDelta=${trend.maximumPercent - trend.minimumPercent}, " +
+                "charging=${charging}, samples=${trend.sampleCount}, spanMs=${trend.spanMs}, " +
+                "changedPairs=${trend.changedPairs}, directionalPairs=${trend.directionalPairs}, " +
+                "qualifyingRates=${trend.qualifyingRates}"
+        )
         BatteryTrendHistoryStore.save(
             context,
             percentageTrendEstimator.snapshot(charging),
@@ -371,6 +380,11 @@ private class BatteryPercentageTrendEstimator {
         val sampleCount: Int,
         val spanMs: Long,
         val batteryPercent: Int,
+        val minimumPercent: Int,
+        val maximumPercent: Int,
+        val changedPairs: Int,
+        val directionalPairs: Int,
+        val qualifyingRates: Int,
     )
 
     private data class Sample(val percent: Int, val atMs: Long)
@@ -443,6 +457,11 @@ private class BatteryPercentageTrendEstimator {
             sampleCount = samples.size,
             spanMs = spanMs,
             batteryPercent = percent,
+            minimumPercent = samples.minOfOrNull { it.percent } ?: percent,
+            maximumPercent = samples.maxOfOrNull { it.percent } ?: percent,
+            changedPairs = changedPairs,
+            directionalPairs = directionalPairs,
+            qualifyingRates = rates.size,
         )
         if (samples.size < 3 || spanMs < MIN_SPAN_MS || rates.isEmpty()) return base(false)
         val consistency = if (changedPairs == 0) 0.0
