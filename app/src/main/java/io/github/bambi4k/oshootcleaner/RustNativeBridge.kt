@@ -376,8 +376,7 @@ internal object RustNativeBridge {
         timestampMs: Long,
         lastFullChargeMs: Long,
     ): LongArray? {
-        if (batteryPercent !in 0..100 || chargeCounterUah < 0L ||
-            timestampMs < 0L || lastFullChargeMs < 0L) return null
+        if (batteryPercent !in 0..100 || timestampMs < 0L || lastFullChargeMs < 0L) return null
         val result = nativeEstimateBattery(
             batteryPercent, chargeCounterUah, currentNowUa,
             if (isCharging) 1 else 0, timestampMs, lastFullChargeMs
