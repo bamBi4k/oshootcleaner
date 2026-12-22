@@ -914,6 +914,82 @@ internal object RustNativeBridge {
             complete(foreignCachesState) && foreignCaches == expectedForeign
     }
 
+    // Incremental writes: each acquisition stage commits its section as soon as
+    // Kotlin's Android-backed query returns. Rust owns the copied section data
+    // while later stages are still running.
+    fun writeAnalysisSnapshotCache(handle: Long, value: CacheInfo): Int =
+        setAnalysisSnapshotCache(handle, value.appCacheBytes, value.appCacheFiles,
+            value.externalCacheBytes, value.externalCacheFiles)
+
+    fun writeAnalysisSnapshotLargeFiles(handle: Long, rows: List<BigFile>): Int =
+        setAnalysisSnapshotLargeFiles(handle,
+            rows.map { it.uri.toString() }.toTypedArray(),
+            rows.map { it.name }.toTypedArray(),
+            rows.map { it.path }.toTypedArray(),
+            rows.map { it.location }.toTypedArray(),
+            rows.map { it.sizeBytes }.toLongArray(),
+            rows.map { if (it.isMedia) 1 else 0 }.toIntArray(),
+            rows.map { it.modifiedTime }.toLongArray())
+
+    fun writeAnalysisSnapshotDownloads(handle: Long, value: DownloadsInfo): Int =
+        setAnalysisSnapshotDownloads(handle, value.count.toLong(), value.totalBytes,
+            value.oldestTimestampMs)
+
+    fun writeAnalysisSnapshotDuplicates(handle: Long, groups: List<DuplicateGroup>): Int {
+        val files = groups.flatMap { it.files }
+        val offsets = IntArray(groups.size + 1)
+        var cursor = 0
+        groups.forEachIndexed { index, group ->
+            cursor += group.files.size
+            offsets[index + 1] = cursor
+        }
+        return setAnalysisSnapshotDuplicates(handle,
+            groups.map { it.hash }.toTypedArray(),
+            groups.map { it.sizeBytes }.toLongArray(),
+            groups.map { it.wastedBytes }.toLongArray(),
+            offsets,
+            files.map { it.uri.toString() }.toTypedArray(),
+            files.map { it.name }.toTypedArray(),
+            files.map { it.path }.toTypedArray(),
+            files.map { it.location }.toTypedArray(),
+            files.map { it.sizeBytes }.toLongArray(),
+            files.map { if (it.isMedia) 1 else 0 }.toIntArray(),
+            files.map { it.modifiedTime }.toLongArray())
+    }
+
+    fun writeAnalysisSnapshotUnusedApps(handle: Long, value: UnusedAppsResult): Int =
+        setAnalysisSnapshotUnusedApps(handle,
+            value.apps.map { it.packageName }.toTypedArray(),
+            value.apps.map { it.label }.toTypedArray(),
+            value.apps.map { it.lastUsedMs }.toLongArray(),
+            value.insufficientHistory, value.daysOfHistoryAvailable)
+
+    fun writeAnalysisSnapshotForeignCaches(handle: Long, rows: List<ForeignCacheInfo>): Int =
+        setAnalysisSnapshotForeignCaches(handle,
+            rows.map { it.packageName }.toTypedArray(),
+            rows.map { it.label }.toTypedArray(),
+            rows.map { it.cacheBytes }.toLongArray())
+
+    fun validateAnalysisSnapshot(
+        handle: Long,
+        result: AnalysisResult,
+        generatedAtMs: Long,
+    ): LongArray? {
+        if (handle <= 0L) return null
+        val readback = readAnalysisSnapshot(handle) ?: return null
+        if (!readback.matches(result, generatedAtMs)) return null
+        val summary = analysisSnapshotSummary(handle) ?: return null
+        val expectedRecords = result.bigFiles.size.toLong() +
+            result.duplicateGroups.sumOf { it.files.size.toLong() } +
+            result.unusedApps.apps.size.toLong() + result.foreignCaches.size.toLong()
+        if (summary.size != 6 || summary[1] != 6L || summary[2] != 1L ||
+            summary[3] != expectedRecords ||
+            summary[4] != (if (result.hasAllFilesAccess) 1L else 0L) ||
+            summary[5] != (if (result.hasUsageAccess) 1L else 0L)
+        ) return null
+        return summary
+    }
+
     /**
      * Diagnostic-only deep transfer of the current Kotlin AnalysisResult.
      * The native snapshot is always destroyed after its summary is checked.
