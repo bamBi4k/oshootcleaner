@@ -184,7 +184,7 @@ mod tests {
     }
 
     #[test]
-    fn estimates_charging_time_from_percentage_trend() {
+    fn estimates_time_to_full_from_increasing_trend() {
         let mut estimator = BatteryTrendEstimator::default();
         estimator.compute(40, true, 1_000);
         estimator.compute(42, true, 11 * 60_000);
@@ -195,13 +195,26 @@ mod tests {
     }
 
     #[test]
-    fn resets_history_when_charging_state_changes() {
+    fn estimates_net_discharge_while_externally_powered() {
+        let mut estimator = BatteryTrendEstimator::default();
+        estimator.compute(50, true, 1_000);
+        estimator.compute(48, true, 11 * 60_000);
+        let estimate = estimator.compute(46, true, 21 * 60_000);
+        assert!(estimate.available);
+        assert!(estimate.is_charging, "external power metadata is preserved");
+        assert!(estimate.minutes > 0);
+        // 46% remaining means the estimate is until empty, not until full.
+        assert_eq!(estimate.minutes, 46 * 60 / 12);
+    }
+
+    #[test]
+    fn preserves_history_when_external_power_state_changes() {
         let mut estimator = BatteryTrendEstimator::default();
         estimator.compute(50, false, 1_000);
         estimator.compute(48, false, 11 * 60_000);
-        let estimate = estimator.compute(49, true, 21 * 60_000);
-        assert!(!estimate.available);
-        assert_eq!(estimate.sample_count, 1);
+        let estimate = estimator.compute(46, true, 21 * 60_000);
+        assert!(estimate.available);
+        assert_eq!(estimate.sample_count, 3);
     }
 
     #[test]
