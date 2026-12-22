@@ -62,9 +62,11 @@ Next: add fixtures for permission denial, per-package query failures, zero footp
 
 ### 4. Storage and cache analysis
 
-**In progress: storage breakdown has an opt-in JNI parity diagnostic.** Kotlin continues to query Android storage statistics, StorageStatsManager, and MediaStore, then submits the completed aggregate measurements and permission states to Rust. Rust calculates the accounted remainder with saturating arithmetic. The Kotlin adapter compares category bytes, remainder, and access flags, and skips parity if negative inputs or Kotlin Long overflow would change the reference semantics. Kotlin remains authoritative; device validation is pending.
+**Storage breakdown: device parity validated.** Kotlin continues to query Android storage statistics, StorageStatsManager, and MediaStore, then submits completed aggregate measurements and permission states to Rust. Rust calculates category/remainder values. The Kotlin adapter compares category bytes, remainder, and access flags, while skipping inputs where negative values or Kotlin Long overflow would change reference semantics. Physical-device parity passed on SM-G988B / Android 13 on 2026-12-22: `usedBytes=97,533,435,904`. Kotlin remains authoritative; this is still a diagnostic calculation, not a production-path switch.
 
-Next: validate storage-breakdown parity on-device, then migrate cache totals and foreign-cache aggregation where the host/core boundary is well-defined. Keep Android stats queries and privileged cleanup operations in Kotlin. Validate saturation, missing per-package data, permission changes, and inconsistent OEM values.
+**Foreign-app cache analysis: next active target.** The platform-independent Rust module already filters foreign-app cache rows, applies the inclusive 50 MiB default threshold, excludes the cleaner itself, retains system and user apps, distinguishes unavailable per-package statistics from zero-byte cache, and reports explicit permission/API availability. Its ordering has now been corrected to stable descending cache size, preserving PackageManager encounter order for equal-size rows just like Kotlin's `sortedByDescending`. This is a core-only correction so far: the JNI adapter and Kotlin parity diagnostic are not yet integrated.
+
+Next: add a validated JNI contract over a Kotlin-owned PackageManager/StorageStatsManager snapshot, compare exact ordered package identities and cache byte values, and exercise denied permission, per-package query failures, threshold boundary, zero threshold, and equal-size ties. Keep Android stats queries and any privileged cleanup operations in Kotlin.
 
 ### 5. Remaining processing domains
 
