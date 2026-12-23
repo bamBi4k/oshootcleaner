@@ -644,3 +644,25 @@ payload, parity mismatch, or unsafe input retains the Kotlin calculation.
 Permission, unsupported-version, query-failure, and partial-acquisition
 semantics remain Kotlin-owned. Android framework access and MediaStore cursor
 handling do not cross JNI.
+
+## Rust-backed foreign-cache aggregation
+
+The Android adapter continues to own Usage Access checks, installed-package
+enumeration, StorageStatsManager queries, and application-label resolution.
+It builds primitive arrays from that single PackageManager/StorageStats
+snapshot. Rust applies the existing self-package exclusion, inclusive cache
+threshold, unavailable-stat accounting, label-availability rule, and stable
+descending cache-size ordering.
+
+Kotlin independently builds the expected ordered result and compares every
+returned package index, label, cache byte value, and unavailable-stat count.
+Only an exact match is mapped back to Kotlin's Android-facing
+`ForeignCacheInfo` records and consumed by the Analysis acquisition result.
+A JNI failure, malformed result, parity mismatch, unsupported input, or
+negative StorageStats value retains the Kotlin result. Permission-denied and
+unsupported-Android outcomes remain handled by the Kotlin adapter; partial
+per-package failures retain their existing typed acquisition status.
+
+No Android framework objects or PackageManager/StorageStats operations cross
+JNI. Rust owns the validated filtering and ordering result; Kotlin retains the
+platform acquisition and the fallback path.
