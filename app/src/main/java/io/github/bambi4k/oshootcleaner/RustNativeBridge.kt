@@ -134,6 +134,37 @@ internal fun interface RustNativeDescriptorProvider {
  * production Kotlin duplicate-scanning implementation.
  */
 internal object RustNativeBridge {
+
+    /**
+     * Owns a completed native Analysis snapshot for as long as its result is
+     * cached. Projection and close are serialized so a handle cannot be
+     * destroyed while a JNI read is in progress.
+     */
+    class AnalysisSnapshotLease internal constructor(handle: Long) : AutoCloseable {
+        private var ownedHandle: Long = handle
+
+        @Synchronized
+        fun projectLists(
+            query: String,
+            sortMode: AnalysisSort,
+            nowMs: Long,
+        ): RustAnalysisListProjection? =
+            if (ownedHandle > 0L) {
+                readAnalysisListProjection(ownedHandle, query, sortMode, nowMs)
+            } else {
+                null
+            }
+
+        @Synchronized
+        override fun close() {
+            val handle = ownedHandle
+            ownedHandle = 0L
+            if (handle > 0L) destroyAnalysisSnapshot(handle)
+        }
+    }
+
+    fun retainAnalysisSnapshot(handle: Long): AnalysisSnapshotLease? =
+        if (handle > 0L) AnalysisSnapshotLease(handle) else null
     const val EXPECTED_BRIDGE_VERSION = 1
 
     const val STATUS_OK = 0
