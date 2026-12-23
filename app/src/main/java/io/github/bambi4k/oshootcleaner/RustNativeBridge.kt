@@ -733,6 +733,8 @@ internal object RustNativeBridge {
         val count = uris.size
         if (handle <= 0L) return STATUS_INVALID_HANDLE
         if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
+            (sectionStatus == SNAPSHOT_PARTIAL && failedItems == 0L) ||
+            (sectionStatus != SNAPSHOT_PARTIAL && failedItems != 0L) ||
             names.size != count || paths.size != count || locations.size != count ||
             sizes.size != count || media.size != count || modifiedTimes.size != count ||
             sizes.any { it < 0L } || modifiedTimes.any { it < 0L } || media.any { it !in 0..1 }
@@ -879,6 +881,7 @@ internal object RustNativeBridge {
         downloadsAcquisition: AnalysisAcquisition<DownloadsInfo>,
         foreignAcquisition: AnalysisAcquisition<List<ForeignCacheInfo>>,
         cacheAcquisition: AnalysisAcquisition<CacheInfo>,
+        largeFilesAcquisition: AnalysisAcquisition<List<BigFile>>,
     ): Boolean {
         fun complete(state: RustAnalysisSectionState) =
             state.status == SNAPSHOT_COMPLETE && state.failedItems == 0L && state.hasData
@@ -888,7 +891,7 @@ internal object RustNativeBridge {
                 state.hasData == (outcome.data != null)
         val cacheValue = cacheAcquisition.data
         val downloadsValue = downloadsAcquisition.data
-        val expectedLarge = result.bigFiles.map {
+        val expectedLarge = largeFilesAcquisition.data.orEmpty().map {
             RustAnalysisFileSnapshot(it.uri.toString(), it.name, it.path, it.location,
                 it.sizeBytes, it.isMedia, it.modifiedTime)
         }
@@ -913,7 +916,8 @@ internal object RustNativeBridge {
                 requireNotNull(cacheValue).appCacheBytes, cacheValue.appCacheFiles.toLong(),
                 cacheValue.externalCacheBytes, cacheValue.externalCacheFiles.toLong(),
             )) == true else cache == null) &&
-            complete(largeFilesState) && largeFiles == expectedLarge &&
+            matchesOutcome(largeFilesState, largeFilesAcquisition) &&
+            (if (largeFilesState.hasData) largeFiles == expectedLarge else largeFiles == null) &&
             matchesOutcome(downloadsState, downloadsAcquisition) &&
             (if (downloadsState.hasData) downloads?.contentEquals(longArrayOf(
                 requireNotNull(downloadsValue).count.toLong(), downloadsValue.totalBytes,
@@ -947,15 +951,27 @@ internal object RustNativeBridge {
     fun writeAnalysisSnapshotCache(handle: Long, value: CacheInfo): Int =
         writeAnalysisSnapshotCache(handle, AnalysisAcquisition.complete(value))
 
-    fun writeAnalysisSnapshotLargeFiles(handle: Long, rows: List<BigFile>): Int =
-        setAnalysisSnapshotLargeFiles(handle,
+    fun writeAnalysisSnapshotLargeFiles(
+        handle: Long,
+        acquisition: AnalysisAcquisition<List<BigFile>>,
+    ): Int {
+        val rows = acquisition.data.orEmpty()
+        return setAnalysisSnapshotLargeFiles(
+            handle,
             rows.map { it.uri.toString() }.toTypedArray(),
             rows.map { it.name }.toTypedArray(),
             rows.map { it.path }.toTypedArray(),
             rows.map { it.location }.toTypedArray(),
             rows.map { it.sizeBytes }.toLongArray(),
             rows.map { if (it.isMedia) 1 else 0 }.toIntArray(),
-            rows.map { it.modifiedTime }.toLongArray())
+            rows.map { it.modifiedTime }.toLongArray(),
+            sectionStatus = acquisition.status.snapshotCode,
+            failedItems = acquisition.failedItems,
+        )
+    }
+
+    fun writeAnalysisSnapshotLargeFiles(handle: Long, rows: List<BigFile>): Int =
+        writeAnalysisSnapshotLargeFiles(handle, AnalysisAcquisition.complete(rows))
 
     fun writeAnalysisSnapshotDownloads(
         handle: Long,
@@ -1030,12 +1046,14 @@ internal object RustNativeBridge {
             AnalysisAcquisition.complete(result.foreignCaches),
         cacheAcquisition: AnalysisAcquisition<CacheInfo> =
             AnalysisAcquisition.complete(result.cache),
+        largeFilesAcquisition: AnalysisAcquisition<List<BigFile>> =
+            AnalysisAcquisition.complete(result.bigFiles),
     ): LongArray? {
         if (handle <= 0L) return null
         val readback = readAnalysisSnapshot(handle) ?: return null
         if (!readback.matches(
                 result, generatedAtMs, downloadsAcquisition, foreignAcquisition,
-                cacheAcquisition,
+                cacheAcquisition, largeFilesAcquisition,
             )
         ) return null
         val summary = analysisSnapshotSummary(handle) ?: return null
@@ -1046,12 +1064,16 @@ internal object RustNativeBridge {
             foreignAcquisition.status == AnalysisSectionStatus.PARTIAL
         val cacheAvailable = cacheAcquisition.status == AnalysisSectionStatus.COMPLETE ||
             cacheAcquisition.status == AnalysisSectionStatus.PARTIAL
-        val expectedAvailableSections = 3L +
+        val largeFilesAvailable = largeFilesAcquisition.status == AnalysisSectionStatus.COMPLETE ||
+            largeFilesAcquisition.status == AnalysisSectionStatus.PARTIAL
+        val expectedAvailableSections = 2L +
             (if (cacheAvailable) 1L else 0L) +
+            (if (largeFilesAvailable) 1L else 0L) +
             (if (downloadsAvailable) 1L else 0L) +
             (if (foreignAvailable) 1L else 0L)
         val expectedFullyComplete = if (
             cacheAcquisition.status == AnalysisSectionStatus.COMPLETE &&
+            largeFilesAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             downloadsAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             foreignAcquisition.status == AnalysisSectionStatus.COMPLETE
         ) 1L else 0L
@@ -1152,6 +1174,7 @@ internal object RustNativeBridge {
                     AnalysisAcquisition.complete(result.downloads),
                     AnalysisAcquisition.complete(result.foreignCaches),
                     AnalysisAcquisition.complete(result.cache),
+                    AnalysisAcquisition.complete(result.bigFiles),
                 )
             ) return null
             val summary = analysisSnapshotSummary(handle) ?: return null
