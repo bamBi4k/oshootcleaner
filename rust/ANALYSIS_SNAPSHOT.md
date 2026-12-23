@@ -114,7 +114,7 @@ migration history.
 | Battery percentage trend | Rust trend estimator and persisted history replay | Device parity passed; available trend and confidence reached 1000 permille |
 | Full Analysis run lifecycle | One ordered six-stage lifecycle, cancellation and progress | Device run completed all six stages |
 | App-facing analysis data model | Owned, Android-independent Rust representation of all six Analysis sections | Host unit tests and Clippy passed |
-| Analysis presentation projection | Renderer-neutral six-section snapshot ordering, status, permissions and record-count metadata | Implemented; host tests and Clippy pending |
+| Analysis presentation projection | Renderer-neutral snapshot metadata and Compose-equivalent searchable list indices | Implemented; host tests and Clippy pending |
 | Snapshot registry | Opaque handles, per-snapshot locking, update/read/replace/destroy | Host unit tests and Clippy passed |
 | Snapshot JNI transfer/readback | Deep-copy transfer and versioned readback with Kotlin field-by-field comparison | Device round-trip passed: six sections, 141 records, readback matched |
 
@@ -263,7 +263,7 @@ back to the content URI before declaring a verification failure.
       foreign caches, unused apps, and duplicate acquisition.
 - [ ] Validate typed duplicate acquisition with host tests, Android build, and
       real-device logs; confirm the unused-app outcome log at the stage boundary.
-- [ ] Validate the Compose-independent Rust presentation projection with host tests and Clippy.
+- [ ] Validate the Compose-independent Rust presentation and list projections with host tests and Clippy.
 - [ ] Compare the Rust projection against Kotlin Analysis presentation metadata while Kotlin still renders it.
 - [ ] Make Rust snapshot reads the source for Analysis presentation models while
       Kotlin still renders them.
@@ -432,6 +432,14 @@ and full-completion flag.
 
 The projection does not clone or reformat the underlying records, invoke
 Android APIs, or depend on Compose/JNI. Kotlin remains responsible for
-acquisition and rendering. This checkpoint does not change production data
-flow; host tests, Clippy, Android build, and device validation are required
-before proceeding to Kotlin parity comparison.
+acquisition and rendering. `src/analysis_list_projection.rs` adds a second pure projection that returns
+indices into the immutable snapshot rather than cloning records. It mirrors the
+current Kotlin rules for case-insensitive search, all four sort modes, positive
+size and URI duplicate sanitization, keeper preservation during duplicate
+search, the 60-day unused-app cutoff, and the current visible row limits
+(30 large files, 10 duplicate groups with four files each, and 15 unused apps).
+The projection accepts a captured `now_ms` for deterministic age filtering.
+
+This checkpoint does not change production data flow; host tests, Clippy,
+Android build, and device parity comparison are required before Kotlin can
+consume these projected indices.
