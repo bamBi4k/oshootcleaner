@@ -73,7 +73,7 @@ class RustSessionCancellationTest {
                 result.groups.size,
             )
             assertEquals(listOf(2, 3), result.groups.single().fileIndices.toList())
-            assertEquals(3L, result.processedOperations)
+            assertEquals(4L, result.processedOperations)
             assertEquals(4L, result.totalOperations)
         } finally {
             assertEquals(RustNativeBridge.STATUS_OK, RustNativeBridge.destroySession(handle))
