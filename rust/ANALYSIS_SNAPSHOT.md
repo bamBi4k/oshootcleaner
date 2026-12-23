@@ -707,3 +707,31 @@ top-level acquisition outcomes remain Kotlin-owned.
 No Android framework objects or PackageManager/UsageStats operations cross
 JNI. Rust owns the validated selection and ordering result; Kotlin retains
 platform acquisition, labels, typed failure handling, and fallback.
+
+
+## Rust-backed duplicate content verification
+
+Kotlin continues to enumerate MediaStore volumes, resolve file metadata,
+normalize names, and construct candidate groups. Rust independently constructs
+the candidate groups and verifies candidate content using detached Android
+file descriptors supplied by the Kotlin adapter. Rust performs sampled
+fingerprinting and full SHA-256 verification where required; descriptor
+opening and ownership transfer remain in Kotlin/JNI.
+
+For the current parity checkpoint, Kotlin also runs its existing verifier.
+The complete Rust groups are compared against Kotlin's exact publication
+order, including every member index, group order, size, and wasted-byte
+metadata. Rust groups are consumed only when that comparison matches exactly
+and Kotlin reports no row-level verification failures. The existing
+Android-facing BigFile records are mapped from the validated original
+indices; no Android objects cross JNI.
+
+If Rust verification is unavailable or incomplete, parity differs, or Kotlin
+reports any verification failures, the Kotlin groups remain authoritative.
+This checkpoint intentionally retains both verifiers to preserve independent
+parity evidence. Removing duplicate hashing work is a later step after broader
+device coverage, including unreadable files, large files, cancellation, and
+partial scans.
+
+The device log reports the selected publication source:
+Duplicate content result source: source=RUST or source=KOTLIN.
