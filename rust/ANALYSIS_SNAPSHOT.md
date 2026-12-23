@@ -108,7 +108,7 @@ migration history.
 | Storage breakdown | Pure aggregation math | Device parity passed |
 | Large-file metadata | Filtering/selection logic | Device parity passed |
 | Foreign cache analysis | Rust-side filtering/aggregation over Kotlin-provided package stats | Device empty-result parity passed; positive-result coverage remains desirable |
-| Unused app selection | Rust-side filtering over Kotlin-provided UsageStats metadata | Selection parity passed; typed acquisition implemented; explicit outcome log still requires device confirmation |
+| Unused app selection | Rust-side filtering over Kotlin-provided UsageStats metadata | Production result consumption implemented; physical-device parity/consumption validation pending |
 | Duplicate acquisition | Rust snapshot owns typed section status and verified groups; Kotlin remains acquisition/fallback authority | Typed MediaStore, row, size-resolution and Kotlin content-verification outcomes implemented; host/build/device validation pending |
 | Battery estimator | Fuel-gauge estimator mirror | Unavailable on tested device as expected; do not lower validity thresholds without evidence |
 | Battery percentage trend | Rust trend estimator and persisted history replay | Device parity passed; available trend and confidence reached 1000 permille |
@@ -681,3 +681,29 @@ index sequence exactly matches its independent expected sequence and every
 index is in range. Otherwise, the Kotlin result remains authoritative for
 that scan. MediaStore access, permissions, and partial-acquisition handling
 remain Kotlin-owned; no Android framework objects cross JNI.
+
+
+## Rust-backed unused-app selection
+
+Kotlin continues to own the Usage Access check, yearly UsageStats query,
+installed-package enumeration, launcher-intent checks, and application-label
+resolution. It captures the resulting package flags, launcher/self markers,
+and last-used timestamps into primitive arrays for Rust.
+
+Rust applies the existing unused-app eligibility rules: exclude the current
+app, system-only packages, packages without launcher icons, invalid or
+placeholder timestamps, timestamps too far in the future, and apps that are
+not strictly older than the inactivity cutoff. Results are ordered by
+last-used timestamp, preserving PackageManager encounter order for ties.
+
+Kotlin independently builds and sorts its expected list. It consumes Rust's
+original package indices and timestamps only after the bridge validates the
+wire format and Kotlin confirms exact row count, index order, timestamps, and
+eligibility. Validated indices are mapped back to the existing Kotlin
+package/label records. A JNI failure, malformed result, parity mismatch, or
+row-level acquisition failure retains the Kotlin list. Permission and
+top-level acquisition outcomes remain Kotlin-owned.
+
+No Android framework objects or PackageManager/UsageStats operations cross
+JNI. Rust owns the validated selection and ordering result; Kotlin retains
+platform acquisition, labels, typed failure handling, and fallback.
