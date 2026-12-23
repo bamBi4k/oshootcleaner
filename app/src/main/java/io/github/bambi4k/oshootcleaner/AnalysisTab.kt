@@ -70,6 +70,7 @@ private data class AnalysisProjectedLists(
     val bigFiles: List<BigFile>,
     val visibleBigFiles: List<BigFile>,
     val duplicateGroups: List<DuplicateGroup>,
+    val visibleDuplicateGroups: List<DuplicateGroup>,
     val duplicateGroupCount: Int,
     val duplicateFileCount: Int,
     val duplicateWastedBytes: Long,
@@ -118,6 +119,23 @@ private fun mapAnalysisProjection(
         if (files.size < 2) return null
         duplicateGroups += group.copy(files = files)
     }
+    val visibleDuplicateGroups = ArrayList<DuplicateGroup>(
+        projection.visibleDuplicateGroups.size,
+    )
+    for ((visibleIndex, row) in projection.visibleDuplicateGroups.withIndex()) {
+        val fullRow = projection.duplicateGroups.getOrNull(visibleIndex) ?: return null
+        if (row.groupIndex != fullRow.groupIndex ||
+            !row.fileIndices.contentEquals(
+                fullRow.fileIndices.take(4).toIntArray(),
+            )
+        ) return null
+        val group = result.duplicateGroups.getOrNull(row.groupIndex) ?: return null
+        val files = mapProjectionIndices(row.fileIndices, group.files) ?: return null
+        if (files.size < 2) return null
+        visibleDuplicateGroups += group.copy(files = files)
+    }
+    if (visibleDuplicateGroups.size != minOf(10, duplicateGroups.size)) return null
+
     val duplicateFileCount = duplicateGroups.sumOf { (it.files.size - 1).coerceAtLeast(0) }
     val duplicateWastedBytes = duplicateGroups.fold(0L) { total, group ->
         total + group.sizeBytes * (group.files.size - 1).coerceAtLeast(0).toLong()
@@ -138,6 +156,7 @@ private fun mapAnalysisProjection(
         bigFiles,
         visibleBigFiles,
         duplicateGroups,
+        visibleDuplicateGroups,
         projection.duplicateGroupCount,
         projection.duplicateFileCount,
         projection.duplicateWastedBytes,
@@ -644,6 +663,17 @@ fun AnalysisTab(theme: ThemeSpec) {
             }
             val filteredDupeGroups = rustLists?.duplicateGroups ?: kotlinFilteredDupeGroups
 
+            val kotlinVisibleDupeGroups = remember(filteredDupeGroups) {
+                filteredDupeGroups.take(10).map { group ->
+                    group.copy(files = group.files
+                        .filter { it.sizeBytes > 0L }
+                        .distinctBy { it.uri.toString() }
+                        .take(4))
+                }.filter { it.files.size >= 2 }
+            }
+            val visibleDupeGroups =
+                rustLists?.visibleDuplicateGroups ?: kotlinVisibleDupeGroups
+
             val kotlinFilteredUnused = remember(r.unusedApps.apps, query, sortMode) {
                 r.unusedApps.apps
                     .filter { AnalysisSorter.matchesSearch(it.label, it.packageName, query) }
@@ -786,13 +816,8 @@ fun AnalysisTab(theme: ThemeSpec) {
                     }
                 )
 
-                filteredDupeGroups.take(10).forEach { group ->
-                    val groupFiles = group.files
-                        .filter { it.sizeBytes > 0L }
-                        .distinctBy { it.uri.toString() }
-                    if (groupFiles.size < 2) return@forEach
-
-                    groupFiles.take(4).forEachIndexed { idx, f ->
+                visibleDupeGroups.forEach { group ->
+                    group.files.forEachIndexed { idx, f ->
                         val isSelected = selectedUris.contains(f.uri)
                         val isKeeper = idx == 0
                         AnalyzerRow(
