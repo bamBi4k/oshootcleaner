@@ -814,7 +814,7 @@ internal object RustNativeBridge {
                 val hasData = flag()
                 require((status == SNAPSHOT_COMPLETE || status == SNAPSHOT_PARTIAL ||
                     status == SNAPSHOT_FAILED) == hasData || status == SNAPSHOT_FAILED && !hasData)
-                require(status == SNAPSHOT_PARTIAL || failed == 0L)
+                require(status == SNAPSHOT_PARTIAL || status == SNAPSHOT_FAILED || failed == 0L)
                 return RustAnalysisSectionState(status, failed, hasData)
             }
             fun file(): RustAnalysisFileSnapshot = RustAnalysisFileSnapshot(
