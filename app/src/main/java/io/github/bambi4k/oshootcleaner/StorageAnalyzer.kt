@@ -454,7 +454,13 @@ object StorageAnalyzer {
     fun foreignCaches(
         context: Context,
         minBytes: Long = 50L * 1024 * 1024
-    ): List<ForeignCacheInfo> {
+    ): List<ForeignCacheInfo> =
+        foreignCachesAcquisition(context, minBytes).data.orEmpty()
+
+    fun foreignCachesAcquisition(
+        context: Context,
+        minBytes: Long = 50L * 1024 * 1024
+    ): AnalysisAcquisition<List<ForeignCacheInfo>> {
         val availabilityCode = when {
             Build.VERSION.SDK_INT < Build.VERSION_CODES.O -> 2
             !StorageBreakdownManager.hasUsageAccess(context) -> 1
@@ -480,7 +486,11 @@ object StorageAnalyzer {
                     }
                 )
             }
-            return emptyList()
+            return if (availabilityCode == 1) {
+                AnalysisAcquisition.permissionDenied()
+            } else {
+                AnalysisAcquisition.unsupported()
+            }
         }
 
         val sm = context.getSystemService(Context.STORAGE_STATS_SERVICE)
@@ -503,7 +513,7 @@ object StorageAnalyzer {
         val diagnosticIsSelf = IntArray(installedApps.size)
         val diagnosticLabelAvailable = IntArray(installedApps.size)
         var rustComparable = true
-        var unavailableStatsCount = 0
+        var unavailableStatsCount = 0L
 
         for ((index, app) in installedApps.withIndex()) {
             val isSelf = app.packageName == context.packageName
@@ -524,6 +534,7 @@ object StorageAnalyzer {
             }
             if (cacheBytes < 0L) {
                 rustComparable = false
+                unavailableStatsCount++
                 continue
             }
             diagnosticCacheBytes[index] = cacheBytes
@@ -541,6 +552,7 @@ object StorageAnalyzer {
             } catch (_: Exception) {
                 // Kotlin's existing behavior omits a qualifying row if its label cannot be resolved.
                 diagnosticLabelAvailable[index] = 0
+                unavailableStatsCount++
             }
         }
 
@@ -595,7 +607,11 @@ object StorageAnalyzer {
             )
         }
 
-        return sorted
+        return if (unavailableStatsCount == 0L) {
+            AnalysisAcquisition.complete(sorted)
+        } else {
+            AnalysisAcquisition.partial(sorted, unavailableStatsCount)
+        }
     }
 
     /**
