@@ -617,3 +617,15 @@ by the subsequent 24-comparison parity run. The duplicate-cleanup candidate proj
 all six Rust unit tests, all benchmark cases, Clippy, the Android build, and
 the device's 24-comparison list parity suite passed. The post-deletion state
 projection is the next validation checkpoint.
+
+### Duplicate cleanup confirmation transparency
+
+The duplicate cleanup confirmation dialog now renders the exact candidate file
+list stored in the confirmation model. The same `toDelete` collection supplies
+both the visible filenames/sizes and the deletion adapter, so the preview cannot
+silently diverge from the selected cleanup targets. The list is vertically
+scrollable for large candidate sets and includes each file's location when
+available. The existing keeper selection, expected reclaimed-byte summary,
+and Kotlin MediaStore deletion flow are unchanged. Rust continues to supply
+validated candidate indices; Kotlin maps them to Android-facing file records
+before constructing the confirmation model.
