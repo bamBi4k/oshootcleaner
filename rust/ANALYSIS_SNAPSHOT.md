@@ -344,7 +344,7 @@ Analysis run stage completed: stage=6, completed=6/6, status=1
 Analysis run lifecycle PASSED: stages=6
 Analysis snapshot incremental round-trip PASSED: sections=6, records=..., fullyComplete=1, readback=matched
 Analysis list projection parity PASSED: comparisons=..., sortModes=4, queries=..., snapshot=shared
-Analysis presentation JNI parity PASSED: sections=6, snapshot=shared
+Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1
 ```
 
 The record count depends on device contents. If a section write or final parity
