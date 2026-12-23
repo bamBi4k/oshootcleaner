@@ -18,7 +18,10 @@ pub struct DuplicateGroupRows {
 /// Indices and UI visibility metadata derived from one immutable snapshot.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AnalysisListProjection {
+    /// Complete search-filtered and sorted large-file indices.
     pub big_file_indices: Vec<usize>,
+    /// First visible rows after applying the AnalysisTab display cap.
+    pub visible_big_file_indices: Vec<usize>,
     pub duplicate_groups: Vec<DuplicateGroupRows>,
     /// Aggregates over every search-matched duplicate group, before row caps.
     pub duplicate_group_count: usize,
@@ -79,6 +82,10 @@ pub fn project_analysis_lists(
             AnalysisSort::Date => {}
         }
     }
+
+    let visible_big_file_indices = big_file_indices.iter().copied()
+        .take(BIG_FILE_VISIBLE_LIMIT)
+        .collect();
 
     let mut duplicate_groups = snapshot.duplicates.data.as_ref()
         .map(|groups| {
@@ -195,6 +202,7 @@ pub fn project_analysis_lists(
 
     AnalysisListProjection {
         big_file_indices,
+        visible_big_file_indices,
         duplicate_groups,
         duplicate_group_count,
         duplicate_file_count,
@@ -292,6 +300,7 @@ mod tests {
 
         let all = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, now);
         assert_eq!(all.big_file_indices, vec![1, 2, 0]);
+        assert_eq!(all.visible_big_file_indices, vec![1, 2, 0]);
         assert_eq!(all.unused_app_indices, vec![3, 1, 0, 2]);
         assert_eq!(all.visible_unused_app_indices, vec![1, 0]);
         assert_eq!(all.foreign_cache_indices, vec![0, 1]);
@@ -320,6 +329,29 @@ mod tests {
         assert_eq!(all.duplicate_group_count, 3);
         assert_eq!(all.duplicate_file_count, 5);
         assert_eq!(all.duplicate_wasted_bytes, 56);
+    }
+
+    #[test]
+    fn large_file_visible_indices_are_capped_without_truncating_full_results() {
+        let now = 1_800_000_000_000u64;
+        let mut snapshot = AnalysisDataSnapshot::empty(now);
+        snapshot.large_files = AnalysisSection::complete(
+            (0..BIG_FILE_VISIBLE_LIMIT + 7)
+                .map(|index| file(
+                    &format!("big-{index}"),
+                    &format!("file-{index:02}.jpg"),
+                    index as u64 + 1,
+                ))
+                .collect(),
+        );
+
+        let projection = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, now);
+        assert_eq!(projection.big_file_indices.len(), BIG_FILE_VISIBLE_LIMIT + 7);
+        assert_eq!(projection.visible_big_file_indices.len(), BIG_FILE_VISIBLE_LIMIT);
+        assert_eq!(
+            projection.visible_big_file_indices,
+            projection.big_file_indices[..BIG_FILE_VISIBLE_LIMIT],
+        );
     }
 
     #[test]
