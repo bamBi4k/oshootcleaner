@@ -76,8 +76,11 @@ class RustSessionCancellationTest {
             assertEquals(4L, result.processedOperations)
             assertEquals(4L, result.totalOperations)
         } finally {
-            assertEquals(RustNativeBridge.STATUS_OK, RustNativeBridge.destroySession(handle))
-            files.forEach { it.delete() }
+            try {
+                assertEquals(RustNativeBridge.STATUS_OK, RustNativeBridge.destroySession(handle))
+            } finally {
+                files.forEach { it.delete() }
+            }
         }
     }
 
