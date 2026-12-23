@@ -872,9 +872,14 @@ internal object RustNativeBridge {
     private fun RustAnalysisSnapshotReadback.matches(
         result: AnalysisResult,
         generatedAtMs: Long,
+        foreignAcquisition: AnalysisAcquisition<List<ForeignCacheInfo>>,
     ): Boolean {
         fun complete(state: RustAnalysisSectionState) =
             state.status == SNAPSHOT_COMPLETE && state.failedItems == 0L && state.hasData
+        fun matchesOutcome(state: RustAnalysisSectionState, outcome: AnalysisAcquisition<*>) =
+            state.status == outcome.status.snapshotCode &&
+                state.failedItems == outcome.failedItems &&
+                state.hasData == (outcome.data != null)
         val cacheValue = result.cache
         val downloadsValue = result.downloads
         val expectedLarge = result.bigFiles.map {
@@ -891,7 +896,7 @@ internal object RustNativeBridge {
         val expectedUnused = result.unusedApps.apps.map {
             RustAnalysisUnusedAppSnapshot(it.packageName, it.label, it.lastUsedMs)
         }
-        val expectedForeign = result.foreignCaches.map {
+        val expectedForeign = foreignAcquisition.data.orEmpty().map {
             RustAnalysisForeignCacheSnapshot(it.packageName, it.label, it.cacheBytes)
         }
         return generatedAtMs == this.generatedAtMs &&
@@ -911,7 +916,8 @@ internal object RustNativeBridge {
             insufficientHistory == result.unusedApps.insufficientHistory &&
             daysOfHistoryAvailable == result.unusedApps.daysOfHistoryAvailable &&
             unusedApps == expectedUnused &&
-            complete(foreignCachesState) && foreignCaches == expectedForeign
+            matchesOutcome(foreignCachesState, foreignAcquisition) &&
+            (if (foreignCachesState.hasData) foreignCaches == expectedForeign else foreignCaches == null)
     }
 
     // Incremental writes: each acquisition stage commits its section as soon as
@@ -986,16 +992,25 @@ internal object RustNativeBridge {
         handle: Long,
         result: AnalysisResult,
         generatedAtMs: Long,
+        foreignAcquisition: AnalysisAcquisition<List<ForeignCacheInfo>> =
+            AnalysisAcquisition.complete(result.foreignCaches),
     ): LongArray? {
         if (handle <= 0L) return null
         val readback = readAnalysisSnapshot(handle) ?: return null
-        if (!readback.matches(result, generatedAtMs)) return null
+        if (!readback.matches(result, generatedAtMs, foreignAcquisition)) return null
         val summary = analysisSnapshotSummary(handle) ?: return null
+        val foreignRows = foreignAcquisition.data.orEmpty()
+        val foreignAvailable = foreignAcquisition.status == AnalysisSectionStatus.COMPLETE ||
+            foreignAcquisition.status == AnalysisSectionStatus.PARTIAL
+        val expectedAvailableSections = 5L + if (foreignAvailable) 1L else 0L
+        val expectedFullyComplete = if (
+            foreignAcquisition.status == AnalysisSectionStatus.COMPLETE
+        ) 1L else 0L
         val expectedRecords = result.bigFiles.size.toLong() +
             result.duplicateGroups.sumOf { it.files.size.toLong() } +
-            result.unusedApps.apps.size.toLong() + result.foreignCaches.size.toLong()
-        if (summary.size != 6 || summary[1] != 6L || summary[2] != 1L ||
-            summary[3] != expectedRecords ||
+            result.unusedApps.apps.size.toLong() + foreignRows.size.toLong()
+        if (summary.size != 6 || summary[1] != expectedAvailableSections ||
+            summary[2] != expectedFullyComplete || summary[3] != expectedRecords ||
             summary[4] != (if (result.hasAllFilesAccess) 1L else 0L) ||
             summary[5] != (if (result.hasUsageAccess) 1L else 0L)
         ) return null
