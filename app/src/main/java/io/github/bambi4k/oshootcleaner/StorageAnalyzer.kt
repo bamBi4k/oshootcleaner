@@ -48,7 +48,12 @@ data class AnalysisResult(
     val unusedApps: UnusedAppsResult,
     val foreignCaches: List<ForeignCacheInfo>,
     val hasAllFilesAccess: Boolean,
-    val hasUsageAccess: Boolean
+    val hasUsageAccess: Boolean,
+    /**
+     * Validated Rust-owned section and aggregate metadata for this result.
+     * Null keeps the Kotlin fallback when native support or parity is unavailable.
+     */
+    val presentation: RustAnalysisPresentationModel? = null
 )
 
 /**
