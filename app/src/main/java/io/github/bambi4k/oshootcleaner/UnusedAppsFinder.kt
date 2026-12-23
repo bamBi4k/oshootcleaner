@@ -146,8 +146,9 @@ object UnusedAppsFinder {
 
         val sorted = out.sortedBy { it.lastUsedMs }
 
-        // Diagnostic only: Kotlin remains authoritative. Skip parity assertions
-        // when Android acquisition had row-level failures.
+        // Kotlin independently builds the expected result. Rust's selected
+        // original indices are consumed only after exact parity validation.
+        var rustSorted: List<UnusedApp>? = null
         if (runRustDiagnostic && thresholdDays >= 0 && failedItems == 0L) {
             val packageNames = diagnosticPackageNames!!.toTypedArray()
             val flags = diagnosticFlags!!.toIntArray()
@@ -186,13 +187,27 @@ object UnusedAppsFinder {
                         native[2 + row * 2] == app.lastUsedMs
                 }
 
+            if (matches && native != null) {
+                val labelsByPackage = sorted.associate { it.packageName to it.label }
+                rustSorted = List(native[0].toInt()) { row ->
+                    val originalIndex = native[1 + row * 2].toInt()
+                    val packageName = packageNames[originalIndex]
+                    UnusedApp(
+                        packageName = packageName,
+                        label = labelsByPackage[packageName] ?: return@List sorted[row],
+                        lastUsedMs = native[2 + row * 2],
+                    )
+                }
+            }
+
             android.util.Log.i(
                 "RustNativeBridge",
                 if (matches) {
-                    "Unused-app parity PASSED: installed=${installed.size}, entries=${sorted.size}, thresholdDays=$thresholdDays"
+                    "Unused-app aggregation parity PASSED: installed=${installed.size}, " +
+                        "entries=${sorted.size}, thresholdDays=$thresholdDays, consumed=1"
                 } else {
-                    "Unused-app parity FAILED: installed=${installed.size}, kotlinEntries=${sorted.size}, " +
-                        "nativeEntries=${native?.getOrNull(0) ?: -1L}"
+                    "Unused-app aggregation parity FAILED: installed=${installed.size}, kotlinEntries=${sorted.size}, " +
+                        "nativeEntries=${native?.getOrNull(0) ?: -1L}, consumed=0"
                 }
             )
         } else if (runRustDiagnostic && thresholdDays < 0) {
@@ -208,7 +223,7 @@ object UnusedAppsFinder {
         }
 
         val result = UnusedAppsResult(
-            apps = sorted,
+            apps = rustSorted ?: sorted,
             insufficientHistory = false,
             daysOfHistoryAvailable = 365
         )
