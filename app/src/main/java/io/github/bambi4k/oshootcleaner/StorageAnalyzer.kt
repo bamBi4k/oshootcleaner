@@ -745,6 +745,7 @@ object StorageAnalyzer {
         }
 
         val sorted = out.sortedByDescending { it.cacheBytes }
+        var rustSorted: List<ForeignCacheInfo>? = null
         if (BuildConfig.RUST_ANDROID_ENABLED && rustComparable && minBytes >= 0L) {
             val native = try {
                 RustNativeBridge.findForeignCaches(
@@ -759,7 +760,7 @@ object StorageAnalyzer {
             } catch (error: Throwable) {
                 android.util.Log.w(
                     "RustNativeBridge",
-                    "Foreign-cache diagnostic unavailable: ${error.javaClass.simpleName}"
+                    "Foreign-cache aggregation unavailable: ${error.javaClass.simpleName}"
                 )
                 null
             }
@@ -772,33 +773,47 @@ object StorageAnalyzer {
                     val originalIndex = native[offset].toInt()
                     originalIndex in installedApps.indices &&
                         diagnosticPackageNames[originalIndex] == sorted[row].packageName &&
+                        diagnosticLabels[originalIndex] == sorted[row].label &&
                         native[offset + 1] == sorted[row].cacheBytes
                 }
+            if (matches && native != null) {
+                rustSorted = List(native[2].toInt()) { row ->
+                    val offset = 3 + row * 2
+                    val originalIndex = native[offset].toInt()
+                    ForeignCacheInfo(
+                        packageName = diagnosticPackageNames[originalIndex],
+                        label = diagnosticLabels[originalIndex],
+                        cacheBytes = native[offset + 1],
+                    )
+                }
+            }
             val unavailableStats = native?.getOrNull(1) ?: -1L
             android.util.Log.i(
                 "RustNativeBridge",
                 if (matches) {
-                    "Foreign-cache parity PASSED: installed=${installedApps.size}, entries=${sorted.size}, unavailableStats=$unavailableStats"
+                    "Foreign-cache aggregation parity PASSED: installed=${installedApps.size}, entries=${sorted.size}, " +
+                        "unavailableStats=$unavailableStats, consumed=1"
                 } else {
-                    "Foreign-cache parity FAILED: installed=${installedApps.size}, kotlinEntries=${sorted.size}, " +
-                        "nativeEntries=${native?.getOrNull(2) ?: -1L}"
+                    "Foreign-cache aggregation parity FAILED: installed=${installedApps.size}, kotlinEntries=${sorted.size}, " +
+                        "nativeEntries=${native?.getOrNull(2) ?: -1L}, consumed=0"
                 }
             )
         } else if (BuildConfig.RUST_ANDROID_ENABLED) {
             android.util.Log.w(
                 "RustNativeBridge",
                 if (minBytes < 0L) {
-                    "Foreign-cache parity skipped: negative threshold is outside the Rust contract"
+                    "Foreign-cache aggregation skipped: negative threshold is outside the Rust contract"
                 } else {
-                    "Foreign-cache parity skipped: negative StorageStats cache value"
+                    "Foreign-cache aggregation skipped: negative StorageStats cache value"
                 }
             )
         }
 
+        val result = rustSorted ?: sorted
         return if (failedItems == 0L) {
-            AnalysisAcquisition.complete(sorted)
+            AnalysisAcquisition.complete(result)
         } else {
-            AnalysisAcquisition.partial(sorted, failedItems)
+            AnalysisAcquisition.partial(result, failedItems)
         }
     }
 
