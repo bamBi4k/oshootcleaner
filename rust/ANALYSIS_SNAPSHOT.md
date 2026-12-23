@@ -501,3 +501,28 @@ The JNI transfer and availability-driven rendering passed on the physical device
 ```text
 Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1
 ```
+
+
+## Rust-backed Analysis list rendering checkpoint
+
+Compose now requests the retained snapshot's Rust list projection for the active
+search query and sort mode on `Dispatchers.Default`. The projection returns
+indices only; Kotlin maps those indices back to its existing `BigFile`,
+`DuplicateGroup`, `UnusedApp`, and `ForeignCacheInfo` records. The same
+projected lists feed no-match detection, duplicate summaries/deletion selection,
+and visible rows, so the UI does not mix Rust-filtered rows with Kotlin-filtered
+summary state. Unused-app search matches and the separately age-filtered visible
+rows remain distinct, and the 60-day cutoff uses one captured timestamp for
+both projection and displayed day counts.
+
+Every index is range-checked before the Rust result is accepted. A closed lease,
+JNI failure, or invalid projection falls back to the existing Kotlin filtering,
+sanitization, and sorting path. The native lease serializes projection with
+cache-driven close. This change does not transfer Android objects or record
+ownership to Rust; Kotlin still owns the records, deletion operations, and
+Compose rendering.
+
+This production projection integration requires clean-worktree Kotlin/Android
+build and physical-device validation across search, sorting, duplicate keeper
+preservation, unused-app visibility, cache expiry/scope replacement, and the
+Kotlin fallback path before it is considered validated.
