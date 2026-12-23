@@ -53,7 +53,8 @@ data class AnalysisResult(
      * Validated Rust-owned section and aggregate metadata for this result.
      * Null keeps the Kotlin fallback when native support or parity is unavailable.
      */
-    val presentation: RustAnalysisPresentationModel? = null
+    val presentation: RustAnalysisPresentationModel? = null,
+    val nativeSnapshotLease: RustNativeBridge.AnalysisSnapshotLease? = null
 ) {
     /**
      * Null when the Kotlin fallback is active because legacy results do not
@@ -108,6 +109,10 @@ object AnalysisResultCache {
 
     @Synchronized
     fun put(scope: DuplicateScope, result: AnalysisResult) {
+        val previous = cachedResult
+        if (previous?.nativeSnapshotLease !== result.nativeSnapshotLease) {
+            previous?.nativeSnapshotLease?.close()
+        }
         cachedScope = scope
         cachedResult = result
         cachedAtMs = android.os.SystemClock.elapsedRealtime()
@@ -115,6 +120,7 @@ object AnalysisResultCache {
 
     @Synchronized
     fun invalidate() {
+        cachedResult?.nativeSnapshotLease?.close()
         cachedScope = null
         cachedResult = null
         cachedAtMs = 0L
