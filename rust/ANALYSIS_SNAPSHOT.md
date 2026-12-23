@@ -394,11 +394,15 @@ A missing success line is not a pass.
   physical device, including the availability-driven rendering change. The user
   confirmed host formatting/tests/Clippy passed and the device log reported
   six sections, 141 records, 24/24 list comparisons, and `consumed=1`.
-- The next incremental change exposes the validated aggregate availability
-  count and full-completion flag as nullable `AnalysisResult` properties, plus
-  a total-record-count property that uses Rust's value or a Kotlin-record
-  fallback. Its updated aggregate-consumption log still requires host/build/
-  device validation.
+- Rust aggregate availability/completion/record-count accessors are
+  attached to `AnalysisResult`. The user confirmed the updated device log:
+  six available sections, `fullyComplete=true`, and 141 records.
+- The next incremental change introduces a synchronized snapshot lease. It is
+  retained only when both the list-projection parity suite and presentation
+  parity succeed, follows the cached `AnalysisResult`, and is closed on cache
+  expiry, scope change, replacement, or explicit invalidation. Production list
+  rendering does not consume Rust indices yet; this lease/lifecycle change
+  still requires host/build/device validation.
 
 
 ## Typed section acquisition outcomes
@@ -460,22 +464,25 @@ When Usage Stats history is insufficient, the visible unused-app indices are
 empty because Compose displays the history warning instead of app rows. The
 projection accepts a captured `now_ms` for deterministic age filtering.
 
-A diagnostic JNI projection now reads from the same registered snapshot
-handle. Before that handle is destroyed, Kotlin independently calculates the
-expected indices from the authoritative AnalysisResult and compares the
-large-file, duplicate, unused-app, visible-unused-app, and foreign-cache lists.
-The scan runs four sort modes against deterministic empty, matching,
-case-variant, no-match, and data-derived queries. This comparison does not feed
-the renderer or alter production data flow. Duplicate wasted-byte sorting is
-computed from the post-sanitization, post-search file count, matching Kotlin's
-computed DuplicateGroup.wastedBytes property.
+A diagnostic JNI projection reads from the same registered snapshot
+handle. Kotlin independently calculates expected indices from the authoritative
+AnalysisResult and compares the large-file, duplicate, unused-app,
+visible-unused-app, and foreign-cache lists. The scan runs four sort modes
+against deterministic empty, matching, case-variant, no-match, and
+data-derived queries. Duplicate wasted-byte sorting is computed from the
+post-sanitization, post-search file count, matching Kotlin's computed
+DuplicateGroup.wastedBytes property.
 
 The JNI wire format is versioned and returns indices only; it does not copy
 records back to Kotlin. Projection reads hold the registry's per-snapshot lock
 without cloning the full snapshot, and the Kotlin readback is reused across the
-query/sort matrix. Host tests, Clippy, Android build, and a real-device
-Analysis list projection parity PASSED log are required before Kotlin can
-consume these projected indices.
+query/sort matrix. When both the list-projection suite and presentation parity
+pass, Kotlin transfers snapshot ownership to a synchronized lease attached to
+AnalysisResult. The lease serializes projection reads against close. The result
+cache releases the previous lease on replacement, expiry, scope change, or
+explicit invalidation. If either parity gate fails, the scan keeps the existing
+cleanup path and does not retain the native handle. The projection is still
+diagnostic; Compose does not yet consume its indices.
 
 
 ## Analysis presentation JNI transfer checkpoint
