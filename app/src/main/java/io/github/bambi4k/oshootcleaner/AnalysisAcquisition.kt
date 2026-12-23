@@ -7,7 +7,7 @@ package io.github.bambi4k.oshootcleaner
  * alongside the acquired data so an empty successful result cannot be
  * confused with a denied or failed query.
  */
-internal enum class AnalysisSectionStatus(val snapshotCode: Int) {
+enum class AnalysisSectionStatus(val snapshotCode: Int) {
     NOT_RUN(0),
     COMPLETE(1),
     PARTIAL(2),
@@ -21,7 +21,7 @@ internal enum class AnalysisSectionStatus(val snapshotCode: Int) {
  * empty collection); unavailable outcomes do not. PARTIAL requires at least
  * one failed item. FAILED may retain useful partial data.
  */
-internal data class AnalysisAcquisition<out T>(
+data class AnalysisAcquisition<out T>(
     val data: T?,
     val status: AnalysisSectionStatus,
     val failedItems: Long = 0L,
