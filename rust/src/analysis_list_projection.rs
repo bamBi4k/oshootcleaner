@@ -20,16 +20,19 @@ pub struct DuplicateGroupRows {
 pub struct AnalysisListProjection {
     pub big_file_indices: Vec<usize>,
     pub duplicate_groups: Vec<DuplicateGroupRows>,
+    /// All search-matched unused apps after the selected sort, before age filtering.
     pub unused_app_indices: Vec<usize>,
+    /// Apps passing the 60-day rule, capped at the current 15 visible rows.
+    pub visible_unused_app_indices: Vec<usize>,
     pub foreign_cache_indices: Vec<usize>,
     pub unused_history_insufficient: bool,
     pub unused_history_days_available: u32,
 }
 
-const BIG_FILE_LIMIT: usize = 30;
-const DUPLICATE_GROUP_LIMIT: usize = 10;
-const DUPLICATE_FILES_PER_GROUP_LIMIT: usize = 4;
-const UNUSED_APP_LIMIT: usize = 15;
+pub const BIG_FILE_VISIBLE_LIMIT: usize = 30;
+pub const DUPLICATE_GROUP_VISIBLE_LIMIT: usize = 10;
+pub const DUPLICATE_FILES_VISIBLE_PER_GROUP: usize = 4;
+pub const UNUSED_APP_VISIBLE_LIMIT: usize = 15;
 const UNUSED_APP_AGE_DAYS: u64 = 60;
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
@@ -72,7 +75,6 @@ pub fn project_analysis_lists(
             AnalysisSort::Date => {}
         }
     }
-    big_file_indices.truncate(BIG_FILE_LIMIT);
 
     let mut duplicate_groups = snapshot.duplicates.data.as_ref()
         .map(|groups| {
@@ -118,10 +120,6 @@ pub fn project_analysis_lists(
             AnalysisSort::Date => {}
         }
     }
-    duplicate_groups.truncate(DUPLICATE_GROUP_LIMIT);
-    for row in &mut duplicate_groups {
-        row.file_indices.truncate(DUPLICATE_FILES_PER_GROUP_LIMIT);
-    }
 
     let mut unused_app_indices = snapshot.unused_apps.data.as_ref()
         .map(|data| {
@@ -137,13 +135,19 @@ pub fn project_analysis_lists(
             AnalysisSort::SizeAsc => unused_app_indices.sort_by_key(|&i| std::cmp::Reverse(data.apps[i].last_used_ms)),
             AnalysisSort::Name => unused_app_indices.sort_by_key(|&i| data.apps[i].label.to_lowercase()),
         }
-        let cutoff = now_ms.saturating_sub(UNUSED_APP_AGE_DAYS.saturating_mul(DAY_MS));
-        unused_app_indices.retain(|&i| {
-            let last_used = data.apps[i].last_used_ms;
-            last_used > 0 && last_used < cutoff
-        });
     }
-    unused_app_indices.truncate(UNUSED_APP_LIMIT);
+    let cutoff = now_ms.saturating_sub(UNUSED_APP_AGE_DAYS.saturating_mul(DAY_MS));
+    let visible_unused_app_indices = if let Some(data) = snapshot.unused_apps.data.as_ref() {
+        unused_app_indices.iter().copied()
+            .filter(|&i| {
+                let last_used = data.apps[i].last_used_ms;
+                last_used > 0 && last_used < cutoff
+            })
+            .take(UNUSED_APP_VISIBLE_LIMIT)
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let foreign_cache_indices = snapshot.foreign_caches.data.as_ref()
         .map(|rows| {
@@ -163,6 +167,7 @@ pub fn project_analysis_lists(
         big_file_indices,
         duplicate_groups,
         unused_app_indices,
+        visible_unused_app_indices,
         foreign_cache_indices,
         unused_history_insufficient,
         unused_history_days_available,
@@ -241,11 +246,13 @@ mod tests {
         assert_eq!(projection.big_file_indices, vec![1]);
         assert!(projection.duplicate_groups.is_empty());
         assert_eq!(projection.unused_app_indices, vec![1]);
+        assert_eq!(projection.visible_unused_app_indices, vec![1]);
         assert!(projection.foreign_cache_indices.is_empty());
 
         let all = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, now);
         assert_eq!(all.big_file_indices, vec![1, 2, 0]);
-        assert_eq!(all.unused_app_indices, vec![1, 0]);
+        assert_eq!(all.unused_app_indices, vec![1, 0, 2, 3]);
+        assert_eq!(all.visible_unused_app_indices, vec![1, 0]);
         assert_eq!(all.foreign_cache_indices, vec![0, 1]);
     }
 
@@ -270,7 +277,8 @@ mod tests {
         data.insufficient_history = true;
         data.days_of_history_available = 12;
         let projection = project_analysis_lists(&snapshot, "", AnalysisSort::Date, snapshot.generated_at_ms);
-        assert_eq!(projection.unused_app_indices.len(), 2);
+        assert_eq!(projection.unused_app_indices.len(), 4);
+        assert_eq!(projection.visible_unused_app_indices.len(), 2);
         assert!(projection.unused_history_insufficient);
         assert_eq!(projection.unused_history_days_available, 12);
     }
