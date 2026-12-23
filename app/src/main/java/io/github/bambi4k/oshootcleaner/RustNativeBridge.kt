@@ -904,8 +904,6 @@ internal object RustNativeBridge {
         unusedAppsAcquisition: AnalysisAcquisition<UnusedAppsResult>,
         duplicatesAcquisition: AnalysisAcquisition<List<DuplicateGroup>>,
     ): Boolean {
-        fun complete(state: RustAnalysisSectionState) =
-            state.status == SNAPSHOT_COMPLETE && state.failedItems == 0L && state.hasData
         fun matchesOutcome(state: RustAnalysisSectionState, outcome: AnalysisAcquisition<*>) =
             state.status == outcome.status.snapshotCode &&
                 state.failedItems == outcome.failedItems &&
