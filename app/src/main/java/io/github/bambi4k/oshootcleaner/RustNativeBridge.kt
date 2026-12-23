@@ -153,7 +153,8 @@ internal object RustNativeBridge {
     ): Int
     private external fun nativeSetAnalysisSnapshotUnusedApps(
         handle: Long, packages: Array<String>, labels: Array<String>, lastUsedMs: LongArray,
-        insufficientHistory: Boolean, daysAvailable: Int, sectionStatus: Int, failedItems: Long,
+        insufficientHistory: Boolean, daysAvailable: Int, hasData: Boolean,
+        sectionStatus: Int, failedItems: Long,
     ): Int
     private external fun nativeSetAnalysisSnapshotForeignCaches(
         handle: Long, packages: Array<String>, labels: Array<String>, cacheBytes: LongArray,
@@ -777,14 +778,21 @@ internal object RustNativeBridge {
         handle: Long, packages: Array<String>, labels: Array<String>, lastUsedMs: LongArray,
         insufficientHistory: Boolean, daysAvailable: Int,
         sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
+        hasData: Boolean = sectionStatus == SNAPSHOT_COMPLETE ||
+            sectionStatus == SNAPSHOT_PARTIAL || sectionStatus == SNAPSHOT_FAILED,
     ): Int {
         if (handle <= 0L) return STATUS_INVALID_HANDLE
         if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
             daysAvailable < 0 || packages.size != labels.size || packages.size != lastUsedMs.size ||
-            lastUsedMs.any { it < 0L }
+            lastUsedMs.any { it < 0L } ||
+            (sectionStatus == SNAPSHOT_PARTIAL && failedItems == 0L) ||
+            (sectionStatus != SNAPSHOT_PARTIAL && failedItems != 0L) ||
+            (hasData != (sectionStatus == SNAPSHOT_COMPLETE || sectionStatus == SNAPSHOT_PARTIAL ||
+                sectionStatus == SNAPSHOT_FAILED))
         ) return STATUS_INVALID_ARGUMENT
         return nativeSetAnalysisSnapshotUnusedApps(
-            handle, packages, labels, lastUsedMs, insufficientHistory, daysAvailable, sectionStatus, failedItems,
+            handle, packages, labels, lastUsedMs, insufficientHistory, daysAvailable,
+            hasData, sectionStatus, failedItems,
         )
     }
 
@@ -887,6 +895,7 @@ internal object RustNativeBridge {
         foreignAcquisition: AnalysisAcquisition<List<ForeignCacheInfo>>,
         cacheAcquisition: AnalysisAcquisition<CacheInfo>,
         largeFilesAcquisition: AnalysisAcquisition<List<BigFile>>,
+        unusedAppsAcquisition: AnalysisAcquisition<UnusedAppsResult>,
     ): Boolean {
         fun complete(state: RustAnalysisSectionState) =
             state.status == SNAPSHOT_COMPLETE && state.failedItems == 0L && state.hasData
@@ -907,7 +916,8 @@ internal object RustNativeBridge {
                         it.sizeBytes, it.isMedia, it.modifiedTime)
                 })
         }
-        val expectedUnused = result.unusedApps.apps.map {
+        val unusedValue = unusedAppsAcquisition.data
+        val expectedUnused = unusedValue?.apps?.map {
             RustAnalysisUnusedAppSnapshot(it.packageName, it.label, it.lastUsedMs)
         }
         val expectedForeign = foreignAcquisition.data.orEmpty().map {
@@ -929,10 +939,14 @@ internal object RustNativeBridge {
                 downloadsValue.oldestTimestampMs,
             )) == true else downloads == null) &&
             complete(duplicatesState) && duplicates == expectedDuplicates &&
-            complete(unusedAppsState) &&
-            insufficientHistory == result.unusedApps.insufficientHistory &&
-            daysOfHistoryAvailable == result.unusedApps.daysOfHistoryAvailable &&
-            unusedApps == expectedUnused &&
+            matchesOutcome(unusedAppsState, unusedAppsAcquisition) &&
+            (if (unusedAppsState.hasData) {
+                insufficientHistory == requireNotNull(unusedValue).insufficientHistory &&
+                    daysOfHistoryAvailable == unusedValue.daysOfHistoryAvailable &&
+                    unusedApps == expectedUnused
+            } else {
+                insufficientHistory == null && daysOfHistoryAvailable == null && unusedApps == null
+            }) &&
             matchesOutcome(foreignCachesState, foreignAcquisition) &&
             (if (foreignCachesState.hasData) foreignCaches == expectedForeign else foreignCaches == null)
     }
@@ -1017,12 +1031,27 @@ internal object RustNativeBridge {
             files.map { it.modifiedTime }.toLongArray())
     }
 
-    fun writeAnalysisSnapshotUnusedApps(handle: Long, value: UnusedAppsResult): Int =
-        setAnalysisSnapshotUnusedApps(handle,
+    fun writeAnalysisSnapshotUnusedApps(
+        handle: Long,
+        acquisition: AnalysisAcquisition<UnusedAppsResult>,
+    ): Int {
+        val value = acquisition.data ?: UnusedAppsResult(
+            emptyList(), insufficientHistory = false, daysOfHistoryAvailable = 365,
+        )
+        return setAnalysisSnapshotUnusedApps(
+            handle,
             value.apps.map { it.packageName }.toTypedArray(),
             value.apps.map { it.label }.toTypedArray(),
             value.apps.map { it.lastUsedMs }.toLongArray(),
-            value.insufficientHistory, value.daysOfHistoryAvailable)
+            value.insufficientHistory, value.daysOfHistoryAvailable,
+            sectionStatus = acquisition.status.snapshotCode,
+            failedItems = acquisition.failedItems,
+            hasData = acquisition.data != null,
+        )
+    }
+
+    fun writeAnalysisSnapshotUnusedApps(handle: Long, value: UnusedAppsResult): Int =
+        writeAnalysisSnapshotUnusedApps(handle, AnalysisAcquisition.complete(value))
 
     fun writeAnalysisSnapshotForeignCaches(
         handle: Long,
@@ -1054,12 +1083,14 @@ internal object RustNativeBridge {
             AnalysisAcquisition.complete(result.cache),
         largeFilesAcquisition: AnalysisAcquisition<List<BigFile>> =
             AnalysisAcquisition.complete(result.bigFiles),
+        unusedAppsAcquisition: AnalysisAcquisition<UnusedAppsResult> =
+            AnalysisAcquisition.complete(result.unusedApps),
     ): LongArray? {
         if (handle <= 0L) return null
         val readback = readAnalysisSnapshot(handle) ?: return null
         if (!readback.matches(
                 result, generatedAtMs, downloadsAcquisition, foreignAcquisition,
-                cacheAcquisition, largeFilesAcquisition,
+                cacheAcquisition, largeFilesAcquisition, unusedAppsAcquisition,
             )
         ) return null
         val summary = analysisSnapshotSummary(handle) ?: return null
@@ -1072,7 +1103,9 @@ internal object RustNativeBridge {
             cacheAcquisition.status == AnalysisSectionStatus.PARTIAL
         val largeFilesAvailable = largeFilesAcquisition.status == AnalysisSectionStatus.COMPLETE ||
             largeFilesAcquisition.status == AnalysisSectionStatus.PARTIAL
-        val expectedAvailableSections = 2L +
+        val unusedAppsAvailable = unusedAppsAcquisition.status == AnalysisSectionStatus.COMPLETE ||
+            unusedAppsAcquisition.status == AnalysisSectionStatus.PARTIAL
+        val expectedAvailableSections = 1L + (if (unusedAppsAvailable) 1L else 0L) +
             (if (cacheAvailable) 1L else 0L) +
             (if (largeFilesAvailable) 1L else 0L) +
             (if (downloadsAvailable) 1L else 0L) +
@@ -1081,11 +1114,12 @@ internal object RustNativeBridge {
             cacheAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             largeFilesAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             downloadsAcquisition.status == AnalysisSectionStatus.COMPLETE &&
+            unusedAppsAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             foreignAcquisition.status == AnalysisSectionStatus.COMPLETE
         ) 1L else 0L
         val expectedRecords = result.bigFiles.size.toLong() +
             result.duplicateGroups.sumOf { it.files.size.toLong() } +
-            result.unusedApps.apps.size.toLong() + foreignRows.size.toLong()
+            (unusedAppsAcquisition.data?.apps?.size ?: 0).toLong() + foreignRows.size.toLong()
         if (summary.size != 6 || summary[1] != expectedAvailableSections ||
             summary[2] != expectedFullyComplete || summary[3] != expectedRecords ||
             summary[4] != (if (result.hasAllFilesAccess) 1L else 0L) ||
@@ -1181,6 +1215,7 @@ internal object RustNativeBridge {
                     AnalysisAcquisition.complete(result.foreignCaches),
                     AnalysisAcquisition.complete(result.cache),
                     AnalysisAcquisition.complete(result.bigFiles),
+                    AnalysisAcquisition.complete(result.unusedApps),
                 )
             ) return null
             val summary = analysisSnapshotSummary(handle) ?: return null
