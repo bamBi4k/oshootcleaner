@@ -202,8 +202,9 @@ object UnusedAppsFinder {
     }
 
     /**
-     * Reads lastTimeUsed from the yearly aggregate. A successful empty list is
-     * a valid empty observation; null or a provider exception is not.
+     * Reads lastTimeUsed from the yearly aggregate. Android may return null
+     * when no usage data is available; that is a valid empty observation.
+     * Provider exceptions remain acquisition failures.
      */
     private fun readYearlyLastUsed(
         usm: UsageStatsManager,
@@ -214,7 +215,7 @@ object UnusedAppsFinder {
                 UsageStatsManager.INTERVAL_YEARLY,
                 now - 365L * 24 * 60 * 60 * 1000,
                 now
-            ) ?: return null
+            ) ?: return UsageStatsAcquisition(emptyMap())
         } catch (error: SecurityException) {
             throw error
         } catch (error: Exception) {
