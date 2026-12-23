@@ -1,0 +1,277 @@
+//! Renderer-neutral list projection matching the current AnalysisTab filtering rules.
+//!
+//! The projection stores indices into an immutable AnalysisDataSnapshot instead
+//! of cloning records. Android/Compose remains responsible for rendering and
+//! platform actions. Ordering and visibility limits mirror AnalysisTab.kt.
+
+use crate::analysis_data_snapshot::AnalysisDataSnapshot;
+use crate::sorting::AnalysisSort;
+
+/// Visible duplicate-group rows refer back to the snapshot and preserve the
+/// first sanitized file as the keeper, even when it does not match the query.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DuplicateGroupRows {
+    pub group_index: usize,
+    pub file_indices: Vec<usize>,
+}
+
+/// Indices and UI visibility metadata derived from one immutable snapshot.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AnalysisListProjection {
+    pub big_file_indices: Vec<usize>,
+    pub duplicate_groups: Vec<DuplicateGroupRows>,
+    pub unused_app_indices: Vec<usize>,
+    pub foreign_cache_indices: Vec<usize>,
+    pub unused_history_insufficient: bool,
+    pub unused_history_days_available: u32,
+}
+
+const BIG_FILE_LIMIT: usize = 30;
+const DUPLICATE_GROUP_LIMIT: usize = 10;
+const DUPLICATE_FILES_PER_GROUP_LIMIT: usize = 4;
+const UNUSED_APP_LIMIT: usize = 15;
+const UNUSED_APP_AGE_DAYS: u64 = 60;
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// Builds the same searchable/sorted lists and visible row limits as AnalysisTab.
+///
+/// The caller supplies one captured `now_ms` so age filtering is deterministic
+/// across a complete projection and straightforward to test.
+pub fn project_analysis_lists(
+    snapshot: &AnalysisDataSnapshot,
+    query: &str,
+    sort: AnalysisSort,
+    now_ms: u64,
+) -> AnalysisListProjection {
+    let normalized_query = query.to_lowercase();
+    let matches = |value: &str| {
+        normalized_query.trim().is_empty() || value.to_lowercase().contains(&normalized_query)
+    };
+    let matches_app = |label: &str, package_name: &str| {
+        normalized_query.trim().is_empty()
+            || label.to_lowercase().contains(&normalized_query)
+            || package_name.to_lowercase().contains(&normalized_query)
+    };
+
+    let mut big_file_indices = snapshot
+        .large_files
+        .data
+        .as_ref()
+        .map(|files| {
+            files.iter().enumerate()
+                .filter(|(_, file)| matches(&file.name))
+                .map(|(index, _)| index)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if let Some(files) = snapshot.large_files.data.as_ref() {
+        match sort {
+            AnalysisSort::SizeDesc => big_file_indices.sort_by_key(|&i| std::cmp::Reverse(files[i].size_bytes)),
+            AnalysisSort::SizeAsc => big_file_indices.sort_by_key(|&i| files[i].size_bytes),
+            AnalysisSort::Name => big_file_indices.sort_by_key(|&i| files[i].name.to_lowercase()),
+            AnalysisSort::Date => {}
+        }
+    }
+    big_file_indices.truncate(BIG_FILE_LIMIT);
+
+    let mut duplicate_groups = snapshot.duplicates.data.as_ref()
+        .map(|groups| {
+            groups.iter().enumerate().filter_map(|(group_index, group)| {
+                let mut seen_uris = std::collections::HashSet::new();
+                let sanitized = group.files.iter().enumerate()
+                    .filter(|(_, file)| file.size_bytes > 0 && seen_uris.insert(file.uri.as_str()))
+                    .map(|(index, _)| index)
+                    .collect::<Vec<_>>();
+                if sanitized.len() < 2 {
+                    return None;
+                }
+
+                let keeper = sanitized[0];
+                let visible_files = if normalized_query.trim().is_empty() {
+                    sanitized
+                } else {
+                    let mut matching = sanitized.iter().copied()
+                        .filter(|&index| matches(&group.files[index].name))
+                        .collect::<Vec<_>>();
+                    if !matching.contains(&keeper) {
+                        matching.insert(0, keeper);
+                    }
+                    matching
+                };
+                if visible_files.len() < 2 {
+                    return None;
+                }
+                Some(DuplicateGroupRows { group_index, file_indices: visible_files })
+            }).collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    if let Some(groups) = snapshot.duplicates.data.as_ref() {
+        match sort {
+            AnalysisSort::SizeDesc => duplicate_groups.sort_by_key(|row| std::cmp::Reverse(groups[row.group_index].wasted_bytes)),
+            AnalysisSort::SizeAsc => duplicate_groups.sort_by_key(|row| groups[row.group_index].wasted_bytes),
+            AnalysisSort::Name => duplicate_groups.sort_by_key(|row| {
+                row.file_indices.first()
+                    .map(|&index| groups[row.group_index].files[index].name.to_lowercase())
+                    .unwrap_or_default()
+            }),
+            AnalysisSort::Date => {}
+        }
+    }
+    duplicate_groups.truncate(DUPLICATE_GROUP_LIMIT);
+    for row in &mut duplicate_groups {
+        row.file_indices.truncate(DUPLICATE_FILES_PER_GROUP_LIMIT);
+    }
+
+    let mut unused_app_indices = snapshot.unused_apps.data.as_ref()
+        .map(|data| {
+            data.apps.iter().enumerate()
+                .filter(|(_, app)| matches_app(&app.label, &app.package_name))
+                .map(|(index, _)| index)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if let Some(data) = snapshot.unused_apps.data.as_ref() {
+        match sort {
+            AnalysisSort::SizeDesc | AnalysisSort::Date => unused_app_indices.sort_by_key(|&i| data.apps[i].last_used_ms),
+            AnalysisSort::SizeAsc => unused_app_indices.sort_by_key(|&i| std::cmp::Reverse(data.apps[i].last_used_ms)),
+            AnalysisSort::Name => unused_app_indices.sort_by_key(|&i| data.apps[i].label.to_lowercase()),
+        }
+        let cutoff = now_ms.saturating_sub(UNUSED_APP_AGE_DAYS.saturating_mul(DAY_MS));
+        unused_app_indices.retain(|&i| {
+            let last_used = data.apps[i].last_used_ms;
+            last_used > 0 && last_used < cutoff
+        });
+    }
+    unused_app_indices.truncate(UNUSED_APP_LIMIT);
+
+    let foreign_cache_indices = snapshot.foreign_caches.data.as_ref()
+        .map(|rows| {
+            rows.iter().enumerate()
+                .filter(|(_, row)| matches_app(&row.label, &row.package_name))
+                .map(|(index, _)| index)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let (unused_history_insufficient, unused_history_days_available) =
+        snapshot.unused_apps.data.as_ref()
+            .map(|data| (data.insufficient_history, data.days_of_history_available))
+            .unwrap_or((false, 0));
+
+    AnalysisListProjection {
+        big_file_indices,
+        duplicate_groups,
+        unused_app_indices,
+        foreign_cache_indices,
+        unused_history_insufficient,
+        unused_history_days_available,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::UnusedAppResult;
+    use crate::analysis_data_snapshot::{
+        AnalysisDuplicateGroup, AnalysisFile, UnusedAppsData,
+    };
+    use crate::analysis_snapshot::AnalysisSection;
+    use crate::foreign_cache::ForeignCacheEntry;
+
+    fn file(uri: &str, name: &str, size_bytes: u64) -> AnalysisFile {
+        AnalysisFile {
+            uri: uri.into(),
+            name: name.into(),
+            path: format!("/{name}"),
+            size_bytes,
+            is_media: true,
+            location: "/".into(),
+            modified_time_ms: 1,
+        }
+    }
+
+    fn snapshot_with_lists() -> AnalysisDataSnapshot {
+        let now = 1_800_000_000_000u64;
+        let old = now - 90 * DAY_MS;
+        let mut snapshot = AnalysisDataSnapshot::empty(now);
+        snapshot.large_files = AnalysisSection::complete(vec![
+            file("big-a", "zeta.jpg", 100),
+            file("big-b", "Alpha.jpg", 300),
+            file("big-c", "beta.jpg", 200),
+        ]);
+        snapshot.duplicates = AnalysisSection::complete(vec![
+            AnalysisDuplicateGroup {
+                hash: "group-a".into(), size_bytes: 10, wasted_bytes: 10,
+                files: vec![
+                    file("keeper", "keeper.jpg", 10),
+                    file("match", "match.jpg", 10),
+                    file("match", "duplicate-uri.jpg", 10),
+                    file("zero", "zero.jpg", 0),
+                    file("third", "third.jpg", 10),
+                ],
+            },
+            AnalysisDuplicateGroup {
+                hash: "group-b".into(), size_bytes: 20, wasted_bytes: 20,
+                files: vec![file("b1", "other.jpg", 20), file("b2", "other-copy.jpg", 20)],
+            },
+        ]);
+        snapshot.unused_apps = AnalysisSection::complete(UnusedAppsData {
+            apps: vec![
+                UnusedAppResult { package_name: "z.app".into(), label: "Zed".into(), last_used_ms: old },
+                UnusedAppResult { package_name: "a.app".into(), label: "Alpha".into(), last_used_ms: old - DAY_MS },
+                UnusedAppResult { package_name: "recent.app".into(), label: "Recent".into(), last_used_ms: now - 2 * DAY_MS },
+                UnusedAppResult { package_name: "never.app".into(), label: "Never".into(), last_used_ms: 0 },
+            ],
+            insufficient_history: false,
+            days_of_history_available: 365,
+        });
+        snapshot.foreign_caches = AnalysisSection::complete(vec![
+            ForeignCacheEntry { package_name: "org.example.target".into(), label: "Other".into(), cache_bytes: 1 },
+            ForeignCacheEntry { package_name: "org.example.no".into(), label: "No match".into(), cache_bytes: 1 },
+        ]);
+        snapshot
+    }
+
+    #[test]
+    fn search_sorting_and_unused_age_filter_match_analysis_tab() {
+        let snapshot = snapshot_with_lists();
+        let now = snapshot.generated_at_ms;
+        let projection = project_analysis_lists(&snapshot, "ALPHA", AnalysisSort::Name, now);
+        assert_eq!(projection.big_file_indices, vec![1]);
+        assert!(projection.duplicate_groups.is_empty());
+        assert_eq!(projection.unused_app_indices, vec![1]);
+        assert!(projection.foreign_cache_indices.is_empty());
+
+        let all = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, now);
+        assert_eq!(all.big_file_indices, vec![1, 2, 0]);
+        assert_eq!(all.unused_app_indices, vec![1, 0]);
+        assert_eq!(all.foreign_cache_indices, vec![0, 1]);
+    }
+
+    #[test]
+    fn duplicate_sanitization_preserves_keeper_during_search() {
+        let snapshot = snapshot_with_lists();
+        let projection = project_analysis_lists(&snapshot, "match", AnalysisSort::SizeDesc, snapshot.generated_at_ms);
+        assert_eq!(projection.duplicate_groups.len(), 1);
+        assert_eq!(projection.duplicate_groups[0].group_index, 0);
+        assert_eq!(projection.duplicate_groups[0].file_indices, vec![0, 1]);
+
+        let all = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, snapshot.generated_at_ms);
+        assert_eq!(all.duplicate_groups[0].group_index, 1);
+        assert_eq!(all.duplicate_groups[1].group_index, 0);
+        assert_eq!(all.duplicate_groups[1].file_indices, vec![0, 1, 4]);
+    }
+
+    #[test]
+    fn limits_and_history_metadata_are_explicit() {
+        let mut snapshot = snapshot_with_lists();
+        let data = snapshot.unused_apps.data.as_mut().unwrap();
+        data.insufficient_history = true;
+        data.days_of_history_available = 12;
+        let projection = project_analysis_lists(&snapshot, "", AnalysisSort::Date, snapshot.generated_at_ms);
+        assert_eq!(projection.unused_app_indices.len(), 2);
+        assert!(projection.unused_history_insufficient);
+        assert_eq!(projection.unused_history_days_available, 12);
+    }
+}
