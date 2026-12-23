@@ -544,6 +544,17 @@ against the corresponding full group before accepting the projection, and
 Compose renders those visible groups directly. The Kotlin fallback retains
 the existing group/file caps. The JNI list-projection wire format is version 4.
 
+Duplicate cleanup now receives a separate Rust projection of every file after
+the first sanitized keeper in each complete search-filtered duplicate group.
+This candidate list is independent of the visible 10-group/four-file caps.
+Kotlin compares the native group and file indices against an independent
+keeper-preserving projection, maps the validated indices to its existing
+Android file records, and passes those candidates to the existing deletion
+confirmation and Android deletion adapter. If the projection is unavailable or
+fails validation, confirmation retains the previous Kotlin sanitization and
+keeper-selection path. Rust does not perform MediaStore deletion or URI access.
+The JNI list-projection wire format is version 5.
+
 Every index is range-checked before the Rust result is accepted. A closed lease,
 JNI failure, or invalid projection falls back to the existing Kotlin filtering,
 sanitization, and sorting path. The native lease serializes projection with
@@ -568,5 +579,7 @@ Kotlin fallback validation remain outstanding. The duplicate-summary extension w
 user's device run: 24 list comparisons passed and the live projection source
 was `RUST`. The visible-large-file projection extension was subsequently confirmed
 on the physical device: 24 list comparisons passed and the live source was
-`RUST`. The visible-duplicate-row extension now requires fresh host tests,
-Clippy, Android build, and device parity before it is considered validated.
+`RUST`. The visible-duplicate-row extension was committed and device-confirmed
+by the subsequent 24-comparison parity run. The duplicate-cleanup candidate
+projection is now implemented and awaits fresh host tests, Clippy, Android
+build, and device validation.
