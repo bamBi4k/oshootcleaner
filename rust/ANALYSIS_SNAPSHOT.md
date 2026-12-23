@@ -267,8 +267,8 @@ back to the content URI before declaring a verification failure.
       real-device logs; confirm the unused-app outcome log at the stage boundary.
 - [ ] Confirm the Compose-independent Rust presentation and list projection host tests and Clippy on the clean worktree.
 - [x] Validate the diagnostic JNI Kotlin-versus-Rust list projection comparison on the physical device; 24 comparisons passed across four sort modes and six queries, using one shared snapshot. Kotlin remains the renderer.
-- [ ] Validate production consumption of Rust Analysis presentation metadata
-      with host formatting/tests/Clippy, Android build, and physical-device logs.
+- [x] Consume validated Rust section availability in Compose while preserving Kotlin record ownership and the null-model fallback.
+- [ ] Validate the availability-driven rendering change with host formatting/tests/Clippy, Android build, and physical-device logs.
 - [ ] Remove duplicate Kotlin result ownership only after record parity and
       rollback coverage are complete.
 
@@ -476,7 +476,7 @@ consume these projected indices.
 
 Kotlin strictly parses the versioned payload and validates field ranges, section count/order, aggregate availability, and completion consistency. A parity check compares every transferred field against the independently parsed readback of the same snapshot.
 
-After the independent snapshot readback confirms every transferred field, the scan attaches the model to `AnalysisResult.presentation`. The existing in-memory result cache therefore retains the metadata with its corresponding records. Compose continues to render the Kotlin-owned file/app records, but uses Rust's `has_data` flags to decide whether own-cache, downloads, and unused-app sections have an acquired value, and to guard the list-backed sections. The AnalysisResult permission flags are also populated from the validated Rust model. This avoids presenting fabricated zero-valued results when a section was denied, unsupported, or failed without data.
+After the independent snapshot readback confirms every transferred field, the scan attaches the model to `AnalysisResult.presentation`. The existing in-memory result cache therefore retains the metadata with its corresponding records. Compose continues to render the Kotlin-owned file/app records, but uses Rust's `available` flags to decide whether each section has usable results. Complete and partial sections remain visible; not-run, permission-denied, unsupported, and failed sections are hidden rather than rendering unavailable or stale values. The AnalysisResult permission flags are also populated from the validated Rust model. This avoids presenting fabricated zero-valued results when a section was denied, unsupported, or failed without data.
 
 If Rust is disabled, snapshot creation/readback fails, or presentation parity does not pass, `presentation` remains null and the existing Kotlin rendering and permission values remain the fallback. No record payloads or Compose types cross JNI, and no production filtering, sorting, or deletion behavior moves into Rust in this checkpoint.
 
