@@ -83,6 +83,9 @@ internal data class RustAnalysisDuplicateGroupProjection(
 internal data class RustAnalysisListProjection(
     val bigFileIndices: IntArray,
     val duplicateGroups: List<RustAnalysisDuplicateGroupProjection>,
+    val duplicateGroupCount: Int,
+    val duplicateFileCount: Int,
+    val duplicateWastedBytes: Long,
     val unusedAppIndices: IntArray,
     val visibleUnusedAppIndices: IntArray,
     val foreignCacheIndices: IntArray,
@@ -1013,6 +1016,14 @@ internal object RustNativeBridge {
                 val groupIndex = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
                 RustAnalysisDuplicateGroupProjection(groupIndex, indices())
             }
+            val duplicateGroupCount = next().also {
+                require(it in 0L..Int.MAX_VALUE.toLong())
+                require(it == duplicateGroups.size.toLong())
+            }.toInt()
+            val duplicateFileCount = next().also {
+                require(it in 0L..Int.MAX_VALUE.toLong())
+            }.toInt()
+            val duplicateWastedBytes = next()
             val unusedApps = indices()
             val visibleUnusedApps = indices()
             val foreignCaches = indices()
@@ -1020,8 +1031,9 @@ internal object RustNativeBridge {
             val historyDays = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
             require(position == values.size) { "Unexpected trailing native Analysis list projection values" }
             RustAnalysisListProjection(
-                bigFiles, duplicateGroups, unusedApps, visibleUnusedApps,
-                foreignCaches, historyInsufficient, historyDays,
+                bigFiles, duplicateGroups, duplicateGroupCount, duplicateFileCount,
+                duplicateWastedBytes, unusedApps, visibleUnusedApps, foreignCaches,
+                historyInsufficient, historyDays,
             )
         }.getOrNull()
     }
