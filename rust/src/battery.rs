@@ -167,15 +167,21 @@ mod tests {
     #[test]
     fn unavailable_counter_still_updates_frozen_counter_reference() {
         let mut estimator = BatteryEstimator::default();
-        assert!(estimator
-            .compute(snapshot(10_000, 2_000_000, 1_000_000))
-            .estimate_available);
-        assert!(!estimator
-            .compute(snapshot(14_000, -1, 1_000_000))
-            .estimate_available);
-        assert!(!estimator
-            .compute(snapshot(18_000, -1, 1_000_000))
-            .estimate_available);
+        assert!(
+            estimator
+                .compute(snapshot(10_000, 2_000_000, 1_000_000))
+                .estimate_available
+        );
+        assert!(
+            !estimator
+                .compute(snapshot(14_000, -1, 1_000_000))
+                .estimate_available
+        );
+        assert!(
+            !estimator
+                .compute(snapshot(18_000, -1, 1_000_000))
+                .estimate_available
+        );
     }
 
     #[test]

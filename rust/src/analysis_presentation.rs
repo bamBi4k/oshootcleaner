@@ -91,9 +91,7 @@ fn section_presentation<T>(
 }
 
 /// Projects an owned snapshot into stable renderer-neutral section metadata.
-pub fn project_analysis_snapshot(
-    snapshot: &AnalysisDataSnapshot,
-) -> AnalysisPresentationModel {
+pub fn project_analysis_snapshot(snapshot: &AnalysisDataSnapshot) -> AnalysisPresentationModel {
     let duplicate_records = snapshot.duplicates.data.as_ref().map_or(0, |groups| {
         groups.iter().fold(0u64, |total, group| {
             total.saturating_add(group.files.len() as u64)
@@ -105,7 +103,11 @@ pub fn project_analysis_snapshot(
         section_presentation(
             AnalysisSectionKind::LargeFiles,
             &snapshot.large_files,
-            snapshot.large_files.data.as_ref().map_or(0, |rows| rows.len() as u64),
+            snapshot
+                .large_files
+                .data
+                .as_ref()
+                .map_or(0, |rows| rows.len() as u64),
         ),
         section_presentation(AnalysisSectionKind::Downloads, &snapshot.downloads, 0),
         section_presentation(
@@ -116,12 +118,20 @@ pub fn project_analysis_snapshot(
         section_presentation(
             AnalysisSectionKind::UnusedApps,
             &snapshot.unused_apps,
-            snapshot.unused_apps.data.as_ref().map_or(0, |data| data.apps.len() as u64),
+            snapshot
+                .unused_apps
+                .data
+                .as_ref()
+                .map_or(0, |data| data.apps.len() as u64),
         ),
         section_presentation(
             AnalysisSectionKind::ForeignCaches,
             &snapshot.foreign_caches,
-            snapshot.foreign_caches.data.as_ref().map_or(0, |rows| rows.len() as u64),
+            snapshot
+                .foreign_caches
+                .data
+                .as_ref()
+                .map_or(0, |rows| rows.len() as u64),
         ),
     ];
 
@@ -150,7 +160,11 @@ mod tests {
     fn projection_uses_stable_six_section_display_order() {
         let model = project_analysis_snapshot(&AnalysisDataSnapshot::empty(42));
         assert_eq!(
-            model.sections.iter().map(|section| section.kind).collect::<Vec<_>>(),
+            model
+                .sections
+                .iter()
+                .map(|section| section.kind)
+                .collect::<Vec<_>>(),
             vec![
                 AnalysisSectionKind::OwnCache,
                 AnalysisSectionKind::LargeFiles,
@@ -188,7 +202,10 @@ mod tests {
         assert_eq!(sections[1].status, AnalysisPresentationStatus::Partial);
         assert_eq!(sections[1].failed_items, 3);
         assert!(sections[1].available);
-        assert_eq!(sections[2].status, AnalysisPresentationStatus::PermissionDenied);
+        assert_eq!(
+            sections[2].status,
+            AnalysisPresentationStatus::PermissionDenied
+        );
         assert!(!sections[2].has_data);
         assert_eq!(sections[3].status, AnalysisPresentationStatus::Unsupported);
         assert_eq!(sections[4].status, AnalysisPresentationStatus::Failed);
@@ -232,12 +249,11 @@ mod tests {
             insufficient_history: false,
             days_of_history_available: 365,
         });
-        snapshot.foreign_caches =
-            AnalysisSection::complete(vec![ForeignCacheEntry {
-                package_name: "example.cache".into(),
-                label: "Example Cache".into(),
-                cache_bytes: 512,
-            }]);
+        snapshot.foreign_caches = AnalysisSection::complete(vec![ForeignCacheEntry {
+            package_name: "example.cache".into(),
+            label: "Example Cache".into(),
+            cache_bytes: 512,
+        }]);
 
         let model = project_analysis_snapshot(&snapshot);
         assert!(model.has_all_files_access);

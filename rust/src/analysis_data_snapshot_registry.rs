@@ -60,10 +60,7 @@ impl AnalysisDataSnapshotRegistry {
         Ok(())
     }
 
-    pub fn snapshot(
-        &self,
-        handle: u64,
-    ) -> Result<AnalysisDataSnapshot, AnalysisDataSnapshotError> {
+    pub fn snapshot(&self, handle: u64) -> Result<AnalysisDataSnapshot, AnalysisDataSnapshotError> {
         let entry = self.entry(handle)?;
         let snapshot = entry
             .lock()
@@ -193,7 +190,11 @@ mod tests {
         let mut detached = registry.snapshot(handle).unwrap();
         detached.large_files = AnalysisSection::complete(Vec::new());
 
-        assert!(!registry.snapshot(handle).unwrap().large_files.is_available());
+        assert!(!registry
+            .snapshot(handle)
+            .unwrap()
+            .large_files
+            .is_available());
     }
 
     #[test]
@@ -206,87 +207,114 @@ mod tests {
         let registry = AnalysisDataSnapshotRegistry::default();
         let handle = registry.create(500).unwrap();
 
-        registry.update(handle, |snapshot| {
-            snapshot.cache = AnalysisSection::complete(CacheInfo {
-                app_cache_bytes: 10,
-                app_cache_files: 1,
-                external_cache_bytes: 20,
-                external_cache_files: 2,
-            });
-        }).unwrap();
-        assert_eq!(registry.snapshot(handle).unwrap().available_section_count(), 1);
+        registry
+            .update(handle, |snapshot| {
+                snapshot.cache = AnalysisSection::complete(CacheInfo {
+                    app_cache_bytes: 10,
+                    app_cache_files: 1,
+                    external_cache_bytes: 20,
+                    external_cache_files: 2,
+                });
+            })
+            .unwrap();
+        assert_eq!(
+            registry.snapshot(handle).unwrap().available_section_count(),
+            1
+        );
 
-        registry.update(handle, |snapshot| {
-            snapshot.large_files = AnalysisSection::complete(vec![AnalysisFile {
-                uri: "content://large/1".into(),
-                name: "large.bin".into(),
-                path: "/storage/emulated/0/large.bin".into(),
-                size_bytes: 100,
-                is_media: false,
-                location: String::new(),
-                modified_time_ms: 400,
-            }]);
-        }).unwrap();
-        assert_eq!(registry.snapshot(handle).unwrap().available_section_count(), 2);
+        registry
+            .update(handle, |snapshot| {
+                snapshot.large_files = AnalysisSection::complete(vec![AnalysisFile {
+                    uri: "content://large/1".into(),
+                    name: "large.bin".into(),
+                    path: "/storage/emulated/0/large.bin".into(),
+                    size_bytes: 100,
+                    is_media: false,
+                    location: String::new(),
+                    modified_time_ms: 400,
+                }]);
+            })
+            .unwrap();
+        assert_eq!(
+            registry.snapshot(handle).unwrap().available_section_count(),
+            2
+        );
 
-        registry.update(handle, |snapshot| {
-            snapshot.downloads = AnalysisSection::complete(DownloadsInfo {
-                count: 0,
-                total_bytes: 0,
-                oldest_timestamp_ms: 0,
-            });
-        }).unwrap();
-        assert_eq!(registry.snapshot(handle).unwrap().available_section_count(), 3);
+        registry
+            .update(handle, |snapshot| {
+                snapshot.downloads = AnalysisSection::complete(DownloadsInfo {
+                    count: 0,
+                    total_bytes: 0,
+                    oldest_timestamp_ms: 0,
+                });
+            })
+            .unwrap();
+        assert_eq!(
+            registry.snapshot(handle).unwrap().available_section_count(),
+            3
+        );
 
-        registry.update(handle, |snapshot| {
-            snapshot.duplicates = AnalysisSection::complete(vec![AnalysisDuplicateGroup {
-                hash: "fp:fixture".into(),
-                size_bytes: 50,
-                wasted_bytes: 50,
-                files: vec![
-                    AnalysisFile {
-                        uri: "content://duplicate/1".into(),
-                        name: "copy.bin".into(),
-                        path: "/storage/emulated/0/copy.bin".into(),
-                        size_bytes: 50,
-                        is_media: false,
-                        location: String::new(),
-                        modified_time_ms: 300,
-                    },
-                    AnalysisFile {
-                        uri: "content://duplicate/2".into(),
-                        name: "copy (1).bin".into(),
-                        path: "/storage/emulated/0/copy (1).bin".into(),
-                        size_bytes: 50,
-                        is_media: false,
-                        location: String::new(),
-                        modified_time_ms: 200,
-                    },
-                ],
-            }]);
-        }).unwrap();
-        assert_eq!(registry.snapshot(handle).unwrap().available_section_count(), 4);
+        registry
+            .update(handle, |snapshot| {
+                snapshot.duplicates = AnalysisSection::complete(vec![AnalysisDuplicateGroup {
+                    hash: "fp:fixture".into(),
+                    size_bytes: 50,
+                    wasted_bytes: 50,
+                    files: vec![
+                        AnalysisFile {
+                            uri: "content://duplicate/1".into(),
+                            name: "copy.bin".into(),
+                            path: "/storage/emulated/0/copy.bin".into(),
+                            size_bytes: 50,
+                            is_media: false,
+                            location: String::new(),
+                            modified_time_ms: 300,
+                        },
+                        AnalysisFile {
+                            uri: "content://duplicate/2".into(),
+                            name: "copy (1).bin".into(),
+                            path: "/storage/emulated/0/copy (1).bin".into(),
+                            size_bytes: 50,
+                            is_media: false,
+                            location: String::new(),
+                            modified_time_ms: 200,
+                        },
+                    ],
+                }]);
+            })
+            .unwrap();
+        assert_eq!(
+            registry.snapshot(handle).unwrap().available_section_count(),
+            4
+        );
 
-        registry.update(handle, |snapshot| {
-            snapshot.unused_apps = AnalysisSection::complete(UnusedAppsData {
-                apps: vec![UnusedAppResult {
-                    package_name: "example.app".into(),
-                    label: "Example".into(),
-                    last_used_ms: 100,
-                }],
-                insufficient_history: false,
-                days_of_history_available: 365,
-            });
-        }).unwrap();
-        assert_eq!(registry.snapshot(handle).unwrap().available_section_count(), 5);
+        registry
+            .update(handle, |snapshot| {
+                snapshot.unused_apps = AnalysisSection::complete(UnusedAppsData {
+                    apps: vec![UnusedAppResult {
+                        package_name: "example.app".into(),
+                        label: "Example".into(),
+                        last_used_ms: 100,
+                    }],
+                    insufficient_history: false,
+                    days_of_history_available: 365,
+                });
+            })
+            .unwrap();
+        assert_eq!(
+            registry.snapshot(handle).unwrap().available_section_count(),
+            5
+        );
 
-        registry.update(handle, |snapshot| {
-            snapshot.foreign_caches = AnalysisSection::complete(vec![ForeignCacheEntry {
-                package_name: "other.app".into(),
-                label: "Other".into(),
-                cache_bytes: 25,
-            }]);
-        }).unwrap();
+        registry
+            .update(handle, |snapshot| {
+                snapshot.foreign_caches = AnalysisSection::complete(vec![ForeignCacheEntry {
+                    package_name: "other.app".into(),
+                    label: "Other".into(),
+                    cache_bytes: 25,
+                }]);
+            })
+            .unwrap();
 
         let completed = registry.snapshot(handle).unwrap();
         assert_eq!(completed.available_section_count(), 6);
@@ -299,7 +327,9 @@ mod tests {
     fn read_projects_without_mutating_registered_snapshot() {
         let registry = AnalysisDataSnapshotRegistry::default();
         let handle = registry.create(100).unwrap();
-        let generated_at = registry.read(handle, |snapshot| snapshot.generated_at_ms).unwrap();
+        let generated_at = registry
+            .read(handle, |snapshot| snapshot.generated_at_ms)
+            .unwrap();
         assert_eq!(generated_at, 100);
         assert_eq!(registry.snapshot(handle).unwrap().generated_at_ms, 100);
     }
@@ -316,7 +346,19 @@ mod tests {
             })
             .unwrap();
 
-        assert!(registry.snapshot(first).unwrap().permissions.has_usage_access);
-        assert!(!registry.snapshot(second).unwrap().permissions.has_usage_access);
+        assert!(
+            registry
+                .snapshot(first)
+                .unwrap()
+                .permissions
+                .has_usage_access
+        );
+        assert!(
+            !registry
+                .snapshot(second)
+                .unwrap()
+                .permissions
+                .has_usage_access
+        );
     }
 }

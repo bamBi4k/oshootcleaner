@@ -79,7 +79,9 @@ impl AnalysisRunSession {
     }
 
     fn lock_progress(&self) -> MutexGuard<'_, AnalysisRunProgress> {
-        self.progress.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.progress
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn run_id(&self) -> u64 {
@@ -175,7 +177,10 @@ pub struct AnalysisRunCoordinator {
 
 impl AnalysisRunCoordinator {
     pub fn start(&self) -> Arc<AnalysisRunSession> {
-        let run_id = self.next_run_id.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        let run_id = self
+            .next_run_id
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1);
         Arc::new(AnalysisRunSession::new(run_id))
     }
 }
@@ -203,7 +208,10 @@ mod tests {
         let coordinator = AnalysisRunCoordinator::default();
         let session = coordinator.start();
         assert_eq!(session.progress().total_stages, 6);
-        assert_eq!(session.begin_stage(AnalysisStage::LargeFiles), Err(AnalysisRunError::InvalidTransition));
+        assert_eq!(
+            session.begin_stage(AnalysisStage::LargeFiles),
+            Err(AnalysisRunError::InvalidTransition)
+        );
         complete_all(&session);
         session.finish().unwrap();
         assert_eq!(session.progress().status, AnalysisRunStatus::Completed);
@@ -216,7 +224,10 @@ mod tests {
         session.begin_stage(AnalysisStage::OwnCache).unwrap();
         session.complete_stage(AnalysisStage::OwnCache).unwrap();
         session.request_cancel();
-        assert_eq!(session.begin_stage(AnalysisStage::LargeFiles), Err(AnalysisRunError::Cancelled));
+        assert_eq!(
+            session.begin_stage(AnalysisStage::LargeFiles),
+            Err(AnalysisRunError::Cancelled)
+        );
         assert_eq!(session.progress().status, AnalysisRunStatus::Cancelled);
         assert_eq!(session.progress().completed_stages, 1);
     }
@@ -226,7 +237,10 @@ mod tests {
         let session = AnalysisRunCoordinator::default().start();
         session.begin_stage(AnalysisStage::OwnCache).unwrap();
         session.request_cancel();
-        assert_eq!(session.complete_stage(AnalysisStage::OwnCache), Err(AnalysisRunError::Cancelled));
+        assert_eq!(
+            session.complete_stage(AnalysisStage::OwnCache),
+            Err(AnalysisRunError::Cancelled)
+        );
         assert_eq!(session.progress().completed_stages, 0);
         assert_eq!(session.progress().status, AnalysisRunStatus::Cancelled);
     }
@@ -234,9 +248,15 @@ mod tests {
     #[test]
     fn cannot_complete_a_different_or_unstarted_stage() {
         let session = AnalysisRunCoordinator::default().start();
-        assert_eq!(session.complete_stage(AnalysisStage::OwnCache), Err(AnalysisRunError::InvalidTransition));
+        assert_eq!(
+            session.complete_stage(AnalysisStage::OwnCache),
+            Err(AnalysisRunError::InvalidTransition)
+        );
         session.begin_stage(AnalysisStage::OwnCache).unwrap();
-        assert_eq!(session.complete_stage(AnalysisStage::Downloads), Err(AnalysisRunError::InvalidTransition));
+        assert_eq!(
+            session.complete_stage(AnalysisStage::Downloads),
+            Err(AnalysisRunError::InvalidTransition)
+        );
         assert_eq!(session.progress().completed_stages, 0);
     }
 
@@ -246,7 +266,10 @@ mod tests {
         assert_eq!(session.finish(), Err(AnalysisRunError::InvalidTransition));
         session.fail();
         assert_eq!(session.progress().status, AnalysisRunStatus::Failed);
-        assert_eq!(session.begin_stage(AnalysisStage::OwnCache), Err(AnalysisRunError::InvalidTransition));
+        assert_eq!(
+            session.begin_stage(AnalysisStage::OwnCache),
+            Err(AnalysisRunError::InvalidTransition)
+        );
     }
 
     #[test]

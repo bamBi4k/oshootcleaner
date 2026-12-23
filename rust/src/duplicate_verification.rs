@@ -390,20 +390,16 @@ mod tests {
         let candidates = [candidate(vec![0, 1], size as u64)];
         let mut open_counts = [0usize; 2];
 
-        let result = verify_candidate_files(
-            &session_at_verification(),
-            &files,
-            &candidates,
-            |index| {
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |index| {
                 open_counts[index] += 1;
                 if index == 1 && open_counts[index] == 2 {
                     Err("descriptor disappeared before full hashing")
                 } else {
                     Ok(Cursor::new(bytes.clone()))
                 }
-            },
-        )
-        .unwrap();
+            })
+            .unwrap();
 
         assert!(result.groups.is_empty());
         assert_eq!(result.failures.len(), 1);
@@ -428,20 +424,16 @@ mod tests {
         let candidates = [candidate(vec![0, 1], size as u64)];
         let mut open_counts = [0usize; 2];
 
-        let result = verify_candidate_files(
-            &session_at_verification(),
-            &files,
-            &candidates,
-            |index| {
+        let result =
+            verify_candidate_files(&session_at_verification(), &files, &candidates, |index| {
                 open_counts[index] += 1;
                 if index == 1 && open_counts[index] == 2 {
                     Ok::<_, &'static str>(Cursor::new(bytes[..64 * 1024].to_vec()))
                 } else {
                     Ok(Cursor::new(bytes.clone()))
                 }
-            },
-        )
-        .unwrap();
+            })
+            .unwrap();
 
         assert!(result.groups.is_empty());
         assert_eq!(result.failures.len(), 1);

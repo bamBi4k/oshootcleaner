@@ -67,9 +67,7 @@ pub fn prune_analysis_snapshot(
             }
 
             if kept_files.len() >= 2 {
-                group.wasted_bytes = group
-                    .size_bytes
-                    .wrapping_mul((kept_files.len() - 1) as u64);
+                group.wasted_bytes = group.size_bytes.wrapping_mul((kept_files.len() - 1) as u64);
                 group.files = kept_files;
                 duplicate_groups.push(AnalysisDeletionGroupRows {
                     group_index,
@@ -124,19 +122,28 @@ mod tests {
             file("content://large/3", "three.bin"),
         ]);
         snapshot.duplicates = AnalysisSection::complete(vec![
-            group("keep-two", vec![
-                file("content://dup/a", "a.bin"),
-                file("content://dup/b", "b.bin"),
-                file("content://dup/c", "c.bin"),
-            ]),
-            group("drop-group", vec![
-                file("content://drop/a", "a.bin"),
-                file("content://drop/b", "b.bin"),
-            ]),
-            group("keep-original", vec![
-                file("content://original/a", "a.bin"),
-                file("content://original/b", "b.bin"),
-            ]),
+            group(
+                "keep-two",
+                vec![
+                    file("content://dup/a", "a.bin"),
+                    file("content://dup/b", "b.bin"),
+                    file("content://dup/c", "c.bin"),
+                ],
+            ),
+            group(
+                "drop-group",
+                vec![
+                    file("content://drop/a", "a.bin"),
+                    file("content://drop/b", "b.bin"),
+                ],
+            ),
+            group(
+                "keep-original",
+                vec![
+                    file("content://original/a", "a.bin"),
+                    file("content://original/b", "b.bin"),
+                ],
+            ),
         ]);
         let deleted = HashSet::from([
             "content://large/2".to_string(),
@@ -204,13 +211,17 @@ mod tests {
     #[test]
     fn empty_deleted_set_preserves_records_and_drops_preexisting_single_file_groups() {
         let mut snapshot = AnalysisDataSnapshot::empty(300);
-        snapshot.large_files = AnalysisSection::complete(vec![file("content://large/1", "one.bin")]);
+        snapshot.large_files =
+            AnalysisSection::complete(vec![file("content://large/1", "one.bin")]);
         snapshot.duplicates = AnalysisSection::complete(vec![
             group("single", vec![file("content://dup/one", "one.bin")]),
-            group("pair", vec![
-                file("content://dup/two", "two.bin"),
-                file("content://dup/three", "three.bin"),
-            ]),
+            group(
+                "pair",
+                vec![
+                    file("content://dup/two", "two.bin"),
+                    file("content://dup/three", "three.bin"),
+                ],
+            ),
         ]);
 
         let projection = prune_analysis_snapshot(&mut snapshot, &HashSet::new());

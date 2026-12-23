@@ -105,14 +105,26 @@ impl AnalysisDataSnapshot {
 
     /// Number of displayable records across the six sections.
     pub fn record_count(&self) -> u64 {
-        let large_files = self.large_files.data.as_ref().map_or(0, |rows| rows.len() as u64);
+        let large_files = self
+            .large_files
+            .data
+            .as_ref()
+            .map_or(0, |rows| rows.len() as u64);
         let duplicates = self.duplicates.data.as_ref().map_or(0, |groups| {
             groups.iter().fold(0u64, |total, group| {
                 total.saturating_add(group.files.len() as u64)
             })
         });
-        let unused_apps = self.unused_apps.data.as_ref().map_or(0, |data| data.apps.len() as u64);
-        let foreign_caches = self.foreign_caches.data.as_ref().map_or(0, |rows| rows.len() as u64);
+        let unused_apps = self
+            .unused_apps
+            .data
+            .as_ref()
+            .map_or(0, |data| data.apps.len() as u64);
+        let foreign_caches = self
+            .foreign_caches
+            .data
+            .as_ref()
+            .map_or(0, |rows| rows.len() as u64);
 
         large_files
             .saturating_add(duplicates)

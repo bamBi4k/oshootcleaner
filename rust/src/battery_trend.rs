@@ -42,7 +42,11 @@ impl BatteryTrendEstimator {
         let percent = battery_percent.min(100);
         // External power state is metadata, not a proxy for net battery direction.
         // Preserve observations across USB/AC connection transitions.
-        if self.samples.back().is_some_and(|sample| timestamp_ms <= sample.at_ms) {
+        if self
+            .samples
+            .back()
+            .is_some_and(|sample| timestamp_ms <= sample.at_ms)
+        {
             self.samples.clear();
         }
 
@@ -50,11 +54,16 @@ impl BatteryTrendEstimator {
             timestamp_ms.saturating_sub(sample.at_ms) >= MIN_SAMPLE_INTERVAL_MS
         });
         if should_sample {
-            self.samples.push_back(Sample { percent, at_ms: timestamp_ms });
+            self.samples.push_back(Sample {
+                percent,
+                at_ms: timestamp_ms,
+            });
         }
-        while self.samples.front().is_some_and(|sample| {
-            timestamp_ms.saturating_sub(sample.at_ms) > TREND_WINDOW_MS
-        }) {
+        while self
+            .samples
+            .front()
+            .is_some_and(|sample| timestamp_ms.saturating_sub(sample.at_ms) > TREND_WINDOW_MS)
+        {
             self.samples.pop_front();
         }
         while self.samples.len() > MAX_SAMPLES {
@@ -104,7 +113,11 @@ impl BatteryTrendEstimator {
 
         let increasing = increasing_pairs > decreasing_pairs;
         let directional_pairs = increasing_pairs.max(decreasing_pairs);
-        let mut rates = if increasing { increasing_rates } else { decreasing_rates };
+        let mut rates = if increasing {
+            increasing_rates
+        } else {
+            decreasing_rates
+        };
 
         let mut result = BatteryTrendEstimate {
             is_charging,

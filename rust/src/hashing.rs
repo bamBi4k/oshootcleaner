@@ -163,8 +163,7 @@ where
     match reader.seek(SeekFrom::Start(tail_offset)) {
         Ok(_) => {}
         Err(error)
-            if error.kind() == io::ErrorKind::Unsupported
-                || error.raw_os_error() == Some(29) =>
+            if error.kind() == io::ErrorKind::Unsupported || error.raw_os_error() == Some(29) =>
         {
             // Some Android ContentResolver descriptors are pipe-backed and
             // cannot seek. Continue from the current position (just after the
@@ -285,7 +284,8 @@ mod tests {
             .map(|index| (index % 239) as u8)
             .collect::<Vec<_>>();
         let expected =
-            crate::content_fingerprint(&mut Cursor::new(bytes.clone()), bytes.len() as u64).unwrap();
+            crate::content_fingerprint(&mut Cursor::new(bytes.clone()), bytes.len() as u64)
+                .unwrap();
         let mut reader = NonSeekableReader {
             inner: Cursor::new(bytes.clone()),
         };

@@ -73,7 +73,9 @@ pub fn project_analysis_lists(
         .data
         .as_ref()
         .map(|files| {
-            files.iter().enumerate()
+            files
+                .iter()
+                .enumerate()
                 .filter(|(_, file)| matches(&file.name))
                 .map(|(index, _)| index)
                 .collect::<Vec<_>>()
@@ -81,46 +83,67 @@ pub fn project_analysis_lists(
         .unwrap_or_default();
     if let Some(files) = snapshot.large_files.data.as_ref() {
         match sort {
-            AnalysisSort::SizeDesc => big_file_indices.sort_by_key(|&i| std::cmp::Reverse(files[i].size_bytes)),
+            AnalysisSort::SizeDesc => {
+                big_file_indices.sort_by_key(|&i| std::cmp::Reverse(files[i].size_bytes))
+            }
             AnalysisSort::SizeAsc => big_file_indices.sort_by_key(|&i| files[i].size_bytes),
             AnalysisSort::Name => big_file_indices.sort_by_key(|&i| files[i].name.to_lowercase()),
             AnalysisSort::Date => {}
         }
     }
 
-    let visible_big_file_indices = big_file_indices.iter().copied()
+    let visible_big_file_indices = big_file_indices
+        .iter()
+        .copied()
         .take(BIG_FILE_VISIBLE_LIMIT)
         .collect();
 
-    let mut duplicate_groups = snapshot.duplicates.data.as_ref()
+    let mut duplicate_groups = snapshot
+        .duplicates
+        .data
+        .as_ref()
         .map(|groups| {
-            groups.iter().enumerate().filter_map(|(group_index, group)| {
-                let mut seen_uris = std::collections::HashSet::new();
-                let sanitized = group.files.iter().enumerate()
-                    .filter(|(_, file)| file.size_bytes > 0 && seen_uris.insert(file.uri.as_str()))
-                    .map(|(index, _)| index)
-                    .collect::<Vec<_>>();
-                if sanitized.len() < 2 {
-                    return None;
-                }
-
-                let keeper = sanitized[0];
-                let visible_files = if normalized_query.trim().is_empty() {
-                    sanitized
-                } else {
-                    let mut matching = sanitized.iter().copied()
-                        .filter(|&index| matches(&group.files[index].name))
+            groups
+                .iter()
+                .enumerate()
+                .filter_map(|(group_index, group)| {
+                    let mut seen_uris = std::collections::HashSet::new();
+                    let sanitized = group
+                        .files
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, file)| {
+                            file.size_bytes > 0 && seen_uris.insert(file.uri.as_str())
+                        })
+                        .map(|(index, _)| index)
                         .collect::<Vec<_>>();
-                    if !matching.contains(&keeper) {
-                        matching.insert(0, keeper);
+                    if sanitized.len() < 2 {
+                        return None;
                     }
-                    matching
-                };
-                if visible_files.len() < 2 {
-                    return None;
-                }
-                Some(DuplicateGroupRows { group_index, file_indices: visible_files })
-            }).collect::<Vec<_>>()
+
+                    let keeper = sanitized[0];
+                    let visible_files = if normalized_query.trim().is_empty() {
+                        sanitized
+                    } else {
+                        let mut matching = sanitized
+                            .iter()
+                            .copied()
+                            .filter(|&index| matches(&group.files[index].name))
+                            .collect::<Vec<_>>();
+                        if !matching.contains(&keeper) {
+                            matching.insert(0, keeper);
+                        }
+                        matching
+                    };
+                    if visible_files.len() < 2 {
+                        return None;
+                    }
+                    Some(DuplicateGroupRows {
+                        group_index,
+                        file_indices: visible_files,
+                    })
+                })
+                .collect::<Vec<_>>()
         })
         .unwrap_or_default();
 
@@ -133,10 +156,13 @@ pub fn project_analysis_lists(
                 .wrapping_mul(row.file_indices.len().saturating_sub(1) as i64)
         };
         match sort {
-            AnalysisSort::SizeDesc => duplicate_groups.sort_by_key(|row| std::cmp::Reverse(wasted_bytes(row))),
+            AnalysisSort::SizeDesc => {
+                duplicate_groups.sort_by_key(|row| std::cmp::Reverse(wasted_bytes(row)))
+            }
             AnalysisSort::SizeAsc => duplicate_groups.sort_by_key(wasted_bytes),
             AnalysisSort::Name => duplicate_groups.sort_by_key(|row| {
-                row.file_indices.first()
+                row.file_indices
+                    .first()
                     .map(|&index| groups[row.group_index].files[index].name.to_lowercase())
                     .unwrap_or_default()
             }),
@@ -144,11 +170,15 @@ pub fn project_analysis_lists(
         }
     }
 
-    let visible_duplicate_groups = duplicate_groups.iter()
+    let visible_duplicate_groups = duplicate_groups
+        .iter()
         .take(DUPLICATE_GROUP_VISIBLE_LIMIT)
         .map(|row| DuplicateGroupRows {
             group_index: row.group_index,
-            file_indices: row.file_indices.iter().copied()
+            file_indices: row
+                .file_indices
+                .iter()
+                .copied()
                 .take(DUPLICATE_FILES_VISIBLE_PER_GROUP)
                 .collect(),
         })
@@ -157,7 +187,8 @@ pub fn project_analysis_lists(
     // Cleanup candidates are every file after the first sanitized keeper in
     // each complete filtered group. This is intentionally independent of the
     // visible group/file caps above.
-    let duplicate_deletion_groups = duplicate_groups.iter()
+    let duplicate_deletion_groups = duplicate_groups
+        .iter()
         .map(|row| DuplicateGroupRows {
             group_index: row.group_index,
             file_indices: row.file_indices.iter().copied().skip(1).collect(),
@@ -169,20 +200,31 @@ pub fn project_analysis_lists(
     // not the ten-group/four-file visible row caps. Kotlin Long arithmetic
     // wraps on overflow, so use explicit wrapping operations here as well.
     let duplicate_group_count = duplicate_groups.len();
-    let duplicate_file_count = duplicate_groups.iter()
+    let duplicate_file_count = duplicate_groups
+        .iter()
         .map(|row| row.file_indices.len().saturating_sub(1))
         .sum();
-    let duplicate_wasted_bytes = snapshot.duplicates.data.as_ref()
-        .map(|groups| duplicate_groups.iter().fold(0i64, |total, row| {
-            let group_wasted = (groups[row.group_index].size_bytes as i64)
-                .wrapping_mul(row.file_indices.len().saturating_sub(1) as i64);
-            total.wrapping_add(group_wasted)
-        }))
+    let duplicate_wasted_bytes = snapshot
+        .duplicates
+        .data
+        .as_ref()
+        .map(|groups| {
+            duplicate_groups.iter().fold(0i64, |total, row| {
+                let group_wasted = (groups[row.group_index].size_bytes as i64)
+                    .wrapping_mul(row.file_indices.len().saturating_sub(1) as i64);
+                total.wrapping_add(group_wasted)
+            })
+        })
         .unwrap_or(0);
 
-    let mut unused_app_indices = snapshot.unused_apps.data.as_ref()
+    let mut unused_app_indices = snapshot
+        .unused_apps
+        .data
+        .as_ref()
         .map(|data| {
-            data.apps.iter().enumerate()
+            data.apps
+                .iter()
+                .enumerate()
                 .filter(|(_, app)| matches_app(&app.label, &app.package_name))
                 .map(|(index, _)| index)
                 .collect::<Vec<_>>()
@@ -190,9 +232,15 @@ pub fn project_analysis_lists(
         .unwrap_or_default();
     if let Some(data) = snapshot.unused_apps.data.as_ref() {
         match sort {
-            AnalysisSort::SizeDesc | AnalysisSort::Date => unused_app_indices.sort_by_key(|&i| data.apps[i].last_used_ms),
-            AnalysisSort::SizeAsc => unused_app_indices.sort_by_key(|&i| std::cmp::Reverse(data.apps[i].last_used_ms)),
-            AnalysisSort::Name => unused_app_indices.sort_by_key(|&i| data.apps[i].label.to_lowercase()),
+            AnalysisSort::SizeDesc | AnalysisSort::Date => {
+                unused_app_indices.sort_by_key(|&i| data.apps[i].last_used_ms)
+            }
+            AnalysisSort::SizeAsc => {
+                unused_app_indices.sort_by_key(|&i| std::cmp::Reverse(data.apps[i].last_used_ms))
+            }
+            AnalysisSort::Name => {
+                unused_app_indices.sort_by_key(|&i| data.apps[i].label.to_lowercase())
+            }
         }
     }
     let cutoff = now_ms.saturating_sub(UNUSED_APP_AGE_DAYS.saturating_mul(DAY_MS));
@@ -200,7 +248,9 @@ pub fn project_analysis_lists(
         if data.insufficient_history {
             Vec::new()
         } else {
-            unused_app_indices.iter().copied()
+            unused_app_indices
+                .iter()
+                .copied()
                 .filter(|&i| {
                     let last_used = data.apps[i].last_used_ms;
                     last_used > 0 && last_used < cutoff
@@ -212,19 +262,25 @@ pub fn project_analysis_lists(
         Vec::new()
     };
 
-    let foreign_cache_indices = snapshot.foreign_caches.data.as_ref()
+    let foreign_cache_indices = snapshot
+        .foreign_caches
+        .data
+        .as_ref()
         .map(|rows| {
-            rows.iter().enumerate()
+            rows.iter()
+                .enumerate()
                 .filter(|(_, row)| matches_app(&row.label, &row.package_name))
                 .map(|(index, _)| index)
                 .collect()
         })
         .unwrap_or_default();
 
-    let (unused_history_insufficient, unused_history_days_available) =
-        snapshot.unused_apps.data.as_ref()
-            .map(|data| (data.insufficient_history, data.days_of_history_available))
-            .unwrap_or((false, 0));
+    let (unused_history_insufficient, unused_history_days_available) = snapshot
+        .unused_apps
+        .data
+        .as_ref()
+        .map(|data| (data.insufficient_history, data.days_of_history_available))
+        .unwrap_or((false, 0));
 
     AnalysisListProjection {
         big_file_indices,
@@ -247,9 +303,7 @@ pub fn project_analysis_lists(
 mod tests {
     use super::*;
     use crate::analysis::UnusedAppResult;
-    use crate::analysis_data_snapshot::{
-        AnalysisDuplicateGroup, AnalysisFile, UnusedAppsData,
-    };
+    use crate::analysis_data_snapshot::{AnalysisDuplicateGroup, AnalysisFile, UnusedAppsData};
     use crate::analysis_snapshot::AnalysisSection;
     use crate::foreign_cache::ForeignCacheEntry;
 
@@ -276,7 +330,9 @@ mod tests {
         ]);
         snapshot.duplicates = AnalysisSection::complete(vec![
             AnalysisDuplicateGroup {
-                hash: "group-a".into(), size_bytes: 10, wasted_bytes: 10,
+                hash: "group-a".into(),
+                size_bytes: 10,
+                wasted_bytes: 10,
                 files: vec![
                     file("keeper", "keeper.jpg", 10),
                     file("match", "match.jpg", 10),
@@ -286,11 +342,18 @@ mod tests {
                 ],
             },
             AnalysisDuplicateGroup {
-                hash: "group-b".into(), size_bytes: 20, wasted_bytes: 20,
-                files: vec![file("b1", "other.jpg", 20), file("b2", "other-copy.jpg", 20)],
+                hash: "group-b".into(),
+                size_bytes: 20,
+                wasted_bytes: 20,
+                files: vec![
+                    file("b1", "other.jpg", 20),
+                    file("b2", "other-copy.jpg", 20),
+                ],
             },
             AnalysisDuplicateGroup {
-                hash: "group-c".into(), size_bytes: 8, wasted_bytes: 16,
+                hash: "group-c".into(),
+                size_bytes: 8,
+                wasted_bytes: 16,
                 files: vec![
                     file("c1", "keeper-c.jpg", 8),
                     file("c2", "match-c1.jpg", 8),
@@ -300,17 +363,41 @@ mod tests {
         ]);
         snapshot.unused_apps = AnalysisSection::complete(UnusedAppsData {
             apps: vec![
-                UnusedAppResult { package_name: "z.app".into(), label: "Zed".into(), last_used_ms: old },
-                UnusedAppResult { package_name: "a.app".into(), label: "Alpha".into(), last_used_ms: old - DAY_MS },
-                UnusedAppResult { package_name: "recent.app".into(), label: "Recent".into(), last_used_ms: now - 2 * DAY_MS },
-                UnusedAppResult { package_name: "never.app".into(), label: "Never".into(), last_used_ms: 0 },
+                UnusedAppResult {
+                    package_name: "z.app".into(),
+                    label: "Zed".into(),
+                    last_used_ms: old,
+                },
+                UnusedAppResult {
+                    package_name: "a.app".into(),
+                    label: "Alpha".into(),
+                    last_used_ms: old - DAY_MS,
+                },
+                UnusedAppResult {
+                    package_name: "recent.app".into(),
+                    label: "Recent".into(),
+                    last_used_ms: now - 2 * DAY_MS,
+                },
+                UnusedAppResult {
+                    package_name: "never.app".into(),
+                    label: "Never".into(),
+                    last_used_ms: 0,
+                },
             ],
             insufficient_history: false,
             days_of_history_available: 365,
         });
         snapshot.foreign_caches = AnalysisSection::complete(vec![
-            ForeignCacheEntry { package_name: "org.example.target".into(), label: "Other".into(), cache_bytes: 1 },
-            ForeignCacheEntry { package_name: "org.example.no".into(), label: "No match".into(), cache_bytes: 1 },
+            ForeignCacheEntry {
+                package_name: "org.example.target".into(),
+                label: "Other".into(),
+                cache_bytes: 1,
+            },
+            ForeignCacheEntry {
+                package_name: "org.example.no".into(),
+                label: "No match".into(),
+                cache_bytes: 1,
+            },
         ]);
         snapshot
     }
@@ -337,7 +424,12 @@ mod tests {
     #[test]
     fn duplicate_sanitization_preserves_keeper_during_search() {
         let snapshot = snapshot_with_lists();
-        let projection = project_analysis_lists(&snapshot, "match", AnalysisSort::SizeDesc, snapshot.generated_at_ms);
+        let projection = project_analysis_lists(
+            &snapshot,
+            "match",
+            AnalysisSort::SizeDesc,
+            snapshot.generated_at_ms,
+        );
         assert_eq!(projection.duplicate_groups.len(), 2);
         // Query-filtered wasted bytes are recomputed from keeper + matches:
         // group C (8 * 2 = 16) sorts before group A (10 * 1 = 10).
@@ -348,12 +440,26 @@ mod tests {
         assert_eq!(projection.duplicate_group_count, 2);
         assert_eq!(projection.duplicate_file_count, 3);
         assert_eq!(projection.duplicate_wasted_bytes, 26);
-        assert_eq!(projection.duplicate_deletion_groups, vec![
-            DuplicateGroupRows { group_index: 2, file_indices: vec![1, 2] },
-            DuplicateGroupRows { group_index: 0, file_indices: vec![1] },
-        ]);
+        assert_eq!(
+            projection.duplicate_deletion_groups,
+            vec![
+                DuplicateGroupRows {
+                    group_index: 2,
+                    file_indices: vec![1, 2]
+                },
+                DuplicateGroupRows {
+                    group_index: 0,
+                    file_indices: vec![1]
+                },
+            ]
+        );
 
-        let all = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, snapshot.generated_at_ms);
+        let all = project_analysis_lists(
+            &snapshot,
+            "",
+            AnalysisSort::SizeDesc,
+            snapshot.generated_at_ms,
+        );
         assert_eq!(all.duplicate_groups[0].group_index, 0);
         assert_eq!(all.duplicate_groups[1].group_index, 1);
         assert_eq!(all.duplicate_groups[2].group_index, 2);
@@ -361,11 +467,23 @@ mod tests {
         assert_eq!(all.duplicate_group_count, 3);
         assert_eq!(all.duplicate_file_count, 5);
         assert_eq!(all.duplicate_wasted_bytes, 56);
-        assert_eq!(all.duplicate_deletion_groups, vec![
-            DuplicateGroupRows { group_index: 0, file_indices: vec![1, 4] },
-            DuplicateGroupRows { group_index: 1, file_indices: vec![1] },
-            DuplicateGroupRows { group_index: 2, file_indices: vec![1, 2] },
-        ]);
+        assert_eq!(
+            all.duplicate_deletion_groups,
+            vec![
+                DuplicateGroupRows {
+                    group_index: 0,
+                    file_indices: vec![1, 4]
+                },
+                DuplicateGroupRows {
+                    group_index: 1,
+                    file_indices: vec![1]
+                },
+                DuplicateGroupRows {
+                    group_index: 2,
+                    file_indices: vec![1, 2]
+                },
+            ]
+        );
     }
 
     #[test]
@@ -379,28 +497,41 @@ mod tests {
                     size_bytes: 100 + group_index as u64,
                     wasted_bytes: 0,
                     files: (0..DUPLICATE_FILES_VISIBLE_PER_GROUP + 2)
-                        .map(|file_index| file(
-                            &format!("uri-{group_index}-{file_index}"),
-                            &format!("group-{group_index}-file-{file_index}.jpg"),
-                            100 + group_index as u64,
-                        ))
+                        .map(|file_index| {
+                            file(
+                                &format!("uri-{group_index}-{file_index}"),
+                                &format!("group-{group_index}-file-{file_index}.jpg"),
+                                100 + group_index as u64,
+                            )
+                        })
                         .collect(),
                 })
                 .collect(),
         );
 
         let projection = project_analysis_lists(&snapshot, "", AnalysisSort::Date, now);
-        assert_eq!(projection.duplicate_groups.len(), DUPLICATE_GROUP_VISIBLE_LIMIT + 3);
-        assert_eq!(projection.duplicate_group_count, DUPLICATE_GROUP_VISIBLE_LIMIT + 3);
+        assert_eq!(
+            projection.duplicate_groups.len(),
+            DUPLICATE_GROUP_VISIBLE_LIMIT + 3
+        );
+        assert_eq!(
+            projection.duplicate_group_count,
+            DUPLICATE_GROUP_VISIBLE_LIMIT + 3
+        );
         assert_eq!(
             projection.duplicate_file_count,
             (DUPLICATE_GROUP_VISIBLE_LIMIT + 3) * (DUPLICATE_FILES_VISIBLE_PER_GROUP + 1),
         );
-        assert_eq!(projection.visible_duplicate_groups.len(), DUPLICATE_GROUP_VISIBLE_LIMIT);
-        assert!(projection.visible_duplicate_groups.iter().all(|row| {
-            row.file_indices.len() == DUPLICATE_FILES_VISIBLE_PER_GROUP
-        }));
-        for (visible_row, full_row) in projection.visible_duplicate_groups
+        assert_eq!(
+            projection.visible_duplicate_groups.len(),
+            DUPLICATE_GROUP_VISIBLE_LIMIT
+        );
+        assert!(projection
+            .visible_duplicate_groups
+            .iter()
+            .all(|row| { row.file_indices.len() == DUPLICATE_FILES_VISIBLE_PER_GROUP }));
+        for (visible_row, full_row) in projection
+            .visible_duplicate_groups
             .iter()
             .zip(projection.duplicate_groups.iter())
         {
@@ -411,7 +542,11 @@ mod tests {
             );
         }
         assert_eq!(
-            projection.visible_duplicate_groups.iter().map(|row| row.group_index).collect::<Vec<_>>(),
+            projection
+                .visible_duplicate_groups
+                .iter()
+                .map(|row| row.group_index)
+                .collect::<Vec<_>>(),
             (0..DUPLICATE_GROUP_VISIBLE_LIMIT).collect::<Vec<_>>(),
         );
     }
@@ -422,17 +557,25 @@ mod tests {
         let mut snapshot = AnalysisDataSnapshot::empty(now);
         snapshot.large_files = AnalysisSection::complete(
             (0..BIG_FILE_VISIBLE_LIMIT + 7)
-                .map(|index| file(
-                    &format!("big-{index}"),
-                    &format!("file-{index:02}.jpg"),
-                    index as u64 + 1,
-                ))
+                .map(|index| {
+                    file(
+                        &format!("big-{index}"),
+                        &format!("file-{index:02}.jpg"),
+                        index as u64 + 1,
+                    )
+                })
                 .collect(),
         );
 
         let projection = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, now);
-        assert_eq!(projection.big_file_indices.len(), BIG_FILE_VISIBLE_LIMIT + 7);
-        assert_eq!(projection.visible_big_file_indices.len(), BIG_FILE_VISIBLE_LIMIT);
+        assert_eq!(
+            projection.big_file_indices.len(),
+            BIG_FILE_VISIBLE_LIMIT + 7
+        );
+        assert_eq!(
+            projection.visible_big_file_indices.len(),
+            BIG_FILE_VISIBLE_LIMIT
+        );
         assert_eq!(
             projection.visible_big_file_indices,
             projection.big_file_indices[..BIG_FILE_VISIBLE_LIMIT],
@@ -445,7 +588,8 @@ mod tests {
         let data = snapshot.unused_apps.data.as_mut().unwrap();
         data.insufficient_history = true;
         data.days_of_history_available = 12;
-        let projection = project_analysis_lists(&snapshot, "", AnalysisSort::Date, snapshot.generated_at_ms);
+        let projection =
+            project_analysis_lists(&snapshot, "", AnalysisSort::Date, snapshot.generated_at_ms);
         assert_eq!(projection.unused_app_indices.len(), 4);
         assert!(projection.visible_unused_app_indices.is_empty());
         assert!(projection.unused_history_insufficient);
