@@ -216,8 +216,7 @@ object UnusedAppsFinder {
                 now
             ) ?: return null
         } catch (error: SecurityException) {
-            android.util.Log.w("UnusedAppsFinder", "Yearly Usage Stats query denied", error)
-            return null
+            throw error
         } catch (error: Exception) {
             android.util.Log.w("UnusedAppsFinder", "Yearly Usage Stats query failed", error)
             return null
