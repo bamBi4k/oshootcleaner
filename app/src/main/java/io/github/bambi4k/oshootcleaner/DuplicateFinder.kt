@@ -96,6 +96,21 @@ object DuplicateFinder {
         context: Context,
         scope: DuplicateScope = DuplicateScope.DEFAULT,
         onProgress: (scanned: Int, total: Int) -> Unit = { _, _ -> }
+    ): AnalysisAcquisition<List<DuplicateGroup>> =
+        findDuplicatesAcquisitionInternal(context, scope, onProgress, null)
+
+    internal suspend fun findDuplicatesAcquisitionWithDescriptorProviderForTest(
+        context: Context,
+        scope: DuplicateScope,
+        descriptorProvider: (Int, Uri) -> Int,
+    ): AnalysisAcquisition<List<DuplicateGroup>> =
+        findDuplicatesAcquisitionInternal(context, scope, { _, _ -> }, descriptorProvider)
+
+    private suspend fun findDuplicatesAcquisitionInternal(
+        context: Context,
+        scope: DuplicateScope,
+        onProgress: (scanned: Int, total: Int) -> Unit,
+        nativeDescriptorProviderOverride: ((Int, Uri) -> Int)?,
     ): AnalysisAcquisition<List<DuplicateGroup>> {
         if (!scope.includeInternal && !scope.includeSdCard) {
             onProgress(0, 0)
@@ -165,7 +180,7 @@ object DuplicateFinder {
         val candidateGroups = strongMap.values.filter { it.size >= 2 }
         if (BuildConfig.RUST_ANDROID_ENABLED) logNativeCandidateParity(sized, candidateGroups, minSize)
         val nativeVerified = if (BuildConfig.RUST_ANDROID_ENABLED) {
-            verifyContentWithRust(context, sized, candidateGroups)
+            verifyContentWithRust(context, sized, candidateGroups, nativeDescriptorProviderOverride)
         } else null
 
         val verification = verifyContent(context, candidateGroups)
@@ -288,7 +303,8 @@ object DuplicateFinder {
     private suspend fun verifyContentWithRust(
         context: Context,
         entries: List<Entry>,
-        candidateGroups: List<List<Entry>>
+        candidateGroups: List<List<Entry>>,
+        nativeDescriptorProviderOverride: ((Int, Uri) -> Int)?,
     ): List<RustNativeVerifiedGroup>? = withContext(Dispatchers.IO) {
         if (candidateGroups.isEmpty()) return@withContext emptyList()
 
@@ -330,7 +346,9 @@ object DuplicateFinder {
                         -1
                     } else {
                         val uri = entries[index].file.uri
-                        try {
+                        if (nativeDescriptorProviderOverride != null) {
+                            nativeDescriptorProviderOverride(index, uri)
+                        } else try {
                             val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
                             if (descriptor == null) {
                                 android.util.Log.w(
@@ -366,7 +384,8 @@ object DuplicateFinder {
                 return@withContext null
             }
 
-            if (!result.isComplete) {
+            val acceptedGroups = acceptedNativeDuplicateGroups(result)
+            if (acceptedGroups == null) {
                 android.util.Log.w(
                     "RustNativeBridge",
                     "Native content verification incomplete; retaining Kotlin result. " +
@@ -374,7 +393,7 @@ object DuplicateFinder {
                 )
                 return@withContext null
             }
-            result.groups
+            acceptedGroups
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
