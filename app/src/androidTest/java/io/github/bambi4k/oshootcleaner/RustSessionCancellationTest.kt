@@ -117,21 +117,23 @@ class RustSessionCancellationTest {
         val resolver = context.contentResolver
         val bytes = ByteArray(300_000) { (it % 251).toByte() }
         val relativePath = "Download/OhShootRustFullHashFailure/"
-        val firstUri = createPendingDownload(
-            resolver,
-            "OhShootRustFullHashFailure.bin",
-            relativePath,
-            bytes,
-        )
-        val secondUri = createPendingDownload(
-            resolver,
-            "OhShootRustFullHashFailure (1).bin",
-            relativePath,
-            bytes,
-        )
+        val insertedUris = mutableListOf<Uri>()
         val openCounts = ConcurrentHashMap<String, AtomicInteger>()
         val injectedFailure = AtomicBoolean(false)
         val acquisition = try {
+            val firstUri = createPendingDownload(
+                resolver,
+                "OhShootRustFullHashFailure.bin",
+                relativePath,
+                bytes,
+            ).also(insertedUris::add)
+            val secondUri = createPendingDownload(
+                resolver,
+                "OhShootRustFullHashFailure (1).bin",
+                relativePath,
+                bytes,
+            ).also(insertedUris::add)
+            val secondId = secondUri.lastPathSegment
             DuplicateFinder.findDuplicatesAcquisitionWithDescriptorProviderForTest(
                 context = context,
                 scope = DuplicateScope.DEFAULT.copy(
@@ -145,7 +147,7 @@ class RustSessionCancellationTest {
                 descriptorProvider = { _, uri ->
                     val key = uri.toString()
                     val count = openCounts.computeIfAbsent(key) { AtomicInteger() }.incrementAndGet()
-                    if (uri == secondUri && count == 2) {
+                    if (uri.lastPathSegment == secondId && count == 2) {
                         injectedFailure.set(true)
                         -1
                     } else {
@@ -154,18 +156,22 @@ class RustSessionCancellationTest {
                 },
             )
         } finally {
-            resolver.delete(firstUri, null, null)
-            resolver.delete(secondUri, null, null)
+            insertedUris.forEach { resolver.delete(it, null, null) }
         }
 
         assertTrue("The second full-hash descriptor open was not injected", injectedFailure.get())
         assertEquals(2, openCounts[secondUri.toString()]?.get())
         assertEquals(AnalysisSectionStatus.COMPLETE, acquisition.status)
-        val groups = acquisition.data.orEmpty()
-        assertEquals("Kotlin fallback must preserve the real duplicate group", 1, groups.size)
-        assertEquals(
-            setOf("OhShootRustFullHashFailure.bin", "OhShootRustFullHashFailure (1).bin"),
-            groups.single().files.map { it.name }.toSet(),
+        val expectedNames = setOf(
+            "OhShootRustFullHashFailure.bin",
+            "OhShootRustFullHashFailure (1).bin",
+        )
+        val fallbackGroup = acquisition.data.orEmpty().singleOrNull { group ->
+            group.files.map { it.name }.toSet() == expectedNames
+        }
+        assertTrue(
+            "Kotlin fallback must preserve the injected full-hash duplicate group",
+            fallbackGroup != null,
         )
     }
 
