@@ -69,6 +69,9 @@ import kotlinx.coroutines.withContext
 private data class AnalysisProjectedLists(
     val bigFiles: List<BigFile>,
     val duplicateGroups: List<DuplicateGroup>,
+    val duplicateGroupCount: Int,
+    val duplicateFileCount: Int,
+    val duplicateWastedBytes: Long,
     val unusedApps: List<UnusedApp>,
     val visibleUnusedApps: List<UnusedApp>,
     val foreignCaches: List<ForeignCacheInfo>,
@@ -110,6 +113,15 @@ private fun mapAnalysisProjection(
         if (files.size < 2) return null
         duplicateGroups += group.copy(files = files)
     }
+    val duplicateFileCount = duplicateGroups.sumOf { (it.files.size - 1).coerceAtLeast(0) }
+    val duplicateWastedBytes = duplicateGroups.fold(0L) { total, group ->
+        total + group.sizeBytes * (group.files.size - 1).coerceAtLeast(0).toLong()
+    }
+    if (projection.duplicateGroupCount != duplicateGroups.size ||
+        projection.duplicateFileCount != duplicateFileCount ||
+        projection.duplicateWastedBytes != duplicateWastedBytes
+    ) return null
+
     val unusedApps = mapProjectionIndices(projection.unusedAppIndices, result.unusedApps.apps)
         ?: return null
     val visibleUnusedApps = mapProjectionIndices(
@@ -120,6 +132,9 @@ private fun mapAnalysisProjection(
     return AnalysisProjectedLists(
         bigFiles,
         duplicateGroups,
+        projection.duplicateGroupCount,
+        projection.duplicateFileCount,
+        projection.duplicateWastedBytes,
         unusedApps,
         visibleUnusedApps,
         foreignCaches,
@@ -730,14 +745,18 @@ fun AnalysisTab(theme: ThemeSpec) {
                 SectionLabel(stringResource(R.string.analysis_duplicates), theme)
                 Spacer(Modifier.height(8.dp))
 
-                val totalWasted = filteredDupeGroups.sumOf { it.wastedBytes }
-                val totalDupes = filteredDupeGroups.sumOf { it.files.size - 1 }
+                val totalWasted = rustLists?.duplicateWastedBytes
+                    ?: kotlinFilteredDupeGroups.sumOf { it.wastedBytes }
+                val totalDupes = rustLists?.duplicateFileCount
+                    ?: kotlinFilteredDupeGroups.sumOf { it.files.size - 1 }
+                val duplicateGroupCount = rustLists?.duplicateGroupCount
+                    ?: kotlinFilteredDupeGroups.size
 
                 AnalyzerRow(
                     title = stringResource(
                         R.string.analysis_dupes_summary,
                         totalDupes,
-                        filteredDupeGroups.size
+                        duplicateGroupCount
                     ),
                     subtitle = stringResource(
                         R.string.analysis_dupes_wasted,
