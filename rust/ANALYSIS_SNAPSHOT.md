@@ -562,9 +562,11 @@ the displayed Analysis result, the retained snapshot lease calls
 `nativePruneAnalysisSnapshot`. Rust applies that URI set to the registered
 snapshot, removing matching large-file records and duplicate-group files,
 dropping duplicate groups with fewer than two remaining files, and recalculating
-their wasted-byte metadata. It returns indices into the pre-update snapshot so
-Kotlin can map the result back to its existing `BigFile` and
-`DuplicateGroup` objects without transferring Android objects through JNI.
+their wasted-byte metadata, and returns the updated aggregate record count. It also
+returns indices into the pre-update snapshot so Kotlin can map the result back
+to its existing `BigFile` and `DuplicateGroup` objects without transferring
+Android objects through JNI. The Kotlin `AnalysisResult` aggregate is updated
+from this validated count, with an equivalent calculated fallback.
 
 Kotlin independently computes the expected post-deletion lists and compares
 them with the Rust index mapping before consuming it. A JNI failure, malformed
