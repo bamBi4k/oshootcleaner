@@ -319,12 +319,15 @@ cargo clippy --all-targets -- -D warnings
 cd E:\OhShootCleaner
 .\gradlew.bat :app:assembleDebug -PbuildRustAndroid=true
 adb install -r .\app\build\outputs\apk\debug\app-debug.apk
+
+# Run descriptor-failure and cancellation instrumentation tests
+.\gradlew.bat :app:connectedDebugAndroidTest -PbuildRustAndroid=true
 ```
 
 After launching the app and completing a full Analysis scan:
 
 ```powershell
-adb logcat -d -v time -s RustNativeBridge | Select-String "Unused-app acquisition|Unused-app aggregation parity|Analysis snapshot|Analysis run lifecycle|Analysis list projection"
+adb logcat -d -v time -s RustNativeBridge | Select-String "Unused-app acquisition|Unused-app aggregation parity|Analysis snapshot|Analysis run lifecycle|Analysis list projection|Native verification file failure|Native content verification incomplete|Native verification I/O detail"
 ```
 
 For the incremental milestone, expected log sequence includes:
