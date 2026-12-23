@@ -181,6 +181,105 @@ mod tests {
     }
 
     #[test]
+    fn incremental_section_commits_preserve_earlier_sections() {
+        use crate::analysis::UnusedAppResult;
+        use crate::analysis_data_snapshot::{AnalysisDuplicateGroup, AnalysisFile, UnusedAppsData};
+        use crate::foreign_cache::ForeignCacheEntry;
+        use crate::storage_scan::{CacheInfo, DownloadsInfo};
+
+        let registry = AnalysisDataSnapshotRegistry::default();
+        let handle = registry.create(500).unwrap();
+
+        registry.update(handle, |snapshot| {
+            snapshot.cache = AnalysisSection::complete(CacheInfo {
+                app_cache_bytes: 10,
+                app_cache_files: 1,
+                external_cache_bytes: 20,
+                external_cache_files: 2,
+            });
+        }).unwrap();
+        assert_eq!(registry.snapshot(handle).unwrap().available_section_count(), 1);
+
+        registry.update(handle, |snapshot| {
+            snapshot.large_files = AnalysisSection::complete(vec![AnalysisFile {
+                uri: "content://large/1".into(),
+                name: "large.bin".into(),
+                path: "/storage/emulated/0/large.bin".into(),
+                size_bytes: 100,
+                is_media: false,
+                location: String::new(),
+                modified_time_ms: 400,
+            }]);
+        }).unwrap();
+        assert_eq!(registry.snapshot(handle).unwrap().available_section_count(), 2);
+
+        registry.update(handle, |snapshot| {
+            snapshot.downloads = AnalysisSection::complete(DownloadsInfo {
+                count: 0,
+                total_bytes: 0,
+                oldest_timestamp_ms: 0,
+            });
+        }).unwrap();
+        assert_eq!(registry.snapshot(handle).unwrap().available_section_count(), 3);
+
+        registry.update(handle, |snapshot| {
+            snapshot.duplicates = AnalysisSection::complete(vec![AnalysisDuplicateGroup {
+                hash: "fp:fixture".into(),
+                size_bytes: 50,
+                wasted_bytes: 50,
+                files: vec![
+                    AnalysisFile {
+                        uri: "content://duplicate/1".into(),
+                        name: "copy.bin".into(),
+                        path: "/storage/emulated/0/copy.bin".into(),
+                        size_bytes: 50,
+                        is_media: false,
+                        location: String::new(),
+                        modified_time_ms: 300,
+                    },
+                    AnalysisFile {
+                        uri: "content://duplicate/2".into(),
+                        name: "copy (1).bin".into(),
+                        path: "/storage/emulated/0/copy (1).bin".into(),
+                        size_bytes: 50,
+                        is_media: false,
+                        location: String::new(),
+                        modified_time_ms: 200,
+                    },
+                ],
+            }]);
+        }).unwrap();
+        assert_eq!(registry.snapshot(handle).unwrap().available_section_count(), 4);
+
+        registry.update(handle, |snapshot| {
+            snapshot.unused_apps = AnalysisSection::complete(UnusedAppsData {
+                apps: vec![UnusedAppResult {
+                    package_name: "example.app".into(),
+                    label: "Example".into(),
+                    last_used_ms: 100,
+                }],
+                insufficient_history: false,
+                days_of_history_available: 365,
+            });
+        }).unwrap();
+        assert_eq!(registry.snapshot(handle).unwrap().available_section_count(), 5);
+
+        registry.update(handle, |snapshot| {
+            snapshot.foreign_caches = AnalysisSection::complete(vec![ForeignCacheEntry {
+                package_name: "other.app".into(),
+                label: "Other".into(),
+                cache_bytes: 25,
+            }]);
+        }).unwrap();
+
+        let completed = registry.snapshot(handle).unwrap();
+        assert_eq!(completed.available_section_count(), 6);
+        assert!(completed.is_fully_complete());
+        assert_eq!(completed.record_count(), 4);
+        assert_eq!(completed.generated_at_ms, 500);
+    }
+
+    #[test]
     fn update_mutates_only_the_selected_registered_snapshot() {
         let registry = AnalysisDataSnapshotRegistry::default();
         let first = registry.create(100).unwrap();
