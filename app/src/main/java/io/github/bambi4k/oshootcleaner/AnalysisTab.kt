@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,56 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
+
+private data class AnalysisProjectedLists(
+    val bigFiles: List<BigFile>,
+    val duplicateGroups: List<DuplicateGroup>,
+    val unusedApps: List<UnusedApp>,
+    val visibleUnusedApps: List<UnusedApp>,
+    val foreignCaches: List<ForeignCacheInfo>,
+    val unusedHistoryInsufficient: Boolean,
+    val unusedHistoryDaysAvailable: Int,
+)
+
+private fun <T> mapProjectionIndices(indices: IntArray, source: List<T>): List<T>? {
+    val mapped = ArrayList<T>(indices.size)
+    for (index in indices) {
+        if (index !in source.indices) return null
+        mapped += source[index]
+    }
+    return mapped
+}
+
+private fun mapAnalysisProjection(
+    result: AnalysisResult,
+    projection: RustAnalysisListProjection,
+): AnalysisProjectedLists? {
+    val bigFiles = mapProjectionIndices(projection.bigFileIndices, result.bigFiles)
+        ?: return null
+    val duplicateGroups = ArrayList<DuplicateGroup>(projection.duplicateGroups.size)
+    for (row in projection.duplicateGroups) {
+        val group = result.duplicateGroups.getOrNull(row.groupIndex) ?: return null
+        val files = mapProjectionIndices(row.fileIndices, group.files) ?: return null
+        if (files.size < 2) return null
+        duplicateGroups += group.copy(files = files)
+    }
+    val unusedApps = mapProjectionIndices(projection.unusedAppIndices, result.unusedApps.apps)
+        ?: return null
+    val visibleUnusedApps = mapProjectionIndices(
+        projection.visibleUnusedAppIndices, result.unusedApps.apps,
+    ) ?: return null
+    val foreignCaches = mapProjectionIndices(projection.foreignCacheIndices, result.foreignCaches)
+        ?: return null
+    return AnalysisProjectedLists(
+        bigFiles,
+        duplicateGroups,
+        unusedApps,
+        visibleUnusedApps,
+        foreignCaches,
+        projection.unusedHistoryInsufficient,
+        projection.unusedHistoryDaysAvailable,
+    )
+}
 
 @Composable
 fun AnalysisTab(theme: ThemeSpec) {
@@ -439,41 +490,59 @@ fun AnalysisTab(theme: ThemeSpec) {
 
         result?.let { r ->
             val query = searchQuery
-            // Rust owns whether a section has usable results when a validated
-            // model is attached. Partial results remain available; failed,
-            // denied, unsupported and not-yet-run sections stay hidden.
-            // Missing native metadata preserves the legacy Kotlin UI.
+            // Rust owns section availability when validated metadata is attached.
+            // Complete and partial sections remain available; unavailable outcomes
+            // stay hidden. Missing metadata preserves the Kotlin fallback.
             val sectionAvailable: (Int) -> Boolean = { kind ->
                 r.presentation?.sections?.getOrNull(kind)
                     ?.takeIf { it.kind == kind }
                     ?.available ?: true
             }
-            // Keep expensive filtering, duplicate sanitization and sorting out of
-            // unrelated recompositions (selection, dialogs, scan progress, etc.).
-            val filteredBig = remember(r.bigFiles, query, sortMode) {
+
+            // JNI projection runs off the main thread. The captured clock keeps
+            // the 60-day cutoff and displayed day counts consistent for this query.
+            val projectionNowMs = remember(r) { System.currentTimeMillis() }
+            val nativeProjection by produceState<RustAnalysisListProjection?>(
+                initialValue = null,
+                r.nativeSnapshotLease,
+                query,
+                sortMode,
+                projectionNowMs,
+            ) {
+                value = withContext(Dispatchers.Default) {
+                    r.nativeSnapshotLease?.projectLists(query, sortMode, projectionNowMs)
+                }
+            }
+            val rustLists = remember(r, nativeProjection) {
+                nativeProjection?.let { mapAnalysisProjection(r, it) }
+            }
+
+            // Retain the proven Kotlin implementation as a complete fallback if
+            // the lease has expired, JNI fails, or any returned index is invalid.
+            val kotlinFilteredBig = remember(r.bigFiles, query, sortMode) {
                 r.bigFiles
                     .filter { AnalysisSorter.matchesSearch(it.name, query) }
                     .let { AnalysisSorter.sortBigFiles(it, sortMode) }
             }
+            val filteredBig = rustLists?.bigFiles ?: kotlinFilteredBig
 
             val sanitizedDupes = remember(r.duplicateGroups) {
-                r.duplicateGroups.mapNotNull { g ->
-                    val distinctFiles = g.files
+                r.duplicateGroups.mapNotNull { group ->
+                    val distinctFiles = group.files
                         .filter { it.sizeBytes > 0L }
                         .distinctBy { it.uri.toString() }
                     if (distinctFiles.size < 2) null
-                    else g.copy(files = distinctFiles)
+                    else group.copy(files = distinctFiles)
                 }
             }
-
-            val filteredDupeGroups = remember(sanitizedDupes, query, sortMode) {
+            val kotlinFilteredDupeGroups = remember(sanitizedDupes, query, sortMode) {
                 sanitizedDupes
-                    .map { g ->
+                    .map { group ->
                         if (query.isBlank()) {
-                            g
+                            group
                         } else {
-                            val keeper = g.files.firstOrNull()
-                            val matching = g.files.filter {
+                            val keeper = group.files.firstOrNull()
+                            val matching = group.files.filter {
                                 AnalysisSorter.matchesSearch(it.name, query)
                             }
                             val combined = if (keeper != null && !matching.contains(keeper)) {
@@ -481,23 +550,39 @@ fun AnalysisTab(theme: ThemeSpec) {
                             } else {
                                 matching
                             }
-                            g.copy(files = combined)
+                            group.copy(files = combined)
                         }
                     }
                     .filter { it.files.size >= 2 }
                     .let { AnalysisSorter.sortDuplicates(it, sortMode) }
             }
+            val filteredDupeGroups = rustLists?.duplicateGroups ?: kotlinFilteredDupeGroups
 
-            val filteredUnused = remember(r.unusedApps.apps, query, sortMode) {
+            val kotlinFilteredUnused = remember(r.unusedApps.apps, query, sortMode) {
                 r.unusedApps.apps
                     .filter { AnalysisSorter.matchesSearch(it.label, it.packageName, query) }
                     .let { AnalysisSorter.sortUnusedApps(it, sortMode) }
             }
+            val filteredUnused = rustLists?.unusedApps ?: kotlinFilteredUnused
+            val visibleUnusedApps = rustLists?.visibleUnusedApps ?: remember(
+                filteredUnused, projectionNowMs, r.unusedApps.insufficientHistory,
+            ) {
+                if (r.unusedApps.insufficientHistory) emptyList()
+                else {
+                    val cutoff = projectionNowMs - 60L * 24 * 60 * 60 * 1000
+                    filteredUnused.filter { it.lastUsedMs in 1L until cutoff }.take(15)
+                }
+            }
+            val unusedHistoryInsufficient =
+                rustLists?.unusedHistoryInsufficient ?: r.unusedApps.insufficientHistory
+            val unusedHistoryDaysAvailable =
+                rustLists?.unusedHistoryDaysAvailable ?: r.unusedApps.daysOfHistoryAvailable
 
-            val filteredForeign = remember(r.foreignCaches, query) {
+            val kotlinFilteredForeign = remember(r.foreignCaches, query) {
                 r.foreignCaches
                     .filter { AnalysisSorter.matchesSearch(it.label, it.packageName, query) }
             }
+            val filteredForeign = rustLists?.foreignCaches ?: kotlinFilteredForeign
 
             val anyMatches = filteredBig.isNotEmpty() ||
                     filteredDupeGroups.isNotEmpty() ||
@@ -729,7 +814,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 Spacer(Modifier.height(8.dp))
 
                 when {
-                    r.unusedApps.insufficientHistory -> {
+                    unusedHistoryInsufficient -> {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -740,7 +825,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                             Text(
                                 stringResource(
                                     R.string.analysis_unused_truncated,
-                                    r.unusedApps.daysOfHistoryAvailable
+                                    unusedHistoryDaysAvailable
                                 ),
                                 color = theme.fontsSecondary,
                                 fontSize = 12.sp
@@ -760,12 +845,8 @@ fun AnalysisTab(theme: ThemeSpec) {
                         )
                     }
                     else -> {
-                        val now = System.currentTimeMillis()
-                        val cutoff = now - 60L * 24 * 60 * 60 * 1000
-                        filteredUnused.filter { it.lastUsedMs in 1L until cutoff }
-                            .take(15)
-                            .forEach { app ->
-                                val daysAgo = ((now - app.lastUsedMs) / (24 * 60 * 60 * 1000L)).toInt()
+                        visibleUnusedApps.forEach { app ->
+                                val daysAgo = ((projectionNowMs - app.lastUsedMs) / (24 * 60 * 60 * 1000L)).toInt()
                                 AnalyzerRow(
                                     title = app.label,
                                     subtitle = stringResource(R.string.analysis_last_used_days, daysAgo),
