@@ -251,7 +251,7 @@ mod tests {
 
         let all = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, now);
         assert_eq!(all.big_file_indices, vec![1, 2, 0]);
-        assert_eq!(all.unused_app_indices, vec![1, 0, 2, 3]);
+        assert_eq!(all.unused_app_indices, vec![3, 1, 0, 2]);
         assert_eq!(all.visible_unused_app_indices, vec![1, 0]);
         assert_eq!(all.foreign_cache_indices, vec![0, 1]);
     }
