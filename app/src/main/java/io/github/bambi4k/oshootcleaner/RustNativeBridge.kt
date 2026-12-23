@@ -84,6 +84,7 @@ internal data class RustAnalysisListProjection(
     val bigFileIndices: IntArray,
     val visibleBigFileIndices: IntArray,
     val duplicateGroups: List<RustAnalysisDuplicateGroupProjection>,
+    val visibleDuplicateGroups: List<RustAnalysisDuplicateGroupProjection>,
     val duplicateGroupCount: Int,
     val duplicateFileCount: Int,
     val duplicateWastedBytes: Long,
@@ -1011,10 +1012,14 @@ internal object RustNativeBridge {
                 next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
             }
 
-            require(next() == 3L) { "Unsupported native Analysis list projection version" }
+            require(next() == 4L) { "Unsupported native Analysis list projection version" }
             val bigFiles = indices()
             val visibleBigFiles = indices()
             val duplicateGroups = List(count()) {
+                val groupIndex = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
+                RustAnalysisDuplicateGroupProjection(groupIndex, indices())
+            }
+            val visibleDuplicateGroups = List(count()) {
                 val groupIndex = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
                 RustAnalysisDuplicateGroupProjection(groupIndex, indices())
             }
@@ -1033,7 +1038,8 @@ internal object RustNativeBridge {
             val historyDays = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
             require(position == values.size) { "Unexpected trailing native Analysis list projection values" }
             RustAnalysisListProjection(
-                bigFiles, visibleBigFiles, duplicateGroups, duplicateGroupCount, duplicateFileCount,
+                bigFiles, visibleBigFiles, duplicateGroups, visibleDuplicateGroups,
+                duplicateGroupCount, duplicateFileCount,
                 duplicateWastedBytes, unusedApps, visibleUnusedApps, foreignCaches,
                 historyInsufficient, historyDays,
             )
@@ -1141,6 +1147,25 @@ internal object RustNativeBridge {
             }
         if (!duplicateMatches) {
             android.util.Log.w("RustNativeBridge", "Analysis list projection mismatch: mode=${sortMode.id}, query='${query.take(40)}', section=duplicates")
+            return false
+        }
+
+        val expectedVisibleDuplicateGroups = duplicateSorted.take(10).map { group ->
+            RustAnalysisDuplicateGroupProjection(
+                group.groupIndex,
+                group.fileIndices.take(4).toIntArray(),
+            )
+        }
+        val visibleDuplicateMatches =
+            actual.visibleDuplicateGroups.size == expectedVisibleDuplicateGroups.size &&
+                actual.visibleDuplicateGroups.indices.all { index ->
+                    val native = actual.visibleDuplicateGroups[index]
+                    val expected = expectedVisibleDuplicateGroups[index]
+                    native.groupIndex == expected.groupIndex &&
+                        native.fileIndices.contentEquals(expected.fileIndices)
+                }
+        if (!visibleDuplicateMatches) {
+            android.util.Log.w("RustNativeBridge", "Analysis list projection mismatch: mode=${sortMode.id}, query='${query.take(40)}', section=visible_duplicates")
             return false
         }
         val expectedDuplicateFileCount = duplicateSorted.sumOf {
