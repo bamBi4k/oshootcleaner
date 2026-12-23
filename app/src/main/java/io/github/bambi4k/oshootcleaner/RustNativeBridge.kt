@@ -147,8 +147,8 @@ internal fun interface RustNativeDescriptorProvider {
  */
 /**
  * Owns a completed native Analysis snapshot for as long as its result is
- * cached. Projection and close are serialized so a handle cannot be
- * destroyed while a JNI read is in progress.
+ * cached. List projection, deletion updates, and close are serialized so a
+ * handle cannot be destroyed while a JNI operation is in progress.
  */
 class AnalysisSnapshotLease internal constructor(handle: Long) : AutoCloseable {
     private var ownedHandle: Long = handle
