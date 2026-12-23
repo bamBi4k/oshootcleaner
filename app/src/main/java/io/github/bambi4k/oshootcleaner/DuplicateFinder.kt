@@ -462,22 +462,21 @@ object DuplicateFinder {
     private suspend fun verifyContent(
         context: Context,
         candidateGroups: List<List<Entry>>
-    ): List<List<Entry>> {
-        if (candidateGroups.isEmpty()) return emptyList()
+    ): VerificationOutcome {
+        if (candidateGroups.isEmpty()) return VerificationOutcome(emptyList(), 0L)
 
         val all = candidateGroups.flatten().distinctBy { it.canonicalKey }
-        val fingerprints = HashMap<String, String?>()
+        val fingerprints = HashMap<String, FingerprintOutcome>()
+        var failedItems = 0L
 
         withContext(Dispatchers.IO) {
             all.chunked(maxParallel).forEach { chunk ->
                 coroutineScope {
-                    chunk.map { e ->
-                        async {
-                            val fp = fingerprint(context, e)
-                            e.canonicalKey to fp
-                        }
-                    }.awaitAll().forEach { (key, fingerprint) ->
-                        fingerprints[key] = fingerprint
+                    chunk.map { entry ->
+                        async { entry.canonicalKey to fingerprint(context, entry) }
+                    }.awaitAll().forEach { (key, outcome) ->
+                        fingerprints[key] = outcome
+                        if (outcome.failed) failedItems++
                     }
                 }
             }
@@ -486,65 +485,64 @@ object DuplicateFinder {
         val out = mutableListOf<List<Entry>>()
         for (group in candidateGroups) {
             val byFp = LinkedHashMap<String, MutableList<Entry>>()
-            for (e in group) {
-                val fp = fingerprints[e.canonicalKey] ?: continue
-                byFp.getOrPut(fp) { mutableListOf() }.add(e)
+            for (entry in group) {
+                val fp = fingerprints[entry.canonicalKey]?.value ?: continue
+                byFp.getOrPut(fp) { mutableListOf() }.add(entry)
             }
 
-            for ((_, members) in byFp) {
+            for (members in byFp.values) {
                 if (members.size < 2) continue
                 val size = members.first().file.sizeBytes
                 if (size <= FINGERPRINT_BYTES.toLong() * 2) {
-                    // Fingerprint already covered the entire file.
                     out += members
                 } else {
-                    // Large file: confirm with full SHA-256.
                     val byFull = LinkedHashMap<String, MutableList<Entry>>()
                     withContext(Dispatchers.IO) {
                         members.chunked(maxParallel).forEach { chunk ->
                             coroutineScope {
-                                val pairs = chunk.map { e ->
+                                val pairs = chunk.map { entry ->
                                     async {
-                                        val full = fullHash(context, e)
-                                        if (full == null) null else e to full
+                                        val full = fullHash(context, entry)
+                                        if (full == null) null else entry to full
                                     }
                                 }.awaitAll()
                                 for (pair in pairs) {
-                                    if (pair == null) continue
-                                    val (e, full) = pair
-                                    byFull.getOrPut(full) { mutableListOf() }.add(e)
+                                    if (pair == null) {
+                                        failedItems++
+                                    } else {
+                                        val (entry, full) = pair
+                                        byFull.getOrPut(full) { mutableListOf() }.add(entry)
+                                    }
                                 }
                             }
                         }
                     }
-                    for ((_, verified) in byFull) {
-                        if (verified.size >= 2) out += verified
-                    }
+                    for (verified in byFull.values) if (verified.size >= 2) out += verified
                 }
             }
         }
-        return out
+        return VerificationOutcome(out, failedItems)
     }
 
-    private fun fingerprint(context: Context, e: Entry): String? {
-        val size = e.file.sizeBytes
-        if (size < MIN_DUPLICATE_SIZE) return null
+    private fun fingerprint(context: Context, entry: Entry): FingerprintOutcome {
+        val size = entry.file.sizeBytes
+        if (size < MIN_DUPLICATE_SIZE) return FingerprintOutcome(null, false)
 
-        val fsPath = e.file.path.takeIf { it.startsWith("/") }
+        val fsPath = entry.file.path.takeIf { it.startsWith("/") }
         if (fsPath != null) {
-            val f = File(fsPath)
-            if (f.isFile && f.canRead() && f.length() == size) {
-                fpFile(f, size)?.let { return it }
+            val file = File(fsPath)
+            if (file.isFile && file.canRead() && file.length() == size) {
+                fpFile(file, size)?.let { return FingerprintOutcome(it, false) }
             }
         }
-        return fpUri(context, e.file.uri, size)
+        val uriFingerprint = fpUri(context, entry.file.uri, size)
+        return FingerprintOutcome(uriFingerprint, uriFingerprint == null)
     }
 
     private fun fpFile(file: File, size: Long): String? = try {
         val md = MessageDigest.getInstance("SHA-256")
-        FileInputStream(file).use { input ->
-            readFingerprint(input, md, size)
-        }
+        val complete = FileInputStream(file).use { input -> readFingerprint(input, md, size) }
+        if (!complete) return null
         val hex = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
         if (hex == EMPTY_SHA256) null else hex
     } catch (_: Exception) { null }
@@ -552,9 +550,10 @@ object DuplicateFinder {
     private fun fpUri(context: Context, uri: Uri, size: Long): String? = try {
         context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
             val md = MessageDigest.getInstance("SHA-256")
-            FileInputStream(pfd.fileDescriptor).use { fis ->
+            val complete = FileInputStream(pfd.fileDescriptor).use { fis ->
                 readFingerprint(fis, md, size)
             }
+            if (!complete) return null
             val hex = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             if (hex == EMPTY_SHA256) null else hex
         }
