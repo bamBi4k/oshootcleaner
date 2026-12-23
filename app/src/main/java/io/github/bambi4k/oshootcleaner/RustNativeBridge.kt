@@ -140,6 +140,12 @@ internal fun interface RustNativeDescriptorProvider {
     fun openDetachedDescriptor(fileIndex: Int): Int
 }
 
+/** Rejects incomplete native verification results before they can be considered for publication. */
+internal fun acceptedNativeDuplicateGroups(
+    result: RustNativeVerificationResult?,
+): List<RustNativeVerifiedGroup>? =
+    result?.takeIf { it.isComplete }?.groups
+
 /**
  * Native entry point for the Rust shared library.
  *
