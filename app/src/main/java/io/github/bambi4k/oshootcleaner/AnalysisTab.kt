@@ -1515,9 +1515,12 @@ private suspend fun scanEverything(
             }
             if (groups == null) acquisition
             else when (acquisition.status) {
+                AnalysisSectionStatus.NOT_RUN -> AnalysisAcquisition.notRun()
+                AnalysisSectionStatus.COMPLETE -> AnalysisAcquisition.complete(groups)
                 AnalysisSectionStatus.PARTIAL -> AnalysisAcquisition.partial(groups, acquisition.failedItems)
+                AnalysisSectionStatus.PERMISSION_DENIED -> AnalysisAcquisition.permissionDenied()
+                AnalysisSectionStatus.UNSUPPORTED -> AnalysisAcquisition.unsupported()
                 AnalysisSectionStatus.FAILED -> AnalysisAcquisition.failed(groups)
-                else -> AnalysisAcquisition.complete(groups)
             }
         }
         android.util.Log.i(
