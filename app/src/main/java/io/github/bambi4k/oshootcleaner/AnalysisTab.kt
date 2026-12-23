@@ -1039,6 +1039,10 @@ fun AnalysisTab(theme: ThemeSpec) {
                     scope.launch {
                         val confirmResult = confirm.onConfirm()
                         val deleted = confirmResult.deletedUris
+                        android.util.Log.i(
+                            "RustNativeBridge",
+                            "Analysis deletion callback: deletedUris=${deleted.size}, resultPresent=${result != null}, leasePresent=${result?.nativeSnapshotLease != null}",
+                        )
                         if (deleted.isNotEmpty()) {
                             Haptics.tap(context)
 
@@ -1277,7 +1281,13 @@ private fun lastScanLabel(timestampMs: Long): String {
 }
 
 private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): AnalysisResult? {
-    if (current == null) return null
+    if (current == null) {
+        android.util.Log.w(
+            "RustNativeBridge",
+            "Analysis deletion projection skipped: reason=result_unavailable, deletedUris=${deletedUris.size}",
+        )
+        return null
+    }
 
     val deletedUriStrings = deletedUris.mapTo(HashSet<String>()) { it.toString() }
     val expectedBigFiles = current.bigFiles.filterNot { it.uri in deletedUris }
@@ -1308,6 +1318,12 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
         }
 
     val lease = current.nativeSnapshotLease
+    if (lease == null) {
+        android.util.Log.w(
+            "RustNativeBridge",
+            "Analysis deletion projection unavailable: reason=no_snapshot_lease, deletedUris=${deletedUris.size}, bigFiles=${current.bigFiles.size}, duplicateGroups=${current.duplicateGroups.size}",
+        )
+    }
     if (lease != null) {
         val projection = runCatching { lease.pruneDeleted(deletedUriStrings) }
             .onFailure { error ->
