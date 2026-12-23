@@ -138,13 +138,17 @@ pub fn project_analysis_lists(
     }
     let cutoff = now_ms.saturating_sub(UNUSED_APP_AGE_DAYS.saturating_mul(DAY_MS));
     let visible_unused_app_indices = if let Some(data) = snapshot.unused_apps.data.as_ref() {
-        unused_app_indices.iter().copied()
-            .filter(|&i| {
-                let last_used = data.apps[i].last_used_ms;
-                last_used > 0 && last_used < cutoff
-            })
-            .take(UNUSED_APP_VISIBLE_LIMIT)
-            .collect()
+        if data.insufficient_history {
+            Vec::new()
+        } else {
+            unused_app_indices.iter().copied()
+                .filter(|&i| {
+                    let last_used = data.apps[i].last_used_ms;
+                    last_used > 0 && last_used < cutoff
+                })
+                .take(UNUSED_APP_VISIBLE_LIMIT)
+                .collect()
+        }
     } else {
         Vec::new()
     };
@@ -278,7 +282,7 @@ mod tests {
         data.days_of_history_available = 12;
         let projection = project_analysis_lists(&snapshot, "", AnalysisSort::Date, snapshot.generated_at_ms);
         assert_eq!(projection.unused_app_indices.len(), 4);
-        assert_eq!(projection.visible_unused_app_indices.len(), 2);
+        assert!(projection.visible_unused_app_indices.is_empty());
         assert!(projection.unused_history_insufficient);
         assert_eq!(projection.unused_history_days_available, 12);
     }
