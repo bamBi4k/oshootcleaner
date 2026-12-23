@@ -535,6 +535,15 @@ same first 30 entries of the full sorted list, and uses its existing
 keeps the UI cap in the Rust projection without truncating data needed by
 other operations. The JNI list-projection wire format is version 3.
 
+Duplicate projection now also carries a separate visible-row projection:
+the first 10 groups from the complete sorted/search-filtered duplicate list,
+with each group's first four sanitized file indices. The complete duplicate
+groups and their summary aggregates remain unchanged for no-match detection,
+summary display, and deletion selection. Kotlin validates each visible group
+against the corresponding full group before accepting the projection, and
+Compose renders those visible groups directly. The Kotlin fallback retains
+the existing group/file caps. The JNI list-projection wire format is version 4.
+
 Every index is range-checked before the Rust result is accepted. A closed lease,
 JNI failure, or invalid projection falls back to the existing Kotlin filtering,
 sanitization, and sorting path. The native lease serializes projection with
@@ -557,6 +566,7 @@ the lease, JNI request, and index-to-record mapping work for the initial query.
 Search/sort interaction coverage, cache expiry/scope replacement, and deliberate
 Kotlin fallback validation remain outstanding. The duplicate-summary extension was subsequently confirmed by the
 user's device run: 24 list comparisons passed and the live projection source
-was `RUST`. The visible-large-file projection extension now requires fresh
-host tests, Clippy, Android build, and device parity before it is considered
-validated.
+was `RUST`. The visible-large-file projection extension was subsequently confirmed
+on the physical device: 24 list comparisons passed and the live source was
+`RUST`. The visible-duplicate-row extension now requires fresh host tests,
+Clippy, Android build, and device parity before it is considered validated.
