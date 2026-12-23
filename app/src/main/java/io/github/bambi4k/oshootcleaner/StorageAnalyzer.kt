@@ -54,7 +54,7 @@ data class AnalysisResult(
      * Null keeps the Kotlin fallback when native support or parity is unavailable.
      */
     val presentation: RustAnalysisPresentationModel? = null,
-    val nativeSnapshotLease: RustNativeBridge.AnalysisSnapshotLease? = null
+    val nativeSnapshotLease: AnalysisSnapshotLease? = null
 ) {
     /**
      * Null when the Kotlin fallback is active because legacy results do not
