@@ -114,6 +114,7 @@ migration history.
 | Battery percentage trend | Rust trend estimator and persisted history replay | Device parity passed; available trend and confidence reached 1000 permille |
 | Full Analysis run lifecycle | One ordered six-stage lifecycle, cancellation and progress | Device run completed all six stages |
 | App-facing analysis data model | Owned, Android-independent Rust representation of all six Analysis sections | Host unit tests and Clippy passed |
+| Analysis presentation projection | Renderer-neutral six-section ordering, status, permissions and record-count metadata | Implemented; host tests and Clippy pending |
 | Snapshot registry | Opaque handles, per-snapshot locking, update/read/replace/destroy | Host unit tests and Clippy passed |
 | Snapshot JNI transfer/readback | Deep-copy transfer and versioned readback with Kotlin field-by-field comparison | Device round-trip passed: six sections, 141 records, readback matched |
 
@@ -262,6 +263,8 @@ back to the content URI before declaring a verification failure.
       foreign caches, unused apps, and duplicate acquisition.
 - [ ] Validate typed duplicate acquisition with host tests, Android build, and
       real-device logs; confirm the unused-app outcome log at the stage boundary.
+- [ ] Validate the Compose-independent Rust presentation projection with host tests and Clippy.
+- [ ] Compare the Rust projection against Kotlin Analysis presentation metadata while Kotlin still renders it.
 - [ ] Make Rust snapshot reads the source for Analysis presentation models while
       Kotlin still renders them.
 - [ ] Remove duplicate Kotlin result ownership only after parity and rollback
@@ -414,3 +417,20 @@ outside the per-package loop also remain follow-up work.
 ## Snapshot parity correction
 
 The Kotlin summary validator counts exactly the six independently available sections: own cache, large files, downloads, duplicates, unused apps, and foreign caches. Do not add a separate unconditional section to the expected count. The Rust snapshot summary reports the same six-section count; a fully available snapshot must report `availableSections=6`, not 7.
+
+
+## Analysis presentation projection checkpoint
+
+`src/analysis_presentation.rs` adds a pure projection from
+`AnalysisDataSnapshot` to renderer-neutral presentation metadata. It fixes the
+display order as own cache, large files, downloads, duplicates, unused apps,
+and foreign caches. Each section exposes its typed outcome, data presence,
+availability, failed-item count, and display-record count. The model also
+carries the generation timestamp, permission flags, available-section count,
+and full-completion flag.
+
+The projection does not clone or reformat the underlying records, invoke
+Android APIs, or depend on Compose/JNI. Kotlin remains responsible for
+acquisition and rendering. This checkpoint does not change production data
+flow; host tests, Clippy, Android build, and device validation are required
+before proceeding to Kotlin parity comparison.
