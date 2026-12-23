@@ -155,8 +155,13 @@ mod tests {
             }]
         );
         let large_files = snapshot.large_files.data.as_ref().unwrap();
-        assert_eq!(large_files.iter().map(|file| file.uri.as_str()).collect::<Vec<_>>(),
-            vec!["content://large/1", "content://large/3"]);
+        assert_eq!(
+            large_files
+                .iter()
+                .map(|file| file.uri.as_str())
+                .collect::<Vec<_>>(),
+            vec!["content://large/1", "content://large/3"]
+        );
         let groups = snapshot.duplicates.data.as_ref().unwrap();
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].hash, "keep-original");
