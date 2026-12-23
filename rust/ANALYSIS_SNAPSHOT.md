@@ -526,6 +526,15 @@ records before accepting the projection. Compose consumes the Rust aggregates
 for the duplicate summary and retains the Kotlin calculation only for fallback.
 The JNI list-projection wire format is version 2 to include these fields.
 
+Large-file projection now carries both the complete search-filtered/sorted
+index list and a separate visible index list capped at 30 rows. The complete
+list continues to drive no-match detection; Compose renders the Rust-projected
+visible list directly. Kotlin validates that the visible indices map to the
+same first 30 entries of the full sorted list, and uses its existing
+`take(30)` implementation only when the native projection falls back. This
+keeps the UI cap in the Rust projection without truncating data needed by
+other operations. The JNI list-projection wire format is version 3.
+
 Every index is range-checked before the Rust result is accepted. A closed lease,
 JNI failure, or invalid projection falls back to the existing Kotlin filtering,
 sanitization, and sorting path. The native lease serializes projection with
@@ -546,6 +555,8 @@ The user confirmed the first live production projection on the physical
 device with `Analysis live list projection source: source=RUST`. That confirms
 the lease, JNI request, and index-to-record mapping work for the initial query.
 Search/sort interaction coverage, cache expiry/scope replacement, and deliberate
-Kotlin fallback validation remain outstanding. The duplicate-summary extension
-also requires fresh host tests, Clippy, Android build, and device parity before
-it is considered validated.
+Kotlin fallback validation remain outstanding. The duplicate-summary extension was subsequently confirmed by the
+user's device run: 24 list comparisons passed and the live projection source
+was `RUST`. The visible-large-file projection extension now requires fresh
+host tests, Clippy, Android build, and device parity before it is considered
+validated.
