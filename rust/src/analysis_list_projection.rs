@@ -22,7 +22,10 @@ pub struct AnalysisListProjection {
     pub big_file_indices: Vec<usize>,
     /// First visible rows after applying the AnalysisTab display cap.
     pub visible_big_file_indices: Vec<usize>,
+    /// Complete search-filtered/sorted duplicate groups for summaries and cleanup.
     pub duplicate_groups: Vec<DuplicateGroupRows>,
+    /// First visible groups with each group's file indices capped for rendering.
+    pub visible_duplicate_groups: Vec<DuplicateGroupRows>,
     /// Aggregates over every search-matched duplicate group, before row caps.
     pub duplicate_group_count: usize,
     pub duplicate_file_count: usize,
@@ -139,6 +142,16 @@ pub fn project_analysis_lists(
         }
     }
 
+    let visible_duplicate_groups = duplicate_groups.iter()
+        .take(DUPLICATE_GROUP_VISIBLE_LIMIT)
+        .map(|row| DuplicateGroupRows {
+            group_index: row.group_index,
+            file_indices: row.file_indices.iter().copied()
+                .take(DUPLICATE_FILES_VISIBLE_PER_GROUP)
+                .collect(),
+        })
+        .collect();
+
     // Match AnalysisTab's summary over the complete filtered group list,
     // not the ten-group/four-file visible row caps. Kotlin Long arithmetic
     // wraps on overflow, so use explicit wrapping operations here as well.
@@ -204,6 +217,7 @@ pub fn project_analysis_lists(
         big_file_indices,
         visible_big_file_indices,
         duplicate_groups,
+        visible_duplicate_groups,
         duplicate_group_count,
         duplicate_file_count,
         duplicate_wasted_bytes,
@@ -329,6 +343,44 @@ mod tests {
         assert_eq!(all.duplicate_group_count, 3);
         assert_eq!(all.duplicate_file_count, 5);
         assert_eq!(all.duplicate_wasted_bytes, 56);
+    }
+
+    #[test]
+    fn duplicate_visible_rows_are_capped_without_truncating_cleanup_groups() {
+        let now = 1_800_000_000_000u64;
+        let mut snapshot = AnalysisDataSnapshot::empty(now);
+        snapshot.duplicates = AnalysisSection::complete(
+            (0..DUPLICATE_GROUP_VISIBLE_LIMIT + 3)
+                .map(|group_index| AnalysisDuplicateGroup {
+                    hash: format!("group-{group_index}"),
+                    size_bytes: 100 + group_index as u64,
+                    wasted_bytes: 0,
+                    files: (0..DUPLICATE_FILES_VISIBLE_PER_GROUP + 2)
+                        .map(|file_index| file(
+                            &format!("uri-{group_index}-{file_index}"),
+                            &format!("group-{group_index}-file-{file_index}.jpg"),
+                            100 + group_index as u64,
+                        ))
+                        .collect(),
+                })
+                .collect(),
+        );
+
+        let projection = project_analysis_lists(&snapshot, "", AnalysisSort::Date, now);
+        assert_eq!(projection.duplicate_groups.len(), DUPLICATE_GROUP_VISIBLE_LIMIT + 3);
+        assert_eq!(projection.duplicate_group_count, DUPLICATE_GROUP_VISIBLE_LIMIT + 3);
+        assert_eq!(
+            projection.duplicate_file_count,
+            (DUPLICATE_GROUP_VISIBLE_LIMIT + 3) * (DUPLICATE_FILES_VISIBLE_PER_GROUP + 1),
+        );
+        assert_eq!(projection.visible_duplicate_groups.len(), DUPLICATE_GROUP_VISIBLE_LIMIT);
+        assert!(projection.visible_duplicate_groups.iter().all(|row| {
+            row.file_indices.len() == DUPLICATE_FILES_VISIBLE_PER_GROUP
+        }));
+        assert_eq!(
+            projection.visible_duplicate_groups.iter().map(|row| row.group_index).collect::<Vec<_>>(),
+            (0..DUPLICATE_GROUP_VISIBLE_LIMIT).collect::<Vec<_>>(),
+        );
     }
 
     #[test]
