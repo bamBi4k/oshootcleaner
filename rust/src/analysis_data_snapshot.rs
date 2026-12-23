@@ -173,6 +173,16 @@ mod tests {
     }
 
     #[test]
+    fn partial_duplicate_section_remains_available() {
+        let mut snapshot = AnalysisDataSnapshot::empty(987);
+        snapshot.duplicates = AnalysisSection::partial(Vec::new(), 3);
+
+        assert_eq!(snapshot.available_section_count(), 1);
+        assert!(!snapshot.is_fully_complete());
+        assert_eq!(snapshot.record_count(), 0);
+    }
+
+    #[test]
     fn full_snapshot_counts_records_without_counting_group_containers() {
         let file = AnalysisFile {
             uri: "content://media/external/file/1".into(),
