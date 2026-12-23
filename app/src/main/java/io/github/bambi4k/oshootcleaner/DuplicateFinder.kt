@@ -601,7 +601,7 @@ object DuplicateFinder {
         if (fsPath != null) {
             val f = File(fsPath)
             if (f.isFile && f.canRead() && f.length() == size) {
-                return hashFile(f, size)
+                hashFile(f, size)?.let { return it }
             }
         }
         return try {
