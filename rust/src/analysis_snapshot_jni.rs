@@ -362,6 +362,86 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 
 
 
+/// Transfers the renderer-neutral Analysis presentation model from one snapshot.
+///
+/// Wire format v1:
+/// [version, generatedAtMs, allFilesAccess, usageAccess, availableSections,
+///  fullyComplete, recordCount, sectionCount,
+///  (kind, status, hasData, available, failedItems, recordCount) * sectionCount].
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeProjectAnalysisPresentation(
+    raw_env: *mut c_void,
+    _receiver: jobject,
+    handle: jlong,
+) -> jlongArray {
+    if raw_env.is_null() || handle <= 0 {
+        return std::ptr::null_mut();
+    }
+    let model = match catch_unwind(AssertUnwindSafe(|| {
+        registry().read(handle as u64, crate::analysis_presentation::project_analysis_snapshot)
+    })) {
+        Ok(Ok(value)) => value,
+        _ => return std::ptr::null_mut(),
+    };
+
+    let mut values = Vec::with_capacity(8 + model.sections.len() * 6);
+    values.push(1);
+    let Ok(generated_at_ms) = jlong::try_from(model.generated_at_ms) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(available_sections) = jlong::try_from(model.available_sections) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(record_count) = jlong::try_from(model.record_count) else {
+        return std::ptr::null_mut();
+    };
+    values.extend_from_slice(&[
+        generated_at_ms,
+        if model.has_all_files_access { 1 } else { 0 },
+        if model.has_usage_access { 1 } else { 0 },
+        available_sections,
+        if model.fully_complete { 1 } else { 0 },
+        record_count,
+        model.sections.len() as jlong,
+    ]);
+
+    for (index, section) in model.sections.iter().enumerate() {
+        let status = match section.status {
+            crate::analysis_presentation::AnalysisPresentationStatus::NotRun => 0,
+            crate::analysis_presentation::AnalysisPresentationStatus::Complete => 1,
+            crate::analysis_presentation::AnalysisPresentationStatus::Partial => 2,
+            crate::analysis_presentation::AnalysisPresentationStatus::PermissionDenied => 3,
+            crate::analysis_presentation::AnalysisPresentationStatus::Unsupported => 4,
+            crate::analysis_presentation::AnalysisPresentationStatus::Failed => 5,
+        };
+        let Ok(failed_items) = jlong::try_from(section.failed_items) else {
+            return std::ptr::null_mut();
+        };
+        let Ok(section_records) = jlong::try_from(section.record_count) else {
+            return std::ptr::null_mut();
+        };
+        values.extend_from_slice(&[
+            index as jlong,
+            status,
+            if section.has_data { 1 } else { 0 },
+            if section.available { 1 } else { 0 },
+            failed_items,
+            section_records,
+        ]);
+    }
+
+    let Ok(mut env) = (unsafe { JNIEnv::from_raw(raw_env as *mut _) }) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(array) = env.new_long_array(values.len() as i32) else {
+        return std::ptr::null_mut();
+    };
+    if env.set_long_array_region(&array, 0, &values).is_err() {
+        return std::ptr::null_mut();
+    }
+    array.into_raw()
+}
+
 /// Projects searchable Analysis lists from one registered snapshot.
 ///
 /// Wire format:
