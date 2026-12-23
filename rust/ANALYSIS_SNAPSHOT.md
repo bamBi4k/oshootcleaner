@@ -297,15 +297,20 @@ the failure count is zero, and exact group parity passes.
 - [x] Add and run Android descriptor-open failure instrumentation; host tests
       cover open failures, short reads, full-hash open failures, and full-hash
       short reads. Connected Android instrumentation passed.
-- [ ] Add Android full-hash failure injection coverage and validate the
+- [x] Add Android full-hash failure injection coverage and validate the
       incomplete native result is rejected while Kotlin fallback remains safe.
-      Instrumentation coverage is implemented on this branch: it injects a
-      failure on the second descriptor open for a 300 KB MediaStore duplicate,
-      exercises the production duplicate scan, and asserts Kotlin still
-      publishes the complete duplicate group. The result-acceptance gate has
-      a direct instrumentation assertion. Pending host/build/device execution.
-- [ ] Remove duplicate Kotlin result ownership only after record parity,
-      rollback coverage, and failure-path validation are complete.
+      The physical SM-G988B (Android 13) completed all six connected
+      instrumentation tests after a successful Rust-enabled Android build.
+      Coverage injects failure on the second descriptor open for a 300 KB
+      MediaStore duplicate, exercises production acquisition, and asserts
+      Kotlin preserves the duplicate group; the incomplete-result acceptance
+      gate also has a direct instrumentation assertion.
+- [ ] Switch duplicate verification to Rust-first publication with Kotlin
+      verification only as a rollback/fallback path. Before removing Kotlin
+      from the successful hot path, add a successful Rust-publication test
+      with exact record parity, a forced native rejection/fallback test, and
+      verify error, cancellation, and partial-acquisition behavior. Keep the
+      Kotlin verifier available until all rollback tests pass.
 
 ### Phase C: Rust-owned application state
 
