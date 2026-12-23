@@ -1,7 +1,10 @@
 package io.github.bambi4k.oshootcleaner
 
+import android.content.ContentValues
+import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +22,8 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -81,6 +86,114 @@ class RustSessionCancellationTest {
             } finally {
                 files.forEach { it.delete() }
             }
+        }
+    }
+
+    @Test
+    fun incompleteNativeVerificationIsRejectedBeforeKotlinFallback() {
+        val incomplete = RustNativeVerificationResult(
+            status = RustNativeBridge.STATUS_IO_FAILURE,
+            processedOperations = 4,
+            totalOperations = 4,
+            groups = listOf(
+                RustNativeVerifiedGroup(
+                    sizeBytes = 300_000,
+                    wastedBytes = 300_000,
+                    fileIndices = intArrayOf(0, 1),
+                ),
+            ),
+            failureCount = 1,
+        )
+
+        assertFalse(incomplete.isComplete)
+        assertNull(acceptedNativeDuplicateGroups(incomplete))
+    }
+
+    @Test
+    fun fullHashDescriptorFailureRejectsRustAndKeepsKotlinFallback() = runBlocking {
+        assertTrue("Rust JNI bridge must be loaded", RustNativeBridge.isBridgeCompatible())
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val resolver = context.contentResolver
+        val bytes = ByteArray(300_000) { (it % 251).toByte() }
+        val relativePath = "Download/OhShootRustFullHashFailure/"
+        val firstUri = createPendingDownload(
+            resolver,
+            "OhShootRustFullHashFailure.bin",
+            relativePath,
+            bytes,
+        )
+        val secondUri = createPendingDownload(
+            resolver,
+            "OhShootRustFullHashFailure (1).bin",
+            relativePath,
+            bytes,
+        )
+        val openCounts = ConcurrentHashMap<String, AtomicInteger>()
+        val injectedFailure = AtomicBoolean(false)
+        val acquisition = try {
+            DuplicateFinder.findDuplicatesAcquisitionWithDescriptorProviderForTest(
+                context = context,
+                scope = DuplicateScope.DEFAULT.copy(
+                    includeImages = false,
+                    includeVideos = false,
+                    includeAudio = false,
+                    includeDownloads = true,
+                    includeInternal = true,
+                    includeSdCard = false,
+                ),
+                descriptorProvider = { _, uri ->
+                    val key = uri.toString()
+                    val count = openCounts.computeIfAbsent(key) { AtomicInteger() }.incrementAndGet()
+                    if (uri == secondUri && count == 2) {
+                        injectedFailure.set(true)
+                        -1
+                    } else {
+                        resolver.openFileDescriptor(uri, "r")?.use { it.detachFd() } ?: -1
+                    }
+                },
+            )
+        } finally {
+            resolver.delete(firstUri, null, null)
+            resolver.delete(secondUri, null, null)
+        }
+
+        assertTrue("The second full-hash descriptor open was not injected", injectedFailure.get())
+        assertEquals(2, openCounts[secondUri.toString()]?.get())
+        assertEquals(AnalysisSectionStatus.COMPLETE, acquisition.status)
+        val groups = acquisition.data.orEmpty()
+        assertEquals("Kotlin fallback must preserve the real duplicate group", 1, groups.size)
+        assertEquals(
+            setOf("OhShootRustFullHashFailure.bin", "OhShootRustFullHashFailure (1).bin"),
+            groups.single().files.map { it.name }.toSet(),
+        )
+    }
+
+    private fun createPendingDownload(
+        resolver: android.content.ContentResolver,
+        displayName: String,
+        relativePath: String,
+        bytes: ByteArray,
+    ): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+        try {
+            resolver.openOutputStream(uri, "w")!!.use { it.write(bytes) }
+            resolver.update(
+                uri,
+                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                null,
+                null,
+            )
+            return uri
+        } catch (error: Throwable) {
+            resolver.delete(uri, null, null)
+            throw error
         }
     }
 
