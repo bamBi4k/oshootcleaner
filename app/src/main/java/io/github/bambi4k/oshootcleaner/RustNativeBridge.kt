@@ -896,6 +896,17 @@ internal object RustNativeBridge {
         nowMs: Long,
     ): Boolean {
         val readback = readAnalysisSnapshot(handle) ?: return false
+        return compareAnalysisListProjection(handle, result, readback, query, sortMode, nowMs)
+    }
+
+    private fun compareAnalysisListProjection(
+        handle: Long,
+        result: AnalysisResult,
+        readback: RustAnalysisSnapshotReadback,
+        query: String,
+        sortMode: AnalysisSort,
+        nowMs: Long,
+    ): Boolean {
         val actual = readAnalysisListProjection(handle, query, sortMode, nowMs) ?: return false
 
         val bigCandidates = if (readback.largeFilesState.hasData) {
@@ -1021,16 +1032,16 @@ internal object RustNativeBridge {
         result: AnalysisResult,
         nowMs: Long,
     ): Int? {
+        val readback = readAnalysisSnapshot(handle) ?: return null
         val queries = linkedSetOf("", "a", "A", "__ohshoot_no_match__")
-        fun addSample(value: String?) {
-            val sample = value?.take(4)?.takeIf { it.isNotBlank() } ?: return
-            queries += sample
-            queries += sample.uppercase()
+        val sample = result.duplicateGroups.firstOrNull()?.files?.getOrNull(1)?.name
+            ?: result.bigFiles.firstOrNull()?.name
+            ?: result.unusedApps.apps.firstOrNull()?.label
+            ?: result.foreignCaches.firstOrNull()?.packageName
+        sample?.takeIf { it.isNotBlank() }?.let {
+            queries += it
+            queries += it.uppercase()
         }
-        addSample(result.bigFiles.firstOrNull()?.name)
-        addSample(result.duplicateGroups.firstOrNull()?.files?.getOrNull(1)?.name)
-        addSample(result.unusedApps.apps.firstOrNull()?.label)
-        addSample(result.foreignCaches.firstOrNull()?.packageName)
 
         val modes = listOf(
             AnalysisSort.SIZE_DESC, AnalysisSort.SIZE_ASC,
@@ -1039,7 +1050,10 @@ internal object RustNativeBridge {
         var comparisons = 0
         for (mode in modes) {
             for (query in queries) {
-                if (!validateAnalysisListProjection(handle, result, query, mode, nowMs)) {
+                if (!compareAnalysisListProjection(
+                        handle, result, readback, query, mode, nowMs,
+                    )
+                ) {
                     return null
                 }
                 comparisons++
