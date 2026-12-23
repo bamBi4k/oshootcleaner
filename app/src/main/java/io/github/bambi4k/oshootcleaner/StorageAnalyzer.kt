@@ -414,7 +414,8 @@ object StorageAnalyzer {
                         val reported = c.getLong(sizeCol)
                         val real = if (reported > 0L) reported else resolveSize(context, uri)
                         if (real < thresholdBytes) continue
-                        val name = c.getString(nameCol) ?: run {
+                        val name = c.getString(nameCol)
+                        if (name == null) {
                             failedItems++
                             continue
                         }
