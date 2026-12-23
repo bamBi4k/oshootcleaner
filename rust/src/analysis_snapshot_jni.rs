@@ -183,9 +183,10 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeSetAnalysisSnapshotLargeFiles(
     raw_env: *mut c_void, _receiver: jobject, handle: jlong,
     uris: jobjectArray, names: jobjectArray, paths: jobjectArray, locations: jobjectArray,
-    sizes: jlongArray, media: jintArray, modified: jlongArray, section_status: jint, failed_items: jlong,
+    sizes: jlongArray, media: jintArray, modified: jlongArray, has_data: jboolean,
+    section_status: jint, failed_items: jlong,
 ) -> jint {
-    if handle <= 0 || !(0..=5).contains(&section_status) || failed_items < 0
+    if handle <= 0 || !matches!(has_data, 0 | 1) || !(0..=5).contains(&section_status) || failed_items < 0
         || (section_status == 2 && failed_items == 0)
         || (section_status != 2 && failed_items != 0) { return 1; }
     let result = catch_unwind(AssertUnwindSafe(|| with_env(raw_env, |env| {
@@ -198,7 +199,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
                 2 => AnalysisSection::partial(rows, failed_items as u64),
                 3 => AnalysisSection::permission_denied(),
                 4 => AnalysisSection::unsupported(),
-                _ => AnalysisSection::failed(Some(rows)),
+                _ => AnalysisSection::failed(if has_data == 1 { Some(rows) } else { None }),
             };
         }).map_err(|_| ())?;
         Ok(())
