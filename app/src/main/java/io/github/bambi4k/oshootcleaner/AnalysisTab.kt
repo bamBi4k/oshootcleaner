@@ -68,6 +68,7 @@ import kotlinx.coroutines.withContext
 
 private data class AnalysisProjectedLists(
     val bigFiles: List<BigFile>,
+    val visibleBigFiles: List<BigFile>,
     val duplicateGroups: List<DuplicateGroup>,
     val duplicateGroupCount: Int,
     val duplicateFileCount: Int,
@@ -106,6 +107,10 @@ private fun mapAnalysisProjection(
 ): AnalysisProjectedLists? {
     val bigFiles = mapProjectionIndices(projection.bigFileIndices, result.bigFiles)
         ?: return null
+    val visibleBigFiles = mapProjectionIndices(
+        projection.visibleBigFileIndices, result.bigFiles,
+    ) ?: return null
+    if (visibleBigFiles != bigFiles.take(30)) return null
     val duplicateGroups = ArrayList<DuplicateGroup>(projection.duplicateGroups.size)
     for (row in projection.duplicateGroups) {
         val group = result.duplicateGroups.getOrNull(row.groupIndex) ?: return null
@@ -131,6 +136,7 @@ private fun mapAnalysisProjection(
         ?: return null
     return AnalysisProjectedLists(
         bigFiles,
+        visibleBigFiles,
         duplicateGroups,
         projection.duplicateGroupCount,
         projection.duplicateFileCount,
@@ -603,6 +609,8 @@ fun AnalysisTab(theme: ThemeSpec) {
                     .let { AnalysisSorter.sortBigFiles(it, sortMode) }
             }
             val filteredBig = rustLists?.bigFiles ?: kotlinFilteredBig
+            val kotlinVisibleBig = remember(filteredBig) { filteredBig.take(30) }
+            val visibleBigFiles = rustLists?.visibleBigFiles ?: kotlinVisibleBig
 
             val sanitizedDupes = remember(r.duplicateGroups) {
                 r.duplicateGroups.mapNotNull { group ->
@@ -816,7 +824,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_big_files), theme)
                 Spacer(Modifier.height(8.dp))
-                filteredBig.take(30).forEach { f ->
+                visibleBigFiles.forEach { f ->
                     val isSelected = selectedUris.contains(f.uri)
                     var menuOpen by remember(f.uri) { mutableStateOf(false) }
 
