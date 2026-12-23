@@ -728,62 +728,62 @@ fun AnalysisTab(theme: ThemeSpec) {
 
                 when {
                     r.unusedApps.insufficientHistory -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(theme.bgSurface)
-                            .padding(14.dp)
-                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(theme.bgSurface)
+                                .padding(14.dp)
+                        ) {
+                            Text(
+                                stringResource(
+                                    R.string.analysis_unused_truncated,
+                                    r.unusedApps.daysOfHistoryAvailable
+                                ),
+                                color = theme.fontsSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    filteredUnused.isEmpty() -> {
                         Text(
-                            stringResource(
-                                R.string.analysis_unused_truncated,
-                                r.unusedApps.daysOfHistoryAvailable
-                            ),
+                            stringResource(R.string.analysis_unused_none),
                             color = theme.fontsSecondary,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(theme.bgSurface)
+                                .padding(14.dp)
                         )
                     }
-                }
-                    filteredUnused.isEmpty() -> {
-                    Text(
-                        stringResource(R.string.analysis_unused_none),
-                        color = theme.fontsSecondary,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(theme.bgSurface)
-                            .padding(14.dp)
-                    )
-                }
                     else -> {
                         val now = System.currentTimeMillis()
                         val cutoff = now - 60L * 24 * 60 * 60 * 1000
-                    filteredUnused.filter { it.lastUsedMs in 1L until cutoff }
-                        .take(15)
-                        .forEach { app ->
-                            val daysAgo = ((now - app.lastUsedMs) / (24 * 60 * 60 * 1000L)).toInt()
-                            AnalyzerRow(
-                                title = app.label,
-                                subtitle = stringResource(R.string.analysis_last_used_days, daysAgo),
-                                actionLabel = stringResource(R.string.analysis_action_open_info),
-                                theme = theme,
-                                selected = false,
-                                selectionMode = false,
-                                onClick = {},
-                                onLongClick = {},
-                                onAction = {
-                                    context.startActivity(
-                                        Intent(
-                                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                            Uri.parse("package:${app.packageName}")
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            )
-                        }
-                }
+                        filteredUnused.filter { it.lastUsedMs in 1L until cutoff }
+                            .take(15)
+                            .forEach { app ->
+                                val daysAgo = ((now - app.lastUsedMs) / (24 * 60 * 60 * 1000L)).toInt()
+                                AnalyzerRow(
+                                    title = app.label,
+                                    subtitle = stringResource(R.string.analysis_last_used_days, daysAgo),
+                                    actionLabel = stringResource(R.string.analysis_action_open_info),
+                                    theme = theme,
+                                    selected = false,
+                                    selectionMode = false,
+                                    onClick = {},
+                                    onLongClick = {},
+                                    onAction = {
+                                        context.startActivity(
+                                            Intent(
+                                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.parse("package:${app.packageName}")
+                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                )
+                            }
+                    }
                 }
             }
 
