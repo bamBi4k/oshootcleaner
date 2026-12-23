@@ -1322,6 +1322,7 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
 
             if (
                 valid &&
+                projectedBigFiles != null &&
                 projectedBigFiles == expectedBigFiles &&
                 projectedDuplicateGroups == expectedDuplicateGroups
             ) {
