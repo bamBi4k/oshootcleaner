@@ -1670,7 +1670,9 @@ private suspend fun scanEverything(
                         )
                         android.util.Log.i(
                             "RustNativeBridge",
-                            "Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1"
+                            "Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, " +
+                                "consumed=1, availableSections=${result.availableSectionCount}, " +
+                                "fullyComplete=${result.fullyComplete}, records=${result.totalRecordCount}"
                         )
                     } else {
                         android.util.Log.w(
