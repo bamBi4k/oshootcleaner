@@ -772,8 +772,9 @@ object DuplicateFinder {
                 onStart(c.count)
                 successful = true
                 while (true) {
-                    val hasNext = try {
-                        c.moveToNext()
+                    val hasNext: Boolean
+                    try {
+                        hasNext = c.moveToNext()
                     } catch (_: SecurityException) {
                         failedItems++
                         permissionDenied = true
