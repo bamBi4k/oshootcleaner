@@ -268,7 +268,8 @@ back to the content URI before declaring a verification failure.
 - [ ] Confirm the Compose-independent Rust presentation and list projection host tests and Clippy on the clean worktree.
 - [x] Validate the diagnostic JNI Kotlin-versus-Rust list projection comparison on the physical device; 24 comparisons passed across four sort modes and six queries, using one shared snapshot. Kotlin remains the renderer.
 - [x] Consume validated Rust section availability in Compose while preserving Kotlin record ownership and the null-model fallback.
-- [ ] Validate the availability-driven rendering change with host formatting/tests/Clippy, Android build, and physical-device logs.
+- [x] Expose Rust aggregate availability/completion/record-count metadata through AnalysisResult while preserving explicit fallback semantics.
+- [ ] Validate aggregate consumption with host formatting/tests/Clippy, Android build, and physical-device logs.
 - [ ] Remove duplicate Kotlin result ownership only after record parity and
       rollback coverage are complete.
 
@@ -344,7 +345,7 @@ Analysis run stage completed: stage=6, completed=6/6, status=1
 Analysis run lifecycle PASSED: stages=6
 Analysis snapshot incremental round-trip PASSED: sections=6, records=..., fullyComplete=1, readback=matched
 Analysis list projection parity PASSED: comparisons=..., sortModes=4, queries=..., snapshot=shared
-Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1
+Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1, availableSections=..., fullyComplete=..., records=...
 ```
 
 The record count depends on device contents. If a section write or final parity
@@ -478,11 +479,11 @@ consume these projected indices.
 
 Kotlin strictly parses the versioned payload and validates field ranges, section count/order, aggregate availability, and completion consistency. A parity check compares every transferred field against the independently parsed readback of the same snapshot.
 
-After the independent snapshot readback confirms every transferred field, the scan attaches the model to `AnalysisResult.presentation`. The existing in-memory result cache therefore retains the metadata with its corresponding records. Compose continues to render the Kotlin-owned file/app records, but uses Rust's `available` flags to decide whether each section has usable results. Complete and partial sections remain visible; not-run, permission-denied, unsupported, and failed sections are hidden rather than rendering unavailable or stale values. The AnalysisResult permission flags are also populated from the validated Rust model. This avoids presenting fabricated zero-valued results when a section was denied, unsupported, or failed without data.
+After the independent snapshot readback confirms every transferred field, the scan attaches the model to `AnalysisResult.presentation`. The existing in-memory result cache therefore retains the metadata with its corresponding records. Compose continues to render the Kotlin-owned file/app records, but uses Rust's `available` flags to decide whether each section has usable results. Complete and partial sections remain visible; not-run, permission-denied, unsupported, and failed sections are hidden rather than rendering unavailable or stale values. The AnalysisResult permission flags are also populated from the validated Rust model. Its renderer-neutral aggregate accessors expose Rust's available-section count and full-completion state as nullable values (null means the legacy Kotlin fallback has no typed outcome metadata), and expose the total record count from Rust when validated or calculate the equivalent count from Kotlin-owned records in fallback mode. The successful-consumption log reports all three aggregate values. This avoids presenting fabricated zero-valued results when a section was denied, unsupported, or failed without data.
 
 If Rust is disabled, snapshot creation/readback fails, or presentation parity does not pass, `presentation` remains null and the existing Kotlin rendering and permission values remain the fallback. No record payloads or Compose types cross JNI, and no production filtering, sorting, or deletion behavior moves into Rust in this checkpoint.
 
-The JNI transfer and initial production consumption passed on the physical device. The follow-up availability-driven rendering change still requires host formatting/tests/Clippy, an Android build, and a fresh device scan. Confirm the native presentation remains consumed with:
+The JNI transfer and availability-driven rendering passed on the physical device. Rust aggregate accessors are now part of AnalysisResult and included in the consumption log; this follow-up still requires host formatting/tests/Clippy, an Android build, and a fresh device scan. Confirm the native presentation remains consumed and the aggregate values are populated with:
 
 ```text
 Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1
