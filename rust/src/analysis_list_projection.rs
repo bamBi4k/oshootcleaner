@@ -109,9 +109,16 @@ pub fn project_analysis_lists(
         .unwrap_or_default();
 
     if let Some(groups) = snapshot.duplicates.data.as_ref() {
+        // Kotlin computes DuplicateGroup.wastedBytes from the files remaining
+        // after sanitization and search, rather than using the acquisition-time
+        // group total. Preserve that behavior for both filtered and full lists.
+        let wasted_bytes = |row: &DuplicateGroupRows| {
+            (groups[row.group_index].size_bytes as i64)
+                .wrapping_mul(row.file_indices.len().saturating_sub(1) as i64)
+        };
         match sort {
-            AnalysisSort::SizeDesc => duplicate_groups.sort_by_key(|row| std::cmp::Reverse(groups[row.group_index].wasted_bytes)),
-            AnalysisSort::SizeAsc => duplicate_groups.sort_by_key(|row| groups[row.group_index].wasted_bytes),
+            AnalysisSort::SizeDesc => duplicate_groups.sort_by_key(|row| std::cmp::Reverse(wasted_bytes(row))),
+            AnalysisSort::SizeAsc => duplicate_groups.sort_by_key(wasted_bytes),
             AnalysisSort::Name => duplicate_groups.sort_by_key(|row| {
                 row.file_indices.first()
                     .map(|&index| groups[row.group_index].files[index].name.to_lowercase())
@@ -224,6 +231,14 @@ mod tests {
                 hash: "group-b".into(), size_bytes: 20, wasted_bytes: 20,
                 files: vec![file("b1", "other.jpg", 20), file("b2", "other-copy.jpg", 20)],
             },
+            AnalysisDuplicateGroup {
+                hash: "group-c".into(), size_bytes: 8, wasted_bytes: 16,
+                files: vec![
+                    file("c1", "keeper-c.jpg", 8),
+                    file("c2", "match-c1.jpg", 8),
+                    file("c3", "match-c2.jpg", 8),
+                ],
+            },
         ]);
         snapshot.unused_apps = AnalysisSection::complete(UnusedAppsData {
             apps: vec![
@@ -264,14 +279,19 @@ mod tests {
     fn duplicate_sanitization_preserves_keeper_during_search() {
         let snapshot = snapshot_with_lists();
         let projection = project_analysis_lists(&snapshot, "match", AnalysisSort::SizeDesc, snapshot.generated_at_ms);
-        assert_eq!(projection.duplicate_groups.len(), 1);
-        assert_eq!(projection.duplicate_groups[0].group_index, 0);
-        assert_eq!(projection.duplicate_groups[0].file_indices, vec![0, 1]);
+        assert_eq!(projection.duplicate_groups.len(), 2);
+        // Query-filtered wasted bytes are recomputed from keeper + matches:
+        // group C (8 * 2 = 16) sorts before group A (10 * 1 = 10).
+        assert_eq!(projection.duplicate_groups[0].group_index, 2);
+        assert_eq!(projection.duplicate_groups[0].file_indices, vec![0, 1, 2]);
+        assert_eq!(projection.duplicate_groups[1].group_index, 0);
+        assert_eq!(projection.duplicate_groups[1].file_indices, vec![0, 1]);
 
         let all = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, snapshot.generated_at_ms);
-        assert_eq!(all.duplicate_groups[0].group_index, 1);
-        assert_eq!(all.duplicate_groups[1].group_index, 0);
-        assert_eq!(all.duplicate_groups[1].file_indices, vec![0, 1, 4]);
+        assert_eq!(all.duplicate_groups[0].group_index, 0);
+        assert_eq!(all.duplicate_groups[1].group_index, 1);
+        assert_eq!(all.duplicate_groups[2].group_index, 2);
+        assert_eq!(all.duplicate_groups[0].file_indices, vec![0, 1, 4]);
     }
 
     #[test]
