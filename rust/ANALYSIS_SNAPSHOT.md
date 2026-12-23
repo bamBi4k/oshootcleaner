@@ -101,7 +101,7 @@ migration history.
 | Area | Rust responsibility | Validation status |
 |---|---|---|
 | Duplicate candidate filtering and grouping | Candidate construction, fingerprints, grouping and suffix handling | Host parity tests and device parity passed |
-| Duplicate content verification | Candidate construction, fingerprinting, full SHA-256, descriptor ownership, per-file failures and cancellation | Real MediaStore small/large fixtures and parity passed; host open/read/cancellation tests present; Android descriptor-open failure instrumentation added and awaiting device execution |
+| Duplicate content verification | Candidate construction, fingerprinting, full SHA-256, descriptor ownership, per-file failures and cancellation | Real MediaStore small/large fixtures and parity passed; host tests/benchmarks and Clippy passed; Android descriptor-open failure instrumentation added and awaiting device execution |
 | Detached descriptor hashing | Hash Android-provided file descriptors without moving URI access into Rust | Device smoke tests passed |
 | Download aggregation | Count, byte totals and oldest timestamp | Device parity passed |
 | App inventory | Filter/sort app metadata supplied by Kotlin | Device parity passed |
@@ -751,7 +751,10 @@ a separate fallback result.
 
 Host tests cover descriptor-open failure without aborting other files, short
 reads, large-file fingerprint matches followed by full SHA-256, full-hash
-open failure, full-hash short read, and cancellation. The Android instrumentation
+open failure, full-hash short read, and cancellation. On 2026-12-23, the user
+confirmed `cargo test --all-targets` passed, including all listed benchmark
+cases, and `cargo clippy --all-targets -- -D warnings` passed on the clean
+worktree. The Android instrumentation
 suite now also includes a controlled descriptor-provider failure test using
 four temporary cache files in two independent candidate groups. It makes one
 descriptor unavailable, checks that the other group can still be verified
@@ -773,9 +776,14 @@ host tests; the real MediaStore large-file fixture already confirmed successful
 fingerprint plus full-hash parity, but an Android full-hash failure injection
 test has not yet been added.
 
-Removing duplicate hashing work is still gated on the failure instrumentation,
-full host/build/Clippy validation, and additional device coverage. Keep the
-Kotlin verifier and all fallback branches until those checks pass and a
+Host `cargo test --all-targets` (including benchmarks) and
+`cargo clippy --all-targets -- -D warnings` were confirmed successful on
+2026-12-23. The clean-worktree `cargo fmt --all -- --check` result and Android
+build/instrumentation run are still awaiting confirmation.
+
+Removing duplicate hashing work is still gated on formatting, Android build,
+the descriptor-failure instrumentation, and additional device coverage. Keep
+the Kotlin verifier and all fallback branches until those checks pass and a
 separate migration decision is made.
 
 The device log reports the selected publication source:
