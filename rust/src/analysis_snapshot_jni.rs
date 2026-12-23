@@ -446,7 +446,8 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 ///
 /// Wire format:
 /// [version, bigCount, bigIndices..., duplicateGroupCount,
-///  (groupIndex, fileCount, fileIndices...)..., unusedCount, unusedIndices...,
+///  (groupIndex, fileCount, fileIndices...)..., duplicateGroupCount,
+///  duplicateFileCount, duplicateWastedBytes, unusedCount, unusedIndices...,
 ///  visibleUnusedCount, visibleUnusedIndices..., foreignCount, foreignIndices...,
 ///  historyInsufficient, historyDays].
 #[no_mangle]
@@ -512,6 +513,16 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
             return std::ptr::null_mut();
         }
     }
+    let Ok(duplicate_group_count) = jlong::try_from(projection.duplicate_group_count) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(duplicate_file_count) = jlong::try_from(projection.duplicate_file_count) else {
+        return std::ptr::null_mut();
+    };
+    values.push(duplicate_group_count);
+    values.push(duplicate_file_count);
+    values.push(projection.duplicate_wasted_bytes);
+
     if !append_indices(&mut values, &projection.unused_app_indices)
         || !append_indices(&mut values, &projection.visible_unused_app_indices)
         || !append_indices(&mut values, &projection.foreign_cache_indices)
