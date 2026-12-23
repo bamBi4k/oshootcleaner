@@ -37,11 +37,7 @@ fn is_valid_last_used(last_used_ms: i64, now_ms: i64) -> bool {
 /// The inactivity boundary is strict: a timestamp equal to the cutoff is
 /// recent and is not selected. Sorting is stable, preserving PackageManager
 /// encounter order when timestamps are equal.
-pub fn find_unused_apps<I>(
-    inputs: I,
-    now_ms: i64,
-    threshold_days: u32,
-) -> Vec<UnusedAppEntry>
+pub fn find_unused_apps<I>(inputs: I, now_ms: i64, threshold_days: u32) -> Vec<UnusedAppEntry>
 where
     I: IntoIterator<Item = UnusedAppInput>,
 {
@@ -55,8 +51,8 @@ where
                 return None;
             }
 
-            let system_only = app.flags & FLAG_SYSTEM != 0
-                && app.flags & FLAG_UPDATED_SYSTEM_APP == 0;
+            let system_only =
+                app.flags & FLAG_SYSTEM != 0 && app.flags & FLAG_UPDATED_SYSTEM_APP == 0;
             if system_only || !app.has_launcher {
                 return None;
             }
@@ -140,10 +136,7 @@ mod tests {
     fn validates_placeholder_and_future_timestamp_boundaries() {
         assert!(!is_valid_last_used(MIN_VALID_LAST_USED_MS - 1, NOW));
         assert!(is_valid_last_used(MIN_VALID_LAST_USED_MS, NOW));
-        assert!(is_valid_last_used(
-            NOW + FUTURE_TIMESTAMP_TOLERANCE_MS,
-            NOW
-        ));
+        assert!(is_valid_last_used(NOW + FUTURE_TIMESTAMP_TOLERANCE_MS, NOW));
         assert!(!is_valid_last_used(
             NOW + FUTURE_TIMESTAMP_TOLERANCE_MS + 1,
             NOW
@@ -173,11 +166,7 @@ mod tests {
 
     #[test]
     fn zero_day_threshold_selects_valid_past_timestamps() {
-        let entries = find_unused_apps(
-            [app("past", 0, true, Some(NOW - 1))],
-            NOW,
-            0,
-        );
+        let entries = find_unused_apps([app("past", 0, true, Some(NOW - 1))], NOW, 0);
         assert_eq!(entries.len(), 1);
     }
 }
