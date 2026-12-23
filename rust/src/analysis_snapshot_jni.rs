@@ -584,7 +584,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 }
 
 
-/// Applies confirmed deleted URIs to the registered Analysis snapshot.
+/// Applies the Analysis flow's post-deletion URI set to the registered snapshot.
 ///
 /// The returned indices address the snapshot records as they existed before
 /// the update, allowing Kotlin to retain its existing Android-facing objects.
