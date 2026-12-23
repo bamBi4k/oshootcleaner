@@ -41,8 +41,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -846,26 +846,28 @@ fun AnalysisTab(theme: ThemeSpec) {
                     }
                     else -> {
                         visibleUnusedApps.forEach { app ->
-                                val daysAgo = ((projectionNowMs - app.lastUsedMs) / (24 * 60 * 60 * 1000L)).toInt()
-                                AnalyzerRow(
-                                    title = app.label,
-                                    subtitle = stringResource(R.string.analysis_last_used_days, daysAgo),
-                                    actionLabel = stringResource(R.string.analysis_action_open_info),
-                                    theme = theme,
-                                    selected = false,
-                                    selectionMode = false,
-                                    onClick = {},
-                                    onLongClick = {},
-                                    onAction = {
-                                        context.startActivity(
-                                            Intent(
-                                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                Uri.parse("package:${app.packageName}")
-                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    }
-                                )
-                            }
+                            val daysAgo = (
+                                (projectionNowMs - app.lastUsedMs) / (24 * 60 * 60 * 1000L)
+                            ).toInt()
+                            AnalyzerRow(
+                                title = app.label,
+                                subtitle = stringResource(R.string.analysis_last_used_days, daysAgo),
+                                actionLabel = stringResource(R.string.analysis_action_open_info),
+                                theme = theme,
+                                selected = false,
+                                selectionMode = false,
+                                onClick = {},
+                                onLongClick = {},
+                                onAction = {
+                                    context.startActivity(
+                                        Intent(
+                                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.parse("package:${app.packageName}")
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
             }
