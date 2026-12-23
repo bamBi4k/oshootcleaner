@@ -1630,6 +1630,24 @@ private suspend fun scanEverything(
                         "Analysis list projection parity FAILED: comparison suite did not match"
                     )
                 }
+                val presentationMatched = runCatching {
+                    RustNativeBridge.validateAnalysisPresentationProjection(snapshotHandle)
+                }.onFailure { error ->
+                    android.util.Log.w(
+                        "RustNativeBridge", "Analysis presentation JNI parity check threw", error,
+                    )
+                }.getOrDefault(false)
+                if (presentationMatched) {
+                    android.util.Log.i(
+                        "RustNativeBridge",
+                        "Analysis presentation JNI parity PASSED: sections=6, snapshot=shared"
+                    )
+                } else {
+                    android.util.Log.w(
+                        "RustNativeBridge",
+                        "Analysis presentation JNI parity FAILED: transferred model did not match snapshot readback"
+                    )
+                }
             }
         }
         return result
