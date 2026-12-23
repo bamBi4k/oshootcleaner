@@ -666,3 +666,18 @@ per-package failures retain their existing typed acquisition status.
 No Android framework objects or PackageManager/StorageStats operations cross
 JNI. Rust owns the validated filtering and ordering result; Kotlin retains the
 platform acquisition and the fallback path.
+
+## Rust-backed large-file filtering
+
+Kotlin continues to query the enabled MediaStore collections, resolve
+Android-facing file records, and determine host volume classifications.
+It independently applies the existing URI deduplication, size threshold,
+volume scope, and descending-size ordering to produce the expected indices.
+Rust applies the same filter to the primitive snapshot and returns original
+indices in stable size-descending order.
+
+Kotlin consumes the Rust-selected records only when the complete returned
+index sequence exactly matches its independent expected sequence and every
+index is in range. Otherwise, the Kotlin result remains authoritative for
+that scan. MediaStore access, permissions, and partial-acquisition handling
+remain Kotlin-owned; no Android framework objects cross JNI.
