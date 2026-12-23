@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -1032,7 +1033,60 @@ fun AnalysisTab(theme: ThemeSpec) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(confirm.title) },
-            text = { Text(confirm.message) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(confirm.message)
+                    if (confirm.filesToDelete.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            stringResource(
+                                R.string.confirm_delete_files_heading,
+                                confirm.filesToDelete.size
+                            ),
+                            color = theme.fontsPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        confirm.filesToDelete.forEach { file ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        file.name,
+                                        color = theme.fontsPrimary,
+                                        fontSize = 12.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (file.location.isNotBlank()) {
+                                        Text(
+                                            file.location,
+                                            color = theme.fontsSecondary,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    formatBytesSmart(file.sizeBytes),
+                                    color = theme.fontsSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete = null
@@ -1459,6 +1513,7 @@ private data class ConfirmResult(
 private data class ConfirmTriple(
     val title: String,
     val message: String,
+    val filesToDelete: List<BigFile> = emptyList(),
     val onConfirm: suspend () -> ConfirmResult
 )
 
@@ -1473,24 +1528,26 @@ private fun PendingDeletion.toConfirm(context: Context): ConfirmTriple = when (t
         }
     )
 
-    is PendingDeletion.Duplicates -> ConfirmTriple(
-        title = stringResource(R.string.confirm_dupes_title),
-        message = stringResource(R.string.confirm_dupes_message, formatBytesSmart(wastedBytes)),
-        onConfirm = {
-            val toDelete = candidateFiles ?: groups
-                .filter { it.files.filter { f -> f.sizeBytes > 0L }.distinctBy { f -> f.uri.toString() }.size >= 2 }
-                .flatMap { g ->
-                    g.files.filter { f -> f.sizeBytes > 0L }.distinctBy { f -> f.uri.toString() }.drop(1)
-                }
-
-            val freedBytes = toDelete.sumOf { resolveFreedBytes(context, it) }
-            DeletionManager.deleteMediaUris(context, toDelete)
-            ConfirmResult(
-                deletedUris = toDelete.map { it.uri }.toSet(),
-                freedBytes = freedBytes
-            )
-        }
-    )
+    is PendingDeletion.Duplicates -> {
+        val toDelete = candidateFiles ?: groups
+            .filter { it.files.filter { f -> f.sizeBytes > 0L }.distinctBy { f -> f.uri.toString() }.size >= 2 }
+            .flatMap { g ->
+                g.files.filter { f -> f.sizeBytes > 0L }.distinctBy { f -> f.uri.toString() }.drop(1)
+            }
+        ConfirmTriple(
+            title = stringResource(R.string.confirm_dupes_title),
+            message = stringResource(R.string.confirm_dupes_message, formatBytesSmart(wastedBytes)),
+            filesToDelete = toDelete,
+            onConfirm = {
+                val freedBytes = toDelete.sumOf { resolveFreedBytes(context, it) }
+                DeletionManager.deleteMediaUris(context, toDelete)
+                ConfirmResult(
+                    deletedUris = toDelete.map { it.uri }.toSet(),
+                    freedBytes = freedBytes
+                )
+            }
+        )
+    }
 
     is PendingDeletion.SingleFile -> ConfirmTriple(
         title = stringResource(R.string.confirm_file_title),
