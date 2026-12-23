@@ -344,6 +344,7 @@ Analysis run stage completed: stage=6, completed=6/6, status=1
 Analysis run lifecycle PASSED: stages=6
 Analysis snapshot incremental round-trip PASSED: sections=6, records=..., fullyComplete=1, readback=matched
 Analysis list projection parity PASSED: comparisons=..., sortModes=4, queries=..., snapshot=shared
+Analysis presentation JNI parity PASSED: sections=6, snapshot=shared
 ```
 
 The record count depends on device contents. If a section write or final parity
@@ -461,3 +462,16 @@ without cloning the full snapshot, and the Kotlin readback is reused across the
 query/sort matrix. Host tests, Clippy, Android build, and a real-device
 Analysis list projection parity PASSED log are required before Kotlin can
 consume these projected indices.
+
+
+## Analysis presentation JNI transfer checkpoint
+
+`nativeProjectAnalysisPresentation` reads the registered snapshot under its per-snapshot lock, invokes the pure Rust `project_analysis_snapshot` function, and returns a versioned `LongArray`. The wire format carries the generation timestamp, permission flags, available-section count, full-completion flag, total record count, and six ordered section descriptors. Each descriptor contains its stable section-kind index, typed status, data-presence and availability flags, failed-item count, and record count. No Android or Compose types cross the boundary, and no underlying records are copied into this metadata transfer.
+
+Kotlin strictly parses the versioned payload and validates field ranges, section count/order, aggregate availability, and completion consistency. A diagnostic parity check compares every transferred field against the independently parsed readback of the same snapshot. This is intentionally not connected to Compose state yet; it proves that the Rust presentation model can cross JNI without changing visible behavior.
+
+The next validation requires host formatting/tests/Clippy, the Android build, and a physical-device log line:
+
+```text
+Analysis presentation JNI parity PASSED: sections=6, snapshot=shared
+```
