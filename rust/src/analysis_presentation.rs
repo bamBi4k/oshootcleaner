@@ -144,7 +144,7 @@ mod tests {
         AnalysisDuplicateGroup, AnalysisFile, AnalysisPermissions, UnusedAppsData,
     };
     use crate::foreign_cache::ForeignCacheEntry;
-    use crate::storage_scan::{CacheInfo, DownloadsInfo};
+    use crate::storage_scan::CacheInfo;
 
     #[test]
     fn projection_uses_stable_six_section_display_order() {
