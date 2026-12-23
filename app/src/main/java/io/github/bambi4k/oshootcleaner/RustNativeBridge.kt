@@ -1010,7 +1010,7 @@ internal object RustNativeBridge {
                 next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
             }
 
-            require(next() == 1L) { "Unsupported native Analysis list projection version" }
+            require(next() == 2L) { "Unsupported native Analysis list projection version" }
             val bigFiles = indices()
             val duplicateGroups = List(count()) {
                 val groupIndex = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
