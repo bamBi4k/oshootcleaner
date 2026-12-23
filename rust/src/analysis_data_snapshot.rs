@@ -153,6 +153,16 @@ mod tests {
     }
 
     #[test]
+    fn failed_unused_app_section_without_data_is_not_available() {
+        let mut snapshot = AnalysisDataSnapshot::empty(321);
+        snapshot.unused_apps = AnalysisSection::failed(None);
+
+        assert_eq!(snapshot.available_section_count(), 0);
+        assert!(!snapshot.is_fully_complete());
+        assert_eq!(snapshot.record_count(), 0);
+    }
+
+    #[test]
     fn full_snapshot_counts_records_without_counting_group_containers() {
         let file = AnalysisFile {
             uri: "content://media/external/file/1".into(),
