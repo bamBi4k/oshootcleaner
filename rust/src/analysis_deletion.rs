@@ -1,8 +1,8 @@
 //! Post-deletion Analysis state projection.
 //!
 //! The snapshot remains the Rust-owned source of Analysis records. Android
-//! performs the actual URI deletion; this module applies the resulting URI set
-//! to the cached snapshot and returns indices into the pre-update records so
+//! owns URI deletion; this module applies the Analysis flow's post-deletion URI
+//! set to the cached snapshot and returns indices into the pre-update records so
 //! the Kotlin adapter can keep its existing Android-facing record instances.
 
 use std::collections::HashSet;
