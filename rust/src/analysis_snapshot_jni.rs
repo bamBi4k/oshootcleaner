@@ -213,9 +213,15 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     hashes: jobjectArray, group_sizes: jlongArray, wasted: jlongArray, offsets: jintArray,
     uris: jobjectArray, names: jobjectArray, paths: jobjectArray, locations: jobjectArray,
     file_sizes: jlongArray, media: jintArray, modified: jlongArray,
-    section_status: jint, failed_items: jlong,
+    has_data: jboolean, section_status: jint, failed_items: jlong,
 ) -> jint {
-    if handle <= 0 || !(0..=5).contains(&section_status) || failed_items < 0 { return 1; }
+    if handle <= 0 || !(0..=5).contains(&section_status) || failed_items < 0
+        || !(0..=1).contains(&has_data)
+        || (section_status == 2 && failed_items == 0)
+        || (section_status != 2 && failed_items != 0)
+        || ((section_status == 1 || section_status == 2) && has_data != 1)
+        || ((section_status == 0 || section_status == 3 || section_status == 4) && has_data != 0)
+    { return 1; }
     let result = catch_unwind(AssertUnwindSafe(|| with_env(raw_env, |env| {
         let hashes = strings(env, hashes)?;
         let group_sizes = longs(env, group_sizes)?;
@@ -248,7 +254,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
                 2 => AnalysisSection::partial(groups, failed_items as u64),
                 3 => AnalysisSection::permission_denied(),
                 4 => AnalysisSection::unsupported(),
-                _ => AnalysisSection::failed(Some(groups)),
+                _ => AnalysisSection::failed(if has_data == 1 { Some(groups) } else { None }),
             };
         }).map_err(|_| ())?;
         Ok(())
