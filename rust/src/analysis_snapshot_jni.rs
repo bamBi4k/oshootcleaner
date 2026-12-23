@@ -430,7 +430,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         ]);
     }
 
-    let Ok(mut env) = (unsafe { JNIEnv::from_raw(raw_env as *mut _) }) else {
+    let Ok(env) = (unsafe { JNIEnv::from_raw(raw_env as *mut _) }) else {
         return std::ptr::null_mut();
     };
     let Ok(array) = env.new_long_array(values.len() as i32) else {
