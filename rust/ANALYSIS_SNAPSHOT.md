@@ -573,7 +573,10 @@ them with the Rust index mapping before consuming it. A JNI failure, malformed
 index, or parity mismatch retires the native lease and uses the existing Kotlin
 pruning path. The updated result is also written back to
 `AnalysisResultCache`, keeping its Kotlin records aligned with the mutated
-native snapshot for subsequent list projections and deletion operations.
+native snapshot for subsequent list projections and deletion operations. The
+snapshot lease blocks new list projections during the short interval between
+the native update and the Kotlin result/cache commit, then resumes them after
+both representations are aligned.
 
 Rust does not resolve content URIs, open descriptors, calculate actual freed
 bytes, issue MediaStore delete requests, or perform file deletion. This preserves
