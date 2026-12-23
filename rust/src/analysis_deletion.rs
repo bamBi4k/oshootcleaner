@@ -149,6 +149,7 @@ mod tests {
         let projection = prune_analysis_snapshot(&mut snapshot, &deleted);
 
         assert_eq!(projection.big_file_indices, vec![0, 2]);
+        assert_eq!(projection.record_count, 4);
         assert_eq!(
             projection.duplicate_groups,
             vec![AnalysisDeletionGroupRows {
@@ -197,6 +198,7 @@ mod tests {
         let group = &snapshot.duplicates.data.as_ref().unwrap()[0];
         assert_eq!(group.files.len(), 2);
         assert_eq!(group.wasted_bytes, 50);
+        assert_eq!(projection.record_count, 2);
     }
 
     #[test]
@@ -222,5 +224,6 @@ mod tests {
             }]
         );
         assert_eq!(snapshot.duplicates.data.as_ref().unwrap().len(), 1);
+        assert_eq!(projection.record_count, 3);
     }
 }
