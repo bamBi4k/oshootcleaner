@@ -133,35 +133,35 @@ internal fun interface RustNativeDescriptorProvider {
  * This wrapper is scaffolding for the opt-in Rust path. It does not change the
  * production Kotlin duplicate-scanning implementation.
  */
-internal object RustNativeBridge {
+/**
+ * Owns a completed native Analysis snapshot for as long as its result is
+ * cached. Projection and close are serialized so a handle cannot be
+ * destroyed while a JNI read is in progress.
+ */
+class AnalysisSnapshotLease internal constructor(handle: Long) : AutoCloseable {
+    private var ownedHandle: Long = handle
 
-    /**
-     * Owns a completed native Analysis snapshot for as long as its result is
-     * cached. Projection and close are serialized so a handle cannot be
-     * destroyed while a JNI read is in progress.
-     */
-    class AnalysisSnapshotLease internal constructor(handle: Long) : AutoCloseable {
-        private var ownedHandle: Long = handle
-
-        @Synchronized
-        internal fun projectLists(
-            query: String,
-            sortMode: AnalysisSort,
-            nowMs: Long,
-        ): RustAnalysisListProjection? =
-            if (ownedHandle > 0L) {
-                readAnalysisListProjection(ownedHandle, query, sortMode, nowMs)
-            } else {
-                null
-            }
-
-        @Synchronized
-        override fun close() {
-            val handle = ownedHandle
-            ownedHandle = 0L
-            if (handle > 0L) destroyAnalysisSnapshot(handle)
+    @Synchronized
+    internal fun projectLists(
+        query: String,
+        sortMode: AnalysisSort,
+        nowMs: Long,
+    ): RustAnalysisListProjection? =
+        if (ownedHandle > 0L) {
+            RustNativeBridge.projectAnalysisLists(ownedHandle, query, sortMode, nowMs)
+        } else {
+            null
         }
+
+    @Synchronized
+    override fun close() {
+        val handle = ownedHandle
+        ownedHandle = 0L
+        if (handle > 0L) RustNativeBridge.destroyAnalysisSnapshot(handle)
     }
+}
+
+internal object RustNativeBridge {
 
     fun retainAnalysisSnapshot(handle: Long): AnalysisSnapshotLease? =
         if (handle > 0L) AnalysisSnapshotLease(handle) else null
@@ -972,6 +972,14 @@ internal object RustNativeBridge {
                     section.recordCount == recordCount
             }
     }
+
+    internal fun projectAnalysisLists(
+        handle: Long,
+        query: String,
+        sortMode: AnalysisSort,
+        nowMs: Long,
+    ): RustAnalysisListProjection? =
+        readAnalysisListProjection(handle, query, sortMode, nowMs)
 
     private fun readAnalysisListProjection(
         handle: Long,
