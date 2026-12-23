@@ -729,9 +729,11 @@ indices; no Android objects cross JNI.
 If Rust verification is unavailable or incomplete, parity differs, or Kotlin
 reports any verification failures, the Kotlin groups remain authoritative.
 This checkpoint intentionally retains both verifiers to preserve independent
-parity evidence. Removing duplicate hashing work is a later step after broader
-device coverage, including unreadable files, large files, cancellation, and
-partial scans.
+parity evidence. Coroutine cancellation is rethrown rather than converted into
+a Kotlin fallback result; the native cancellation registration is disposed
+before the verification session handle is destroyed. Removing duplicate hashing
+work is a later step after broader device coverage, including unreadable files,
+large files, cancellation, and partial scans.
 
 The device log reports the selected publication source:
 Duplicate content result source: source=RUST or source=KOTLIN.
