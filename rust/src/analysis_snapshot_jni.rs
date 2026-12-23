@@ -130,7 +130,9 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     section_status: jint, failed_items: jlong,
 ) -> jint {
     if handle <= 0 || app_bytes < 0 || app_files < 0 || external_bytes < 0 || external_files < 0
-        || !(0..=5).contains(&section_status) || failed_items < 0 { return 1; }
+        || !(0..=5).contains(&section_status) || failed_items < 0
+        || (section_status == 2 && failed_items == 0)
+        || (section_status != 2 && failed_items != 0) { return 1; }
     catch_unwind(AssertUnwindSafe(|| registry().update(handle as u64, |snapshot| {
         let data = CacheInfo {
             app_cache_bytes: app_bytes as u64, app_cache_files: app_files as u64,
