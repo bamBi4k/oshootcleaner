@@ -1123,7 +1123,13 @@ internal object RustNativeBridge {
                 ))) return null
 
             val readback = readAnalysisSnapshot(handle) ?: return null
-            if (!readback.matches(result, generatedAtMs, AnalysisAcquisition.complete(result.foreignCaches))) return null
+            if (!readback.matches(
+                    result,
+                    generatedAtMs,
+                    AnalysisAcquisition.complete(result.downloads),
+                    AnalysisAcquisition.complete(result.foreignCaches),
+                )
+            ) return null
             val summary = analysisSnapshotSummary(handle) ?: return null
             val expectedRecords = large.size.toLong() +
                 duplicateFiles.size.toLong() +
