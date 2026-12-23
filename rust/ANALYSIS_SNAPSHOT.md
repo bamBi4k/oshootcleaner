@@ -453,6 +453,8 @@ computed from the post-sanitization, post-search file count, matching Kotlin's
 computed DuplicateGroup.wastedBytes property.
 
 The JNI wire format is versioned and returns indices only; it does not copy
-records back to Kotlin. Host tests, Clippy, Android build, and a real-device
+records back to Kotlin. Projection reads hold the registry's per-snapshot lock
+without cloning the full snapshot, and the Kotlin readback is reused across the
+query/sort matrix. Host tests, Clippy, Android build, and a real-device
 Analysis list projection parity PASSED log are required before Kotlin can
 consume these projected indices.
