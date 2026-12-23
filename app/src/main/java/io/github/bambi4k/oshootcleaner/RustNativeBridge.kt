@@ -872,6 +872,7 @@ internal object RustNativeBridge {
     private fun RustAnalysisSnapshotReadback.matches(
         result: AnalysisResult,
         generatedAtMs: Long,
+        downloadsAcquisition: AnalysisAcquisition<DownloadsInfo>,
         foreignAcquisition: AnalysisAcquisition<List<ForeignCacheInfo>>,
     ): Boolean {
         fun complete(state: RustAnalysisSectionState) =
@@ -881,7 +882,7 @@ internal object RustNativeBridge {
                 state.failedItems == outcome.failedItems &&
                 state.hasData == (outcome.data != null)
         val cacheValue = result.cache
-        val downloadsValue = result.downloads
+        val downloadsValue = downloadsAcquisition.data
         val expectedLarge = result.bigFiles.map {
             RustAnalysisFileSnapshot(it.uri.toString(), it.name, it.path, it.location,
                 it.sizeBytes, it.isMedia, it.modifiedTime)
@@ -907,10 +908,11 @@ internal object RustNativeBridge {
                 cacheValue.externalCacheBytes, cacheValue.externalCacheFiles.toLong(),
             )) == true &&
             complete(largeFilesState) && largeFiles == expectedLarge &&
-            complete(downloadsState) && downloads?.contentEquals(longArrayOf(
-                downloadsValue.count.toLong(), downloadsValue.totalBytes,
+            matchesOutcome(downloadsState, downloadsAcquisition) &&
+            (if (downloadsState.hasData) downloads?.contentEquals(longArrayOf(
+                requireNotNull(downloadsValue).count.toLong(), downloadsValue.totalBytes,
                 downloadsValue.oldestTimestampMs,
-            )) == true &&
+            )) == true else downloads == null) &&
             complete(duplicatesState) && duplicates == expectedDuplicates &&
             complete(unusedAppsState) &&
             insufficientHistory == result.unusedApps.insufficientHistory &&
@@ -937,9 +939,20 @@ internal object RustNativeBridge {
             rows.map { if (it.isMedia) 1 else 0 }.toIntArray(),
             rows.map { it.modifiedTime }.toLongArray())
 
+    fun writeAnalysisSnapshotDownloads(
+        handle: Long,
+        acquisition: AnalysisAcquisition<DownloadsInfo>,
+    ): Int {
+        val value = acquisition.data ?: DownloadsInfo(0, 0L, 0L)
+        return setAnalysisSnapshotDownloads(
+            handle, value.count.toLong(), value.totalBytes, value.oldestTimestampMs,
+            sectionStatus = acquisition.status.snapshotCode,
+            failedItems = acquisition.failedItems,
+        )
+    }
+
     fun writeAnalysisSnapshotDownloads(handle: Long, value: DownloadsInfo): Int =
-        setAnalysisSnapshotDownloads(handle, value.count.toLong(), value.totalBytes,
-            value.oldestTimestampMs)
+        writeAnalysisSnapshotDownloads(handle, AnalysisAcquisition.complete(value))
 
     fun writeAnalysisSnapshotDuplicates(handle: Long, groups: List<DuplicateGroup>): Int {
         val files = groups.flatMap { it.files }
@@ -992,18 +1005,28 @@ internal object RustNativeBridge {
         handle: Long,
         result: AnalysisResult,
         generatedAtMs: Long,
+        downloadsAcquisition: AnalysisAcquisition<DownloadsInfo> =
+            AnalysisAcquisition.complete(result.downloads),
         foreignAcquisition: AnalysisAcquisition<List<ForeignCacheInfo>> =
             AnalysisAcquisition.complete(result.foreignCaches),
     ): LongArray? {
         if (handle <= 0L) return null
         val readback = readAnalysisSnapshot(handle) ?: return null
-        if (!readback.matches(result, generatedAtMs, foreignAcquisition)) return null
+        if (!readback.matches(
+                result, generatedAtMs, downloadsAcquisition, foreignAcquisition,
+            )
+        ) return null
         val summary = analysisSnapshotSummary(handle) ?: return null
+        val downloadsAvailable = downloadsAcquisition.status == AnalysisSectionStatus.COMPLETE ||
+            downloadsAcquisition.status == AnalysisSectionStatus.PARTIAL
         val foreignRows = foreignAcquisition.data.orEmpty()
         val foreignAvailable = foreignAcquisition.status == AnalysisSectionStatus.COMPLETE ||
             foreignAcquisition.status == AnalysisSectionStatus.PARTIAL
-        val expectedAvailableSections = 5L + if (foreignAvailable) 1L else 0L
+        val expectedAvailableSections = 4L +
+            (if (downloadsAvailable) 1L else 0L) +
+            (if (foreignAvailable) 1L else 0L)
         val expectedFullyComplete = if (
+            downloadsAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             foreignAcquisition.status == AnalysisSectionStatus.COMPLETE
         ) 1L else 0L
         val expectedRecords = result.bigFiles.size.toLong() +
