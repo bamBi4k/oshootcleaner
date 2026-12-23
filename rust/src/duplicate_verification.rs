@@ -383,6 +383,82 @@ mod tests {
     }
 
     #[test]
+    fn large_full_hash_open_failure_is_reported_without_publishing_group() {
+        let size = 300_000;
+        let bytes = vec![0x31; size];
+        let files = vec![file("a", size as u64), file("b", size as u64)];
+        let candidates = [candidate(vec![0, 1], size as u64)];
+        let mut open_counts = [0usize; 2];
+
+        let result = verify_candidate_files(
+            &session_at_verification(),
+            &files,
+            &candidates,
+            |index| {
+                open_counts[index] += 1;
+                if index == 1 && open_counts[index] == 2 {
+                    Err("descriptor disappeared before full hashing")
+                } else {
+                    Ok(Cursor::new(bytes.clone()))
+                }
+            },
+        )
+        .unwrap();
+
+        assert!(result.groups.is_empty());
+        assert_eq!(result.failures.len(), 1);
+        assert_eq!(result.failures[0].file_index, 1);
+        assert_eq!(result.failures[0].stage, DuplicateHashStage::FullHash);
+        assert!(matches!(
+            &result.failures[0].kind,
+            DuplicateHashFailureKind::Open(error)
+                if *error == "descriptor disappeared before full hashing"
+        ));
+        assert_eq!(open_counts, [2, 2]);
+        assert_eq!(result.processed_files, 4);
+        assert_eq!(result.total_file_operations, 4);
+        assert!(!result.is_complete());
+    }
+
+    #[test]
+    fn large_full_hash_short_read_is_reported_without_publishing_group() {
+        let size = 300_000;
+        let bytes = vec![0x42; size];
+        let files = vec![file("a", size as u64), file("b", size as u64)];
+        let candidates = [candidate(vec![0, 1], size as u64)];
+        let mut open_counts = [0usize; 2];
+
+        let result = verify_candidate_files(
+            &session_at_verification(),
+            &files,
+            &candidates,
+            |index| {
+                open_counts[index] += 1;
+                if index == 1 && open_counts[index] == 2 {
+                    Ok(Cursor::new(bytes[..64 * 1024].to_vec()))
+                } else {
+                    Ok(Cursor::new(bytes.clone()))
+                }
+            },
+        )
+        .unwrap();
+
+        assert!(result.groups.is_empty());
+        assert_eq!(result.failures.len(), 1);
+        assert_eq!(result.failures[0].file_index, 1);
+        assert_eq!(result.failures[0].stage, DuplicateHashStage::FullHash);
+        assert!(matches!(
+            &result.failures[0].kind,
+            DuplicateHashFailureKind::Io(error)
+                if error.kind() == io::ErrorKind::UnexpectedEof
+        ));
+        assert_eq!(open_counts, [2, 2]);
+        assert_eq!(result.processed_files, 4);
+        assert_eq!(result.total_file_operations, 4);
+        assert!(!result.is_complete());
+    }
+
+    #[test]
     fn cancellation_during_reader_open_aborts_verification() {
         let session = session_at_verification();
         let worker = session.clone();
