@@ -188,13 +188,11 @@ object UnusedAppsFinder {
                 }
 
             if (matches && native != null) {
-                val labelsByPackage = sorted.associate { it.packageName to it.label }
                 rustSorted = List(native[0].toInt()) { row ->
                     val originalIndex = native[1 + row * 2].toInt()
-                    val packageName = packageNames[originalIndex]
                     UnusedApp(
-                        packageName = packageName,
-                        label = labelsByPackage[packageName] ?: return@List sorted[row],
+                        packageName = packageNames[originalIndex],
+                        label = sorted[row].label,
                         lastUsedMs = native[2 + row * 2],
                     )
                 }
