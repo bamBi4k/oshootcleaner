@@ -557,15 +557,16 @@ object StorageAnalyzer {
             failedItems++
         }
 
-        val result = DownloadsInfo(
+        val kotlinResult = DownloadsInfo(
             count = count,
             totalBytes = total,
             oldestTimestampMs = if (oldest == Long.MAX_VALUE) 0L else oldest
         )
+        var rustResult: DownloadsInfo? = null
 
-        // Kotlin remains authoritative. Skip parity comparison for values that
-        // cannot be represented by the Rust u64 contract without changing the
-        // existing Kotlin arithmetic semantics.
+        // Kotlin independently calculates the expected values for parity.
+        // Rust is consumed only when every input and aggregate is representable
+        // without changing the existing Kotlin arithmetic semantics.
         diagnosticRows?.let { rows ->
             val sizes = LongArray(rows.size)
             val timestampsMs = LongArray(rows.size)
@@ -591,36 +592,42 @@ object StorageAnalyzer {
                 } catch (error: Throwable) {
                     android.util.Log.w(
                         "RustNativeBridge",
-                        "Download aggregation diagnostic unavailable: ${error.javaClass.simpleName}"
+                        "Download aggregation unavailable: ${error.javaClass.simpleName}"
                     )
                     null
                 }
                 val expected = longArrayOf(
-                    result.count.toLong(),
-                    result.totalBytes,
-                    result.oldestTimestampMs
+                    kotlinResult.count.toLong(),
+                    kotlinResult.totalBytes,
+                    kotlinResult.oldestTimestampMs
                 )
                 if (rust == null || !rust.contentEquals(expected)) {
                     android.util.Log.w(
                         "RustNativeBridge",
                         "Download aggregation parity FAILED: kotlin=${expected.contentToString()}, " +
-                            "rust=${rust?.contentToString() ?: "unavailable"}"
+                            "rust=${rust?.contentToString() ?: "unavailable"}, consumed=0"
                     )
                 } else {
+                    rustResult = DownloadsInfo(
+                        count = rust[0].toInt(),
+                        totalBytes = rust[1],
+                        oldestTimestampMs = rust[2]
+                    )
                     android.util.Log.i(
                         "RustNativeBridge",
                         "Download aggregation parity PASSED: rows=${rows.size}, " +
-                            "totalBytes=${result.totalBytes}"
+                            "totalBytes=${rustResult.totalBytes}, consumed=1"
                     )
                 }
             } else {
                 android.util.Log.i(
                     "RustNativeBridge",
-                    "Download aggregation parity skipped: input outside non-negative, non-overflowing contract"
+                    "Download aggregation fallback: source=KOTLIN, reason=input_outside_safe_contract"
                 )
             }
         }
 
+        val result = rustResult ?: kotlinResult
         val acquisition = if (failedItems == 0L) {
             AnalysisAcquisition.complete(result)
         } else {
