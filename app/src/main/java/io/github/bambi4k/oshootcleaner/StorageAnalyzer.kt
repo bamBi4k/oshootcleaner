@@ -232,34 +232,43 @@ object StorageAnalyzer {
         context: Context,
         thresholdBytes: Long = 100L * 1024 * 1024,
         scope: DuplicateScope? = null
-    ): List<BigFile> {
+    ): List<BigFile> = bigFilesAcquisition(context, thresholdBytes, scope).data.orEmpty()
+
+    private data class MediaCollectionAcquisition(
+        val rows: List<BigFile>,
+        val failedItems: Long = 0L,
+        val permissionDenied: Boolean = false,
+        val failed: Boolean = false,
+    )
+
+    fun bigFilesAcquisition(
+        context: Context,
+        thresholdBytes: Long = 100L * 1024 * 1024,
+        scope: DuplicateScope? = null,
+    ): AnalysisAcquisition<List<BigFile>> {
         val out = mutableListOf<BigFile>()
+        var failedItems = 0L
+        var permissionDenied = false
+        var failed = false
+
+        fun collect(collection: Uri, isMediaType: Boolean) {
+            val part = queryMediaCollection(context, collection, thresholdBytes, isMediaType)
+            out += part.rows
+            failedItems += part.failedItems
+            permissionDenied = permissionDenied || part.permissionDenied
+            failed = failed || part.failed
+        }
 
         // Query each collection separately so Android 13+'s permission
         // model exposes the correct files.
         if (scope == null || scope.includeImages) {
-            out += queryMediaCollection(
-                context,
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                thresholdBytes,
-                isMediaType = true
-            )
+            collect(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, isMediaType = true)
         }
         if (scope == null || scope.includeVideos) {
-            out += queryMediaCollection(
-                context,
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                thresholdBytes,
-                isMediaType = true
-            )
+            collect(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, isMediaType = true)
         }
         if (scope == null || scope.includeAudio) {
-            out += queryMediaCollection(
-                context,
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                thresholdBytes,
-                isMediaType = false
-            )
+            collect(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, isMediaType = false)
         }
 
         // Filter by storage volume scope if provided
@@ -325,7 +334,26 @@ object StorageAnalyzer {
             }
         }
 
-        return result
+        val outcome = when {
+            failedItems > 0L || failed || permissionDenied -> {
+                if (out.isEmpty() && permissionDenied && !failed && failedItems == 0L) {
+                    AnalysisAcquisition.permissionDenied()
+                } else if (out.isEmpty() && failed && failedItems == 0L && !permissionDenied) {
+                    AnalysisAcquisition.failed()
+                } else {
+                    AnalysisAcquisition.partial(result, maxOf(1L, failedItems))
+                }
+            }
+            else -> AnalysisAcquisition.complete(result)
+        }
+        if (BuildConfig.RUST_ANDROID_ENABLED) {
+            android.util.Log.i(
+                "RustNativeBridge",
+                "Large-file acquisition: status=" + outcome.status + ", rows=" + result.size +
+                    ", failedItems=" + outcome.failedItems
+            )
+        }
+        return outcome
     }
 
     private fun queryMediaCollection(
@@ -333,8 +361,11 @@ object StorageAnalyzer {
         collection: Uri,
         thresholdBytes: Long,
         isMediaType: Boolean
-    ): List<BigFile> {
+    ): MediaCollectionAcquisition {
         val out = mutableListOf<BigFile>()
+        var failedItems = 0L
+        var permissionDenied = false
+        var failed = false
 
         val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             arrayOf(
@@ -358,22 +389,35 @@ object StorageAnalyzer {
         val sort = "${MediaStore.MediaColumns.SIZE} DESC"
 
         try {
-            context.contentResolver.query(collection, projection, selection, args, sort)
-                ?.use { c ->
-                    val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                    val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                    val sizeCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+            val cursor = context.contentResolver.query(collection, projection, selection, args, sort)
+            if (cursor == null) {
+                failed = true
+            } else cursor.use { c ->
+                val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
 
-                    while (c.moveToNext()) {
+                while (true) {
+                    val hasNext = try {
+                        c.moveToNext()
+                    } catch (_: SecurityException) {
+                        permissionDenied = true
+                        break
+                    } catch (_: Exception) {
+                        failedItems++
+                        break
+                    }
+                    if (!hasNext) break
+                    try {
                         val id = c.getLong(idCol)
                         val uri = Uri.withAppendedPath(collection, id.toString())
-
                         val reported = c.getLong(sizeCol)
                         val real = if (reported > 0L) reported else resolveSize(context, uri)
                         if (real < thresholdBytes) continue
-
-                        val name = c.getString(nameCol) ?: continue
-
+                        val name = c.getString(nameCol) ?: run {
+                            failedItems++
+                            continue
+                        }
                         out += BigFile(
                             uri = uri,
                             name = name,
@@ -383,11 +427,20 @@ object StorageAnalyzer {
                             location = extractLocation(c),
                             modifiedTime = System.currentTimeMillis()
                         )
+                    } catch (_: SecurityException) {
+                        failedItems++
+                    } catch (_: Exception) {
+                        failedItems++
                     }
                 }
-        } catch (_: Exception) { }
+            }
+        } catch (_: SecurityException) {
+            permissionDenied = true
+        } catch (_: Exception) {
+            failed = true
+        }
 
-        return out
+        return MediaCollectionAcquisition(out, failedItems, permissionDenied, failed)
     }
 
     fun downloadsInfo(context: Context): DownloadsInfo =
