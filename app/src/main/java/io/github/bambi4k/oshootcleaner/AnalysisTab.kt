@@ -1568,7 +1568,7 @@ private suspend fun scanEverything(
         if (snapshotHandle > 0L) {
             val snapshot = runCatching {
                 RustNativeBridge.validateAnalysisSnapshot(
-                    snapshotHandle, result, snapshotGeneratedAtMs,
+                    snapshotHandle, result, snapshotGeneratedAtMs, foreignAcquisition,
                 )
             }.onFailure { error ->
                 android.util.Log.w("RustNativeBridge", "Analysis snapshot parity check threw", error)
