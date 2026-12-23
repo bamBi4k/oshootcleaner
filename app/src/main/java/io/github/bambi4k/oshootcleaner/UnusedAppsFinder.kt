@@ -15,34 +15,68 @@ object UnusedAppsFinder {
      */
     private const val MIN_VALID_MS = 1_262_304_000_000L
 
+    private data class UsageStatsAcquisition(
+        val lastUsed: Map<String, Long>,
+        val failedItems: Long = 0L,
+    )
+
     /**
-     * The yearly bucket is the most reliable source of "when was this app
-     * last opened by the user." Android Settings uses the same source.
-     *
-     * It survives for as long as the app is installed. The event stream is
-     * contaminated by system-initiated resumes (media resumption, share
-     * sheets, edge lighting), so we do NOT let it override the yearly value
-     * when the yearly value is significantly older.
+     * Legacy result adapter. Analysis uses findUnusedAcquisition so failures
+     * cannot be silently represented as a successful empty result.
      */
-    fun findUnused(
+    fun findUnused(context: Context, thresholdDays: Int = 60): UnusedAppsResult =
+        findUnusedAcquisition(context, thresholdDays).data
+            ?: UnusedAppsResult(emptyList(), insufficientHistory = false, daysOfHistoryAvailable = 365)
+
+    fun findUnusedAcquisition(
         context: Context,
-        thresholdDays: Int = 60
-    ): UnusedAppsResult {
-        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val pm = context.packageManager
+        thresholdDays: Int = 60,
+    ): AnalysisAcquisition<UnusedAppsResult> {
+        val usageAccess = try {
+            hasUsageAccess(context)
+        } catch (error: SecurityException) {
+            android.util.Log.w("UnusedAppsFinder", "Usage access check denied", error)
+            return AnalysisAcquisition.permissionDenied()
+        } catch (error: Exception) {
+            android.util.Log.w("UnusedAppsFinder", "Usage access check failed", error)
+            return AnalysisAcquisition.failed()
+        }
+        if (!usageAccess) return AnalysisAcquisition.permissionDenied()
+
+        val usm = try {
+            context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+                ?: return AnalysisAcquisition.failed()
+        } catch (error: Exception) {
+            android.util.Log.w("UnusedAppsFinder", "Usage Stats service unavailable", error)
+            return AnalysisAcquisition.failed()
+        }
+        val pm = try {
+            context.packageManager
+        } catch (error: Exception) {
+            android.util.Log.w("UnusedAppsFinder", "PackageManager unavailable", error)
+            return AnalysisAcquisition.failed()
+        }
+
         val now = System.currentTimeMillis()
         val cutoff = now - thresholdDays.toLong() * 24 * 60 * 60 * 1000
 
-        // Single source of truth: yearly usage stats.
-        val lastUsed = readYearlyLastUsed(usm, now)
+        // Yearly aggregate remains the sole source of last-used timestamps.
+        val usage = readYearlyLastUsed(usm, now)
+        if (usage == null) return AnalysisAcquisition.failed()
 
         val installed = try {
             pm.getInstalledApplications(0)
-        } catch (_: Exception) {
-            emptyList()
+                ?: return AnalysisAcquisition.failed()
+        } catch (error: SecurityException) {
+            android.util.Log.w("UnusedAppsFinder", "Installed-app enumeration denied", error)
+            return AnalysisAcquisition.permissionDenied()
+        } catch (error: Exception) {
+            android.util.Log.w("UnusedAppsFinder", "Installed-app enumeration failed", error)
+            return AnalysisAcquisition.failed()
         }
 
         val out = mutableListOf<UnusedApp>()
+        var failedItems = usage.failedItems
         val runRustDiagnostic = BuildConfig.RUST_ANDROID_ENABLED
         val diagnosticPackageNames = if (runRustDiagnostic) ArrayList<String>(installed.size) else null
         val diagnosticFlags = if (runRustDiagnostic) ArrayList<Int>(installed.size) else null
@@ -51,43 +85,52 @@ object UnusedAppsFinder {
         val diagnosticLastUsed = if (runRustDiagnostic) ArrayList<Long>(installed.size) else null
 
         for (app in installed) {
-            val pkg = app.packageName
+            val pkg = try {
+                app.packageName
+            } catch (error: Exception) {
+                failedItems++
+                continue
+            }
             val isSelf = pkg == context.packageName
             val isSystemOnly =
                 (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
                     (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
 
-            // Preserve the original Android query behavior: launcher checks are
-            // skipped for the host app and system-only packages.
-            val hasLauncher = !isSelf && !isSystemOnly && hasLauncherIcon(pm, pkg)
-            val timestamp = lastUsed[pkg] ?: -1L
+            // Preserve the original behavior: skip launcher queries for self
+            // and system-only packages. A failed launcher query is not "no icon".
+            val hasLauncher = if (isSelf || isSystemOnly) false else hasLauncherIcon(pm, pkg)
+            if (hasLauncher == null) failedItems++
+            val launcherAvailable = hasLauncher == true
+            val timestamp = usage.lastUsed[pkg] ?: -1L
 
             if (runRustDiagnostic) {
                 diagnosticPackageNames!!.add(pkg)
                 diagnosticFlags!!.add(app.flags)
-                diagnosticHasLauncher!!.add(if (hasLauncher) 1 else 0)
+                diagnosticHasLauncher!!.add(if (launcherAvailable) 1 else 0)
                 diagnosticIsSelf!!.add(if (isSelf) 1 else 0)
                 diagnosticLastUsed!!.add(timestamp)
             }
 
-            if (isSelf || isSystemOnly || !hasLauncher) continue
+            if (isSelf || isSystemOnly || !launcherAvailable) continue
 
-            val ts = lastUsed[pkg] ?: continue
+            val ts = usage.lastUsed[pkg] ?: continue
             if (ts < MIN_VALID_MS || ts > now + 60_000L) continue
             if (ts >= cutoff) continue
 
-            out += UnusedApp(
-                packageName = pkg,
-                label = pm.getApplicationLabel(app).toString(),
-                lastUsedMs = ts
-            )
+            val label = try {
+                pm.getApplicationLabel(app).toString()
+            } catch (error: Exception) {
+                failedItems++
+                continue
+            }
+            out += UnusedApp(packageName = pkg, label = label, lastUsedMs = ts)
         }
 
         val sorted = out.sortedBy { it.lastUsedMs }
 
-        // Diagnostic only: Kotlin retains the published result. Rust receives
-        // the exact PackageManager/UsageStats snapshot used by this loop.
-        if (runRustDiagnostic && thresholdDays >= 0) {
+        // Diagnostic only: Kotlin remains authoritative. Skip parity assertions
+        // when Android acquisition had row-level failures.
+        if (runRustDiagnostic && thresholdDays >= 0 && failedItems == 0L) {
             val packageNames = diagnosticPackageNames!!.toTypedArray()
             val flags = diagnosticFlags!!.toIntArray()
             val hasLauncher = diagnosticHasLauncher!!.toIntArray()
@@ -134,56 +177,76 @@ object UnusedAppsFinder {
                         "nativeEntries=${native?.getOrNull(0) ?: -1L}"
                 }
             )
-        } else if (runRustDiagnostic) {
+        } else if (runRustDiagnostic && thresholdDays < 0) {
             android.util.Log.w(
                 "RustNativeBridge",
                 "Unused-app parity skipped: negative inactivity threshold"
             )
+        } else if (runRustDiagnostic && failedItems > 0L) {
+            android.util.Log.i(
+                "RustNativeBridge",
+                "Unused-app parity skipped: acquisition failures=$failedItems"
+            )
         }
 
-        return UnusedAppsResult(
+        val result = UnusedAppsResult(
             apps = sorted,
             insufficientHistory = false,
             daysOfHistoryAvailable = 365
         )
+        return if (failedItems > 0L) {
+            AnalysisAcquisition.partial(result, failedItems)
+        } else {
+            AnalysisAcquisition.complete(result)
+        }
     }
 
     /**
-     * Reads `lastTimeUsed` from the yearly aggregate for every package.
-     * This is what Android Settings > Apps > Special access > Last used
-     * reads, and it's the number users see and trust.
+     * Reads lastTimeUsed from the yearly aggregate. A successful empty list is
+     * a valid empty observation; null or a provider exception is not.
      */
     private fun readYearlyLastUsed(
         usm: UsageStatsManager,
-        now: Long
-    ): Map<String, Long> {
-        val result = mutableMapOf<String, Long>()
-        try {
-            val stats = usm.queryUsageStats(
+        now: Long,
+    ): UsageStatsAcquisition? {
+        val stats = try {
+            usm.queryUsageStats(
                 UsageStatsManager.INTERVAL_YEARLY,
                 now - 365L * 24 * 60 * 60 * 1000,
                 now
-            )
-            stats?.forEach { s ->
-                val ts = s.lastTimeUsed
+            ) ?: return null
+        } catch (error: SecurityException) {
+            android.util.Log.w("UnusedAppsFinder", "Yearly Usage Stats query denied", error)
+            return null
+        } catch (error: Exception) {
+            android.util.Log.w("UnusedAppsFinder", "Yearly Usage Stats query failed", error)
+            return null
+        }
+
+        val result = mutableMapOf<String, Long>()
+        var failedItems = 0L
+        for (stat in stats) {
+            try {
+                val ts = stat.lastTimeUsed
                 if (ts > 0L) {
-                    // If we see the same package twice, keep the newest value.
-                    val prev = result[s.packageName] ?: 0L
-                    if (ts > prev) result[s.packageName] = ts
+                    val previous = result[stat.packageName] ?: 0L
+                    if (ts > previous) result[stat.packageName] = ts
                 }
+            } catch (error: Exception) {
+                failedItems++
             }
-        } catch (_: Exception) { }
-        return result
+        }
+        return UsageStatsAcquisition(result, failedItems)
     }
 
-    private fun hasLauncherIcon(pm: PackageManager, pkg: String): Boolean {
+    private fun hasLauncherIcon(pm: PackageManager, pkg: String): Boolean? {
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setPackage(pkg)
         return try {
             pm.queryIntentActivities(intent, 0).isNotEmpty()
-        } catch (_: Exception) {
-            false
+        } catch (error: Exception) {
+            null
         }
     }
 
