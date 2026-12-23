@@ -2,7 +2,7 @@
 
 **Branch:** `experimental-rust`  
 **Status date:** 2026-12-23  
-**Current milestone:** Rust-owned Analysis list and post-deletion state projections  
+**Current milestone:** Rust-backed Analysis state, search/sort, cleanup projections, and duplicate-verification reliability  
 **Production authority:** Kotlin owns Android framework access and Compose rendering; Rust supplies validated Analysis search, sort, and post-deletion state projections.
 
 This document is the working migration map for the Rust branch. It records what has
@@ -150,7 +150,7 @@ The older `AnalysisSnapshot` in `src/analysis_snapshot.rs` is a
 pipeline-oriented model. It is not the Analysis screen's UI data model because
 its duplicate verification representation uses intermediate indices.
 
-### In progress: incremental snapshot population
+### Validated: incremental snapshot population
 
 The incremental implementation creates one Rust snapshot handle at the start
 of the full Analysis run. For each stage, the Android/Kotlin acquisition runs
@@ -176,10 +176,11 @@ not become production scan failures. The registry now has a host test that
 commits all six sections sequentially and verifies that earlier sections remain
 available as later sections are added.
 
-**Important:** these source and host-test changes are committed but still await
-the next local host/build/device validation. Do not mark the milestone complete
-until the user has run the commands in Section 7 and provided successful
-output.
+This milestone is validated on the physical Android device: all six sections
+were committed incrementally and the final readback matched the Kotlin result.
+The six-section lifecycle, snapshot transfer, and readback are complete; the
+snapshot remains diagnostic/best-effort and Kotlin remains the acquisition
+and record-ownership authority.
 
 ## 4. Analysis run lifecycle
 
@@ -267,15 +268,39 @@ the failure count is zero, and exact group parity passes.
       latest run).
 - [x] Add explicit section outcomes for own cache, large files, downloads,
       foreign caches, unused apps, and duplicate acquisition.
-- [ ] Validate typed duplicate acquisition with host tests, Android build, and
+- [x] Validate typed duplicate acquisition with host tests, Android build, and
       real-device logs; confirm the unused-app outcome log at the stage boundary.
-- [ ] Confirm the Compose-independent Rust presentation and list projection host tests and Clippy on the clean worktree.
+- [x] Confirm the Compose-independent Rust presentation and list projection host tests and Clippy on the clean worktree.
 - [x] Validate the diagnostic JNI Kotlin-versus-Rust list projection comparison on the physical device; 24 comparisons passed across four sort modes and six queries, using one shared snapshot. Kotlin remains the renderer.
 - [x] Consume validated Rust section availability in Compose while preserving Kotlin record ownership and the null-model fallback.
 - [x] Expose Rust aggregate availability/completion/record-count metadata through AnalysisResult while preserving explicit fallback semantics.
-- [ ] Validate aggregate consumption with host formatting/tests/Clippy, Android build, and physical-device logs.
+- [x] Validate aggregate consumption with host formatting/tests/Clippy, Android build, and physical-device logs.
 - [ ] Remove duplicate Kotlin result ownership only after record parity and
-      rollback coverage are complete.
+      rollback coverage are complete; Kotlin still owns the Android-facing
+      records and authoritative acquisition/fallback.
+
+### Phase B remaining work
+
+- [x] Retain a managed native snapshot lease across Analysis result caching,
+      search/sort updates, deletion, and cache replacement/invalidation paths.
+- [x] Consume Rust-backed full-list and visible-row projections for large
+      files, duplicate groups, duplicate cleanup candidates, and unused apps.
+- [x] Consume Rust duplicate summary aggregates and post-deletion snapshot
+      pruning after Kotlin's Android deletion operation succeeds.
+- [x] Show the exact duplicate cleanup candidate files in the confirmation UI;
+      the preview and deletion use the same candidate collection.
+- [x] Validate real MediaStore duplicate fixtures, including identical small
+      files, large-file full-hash verification, and different-content rejection.
+- [x] Propagate coroutine cancellation through the Kotlin/JNI verifier path;
+      host cancellation tests and existing Android cancellation instrumentation
+      passed.
+- [x] Add and run Android descriptor-open failure instrumentation; host tests
+      cover open failures, short reads, full-hash open failures, and full-hash
+      short reads. Connected Android instrumentation passed.
+- [ ] Add Android full-hash failure injection coverage and validate the
+      incomplete native result is rejected while Kotlin fallback remains safe.
+- [ ] Remove duplicate Kotlin result ownership only after record parity,
+      rollback coverage, and failure-path validation are complete.
 
 ### Phase C: Rust-owned application state
 
