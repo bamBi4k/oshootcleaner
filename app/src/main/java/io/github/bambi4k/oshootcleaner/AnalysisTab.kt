@@ -1055,7 +1055,11 @@ fun AnalysisTab(theme: ThemeSpec) {
                                 )
                             }
 
-                            result = pruneDeleted(result, deleted)
+                            val updatedResult = pruneDeleted(result, deleted)
+                            result = updatedResult
+                            if (updatedResult != null) {
+                                AnalysisResultCache.put(dupeScope, updatedResult)
+                            }
                             clearSelection()
                         }
                     }
@@ -1273,13 +1277,85 @@ private fun lastScanLabel(timestampMs: Long): String {
 
 private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): AnalysisResult? {
     if (current == null) return null
-    val newBig = current.bigFiles.filter { !deletedUris.contains(it.uri) }
-    val newGroups = current.duplicateGroups.mapNotNull { group ->
-        val remaining = group.files.filter { !deletedUris.contains(it.uri) }
-        if (remaining.size < 2) null
-        else group.copy(files = remaining)
+
+    val deletedUriStrings = deletedUris.mapTo(HashSet()) { it.toString() }
+    val expectedBigFiles = current.bigFiles.filterNot { it.uri in deletedUris }
+    val expectedDuplicateGroups = current.duplicateGroups.mapNotNull { group ->
+        val remaining = group.files.filterNot { it.uri in deletedUris }
+        if (remaining.size < 2) null else group.copy(files = remaining)
     }
-    return current.copy(bigFiles = newBig, duplicateGroups = newGroups)
+
+    val lease = current.nativeSnapshotLease
+    if (lease != null) {
+        val projection = runCatching { lease.pruneDeleted(deletedUriStrings) }
+            .onFailure { error ->
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Analysis deletion projection threw; using Kotlin fallback",
+                    error,
+                )
+            }
+            .getOrNull()
+
+        if (projection != null) {
+            val projectedBigFiles = mapProjectionIndices(
+                projection.bigFileIndices,
+                current.bigFiles,
+            )
+            val projectedDuplicateGroups = ArrayList<DuplicateGroup>(
+                projection.duplicateGroups.size,
+            )
+            var valid = projectedBigFiles != null
+            for (row in projection.duplicateGroups) {
+                if (!valid || row.groupIndex !in current.duplicateGroups.indices) {
+                    valid = false
+                    break
+                }
+                val sourceGroup = current.duplicateGroups[row.groupIndex]
+                val files = mapProjectionIndices(row.fileIndices, sourceGroup.files)
+                if (files == null || files.size < 2) {
+                    valid = false
+                    break
+                }
+                projectedDuplicateGroups += sourceGroup.copy(files = files)
+            }
+
+            if (
+                valid &&
+                projectedBigFiles == expectedBigFiles &&
+                projectedDuplicateGroups == expectedDuplicateGroups
+            ) {
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    "Analysis deletion projection parity PASSED: largeFiles=${projectedBigFiles.size}, duplicateGroups=${projectedDuplicateGroups.size}, deletedUris=${deletedUris.size}, snapshot=updated",
+                )
+                return current.copy(
+                    bigFiles = projectedBigFiles,
+                    duplicateGroups = projectedDuplicateGroups,
+                )
+            }
+
+            android.util.Log.w(
+                "RustNativeBridge",
+                "Analysis deletion projection parity FAILED; using Kotlin fallback",
+            )
+        } else {
+            android.util.Log.w(
+                "RustNativeBridge",
+                "Analysis deletion projection unavailable; using Kotlin fallback",
+            )
+        }
+
+        // The native call may have updated the snapshot before a wire/parser
+        // failure. Retire the lease so later projections cannot use stale state.
+        lease.close()
+    }
+
+    return current.copy(
+        bigFiles = expectedBigFiles,
+        duplicateGroups = expectedDuplicateGroups,
+        nativeSnapshotLease = null,
+    )
 }
 
 @Composable
