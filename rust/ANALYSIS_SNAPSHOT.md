@@ -2,8 +2,8 @@
 
 **Branch:** `experimental-rust`  
 **Status date:** 2026-12-23  
-**Current milestone:** incremental Rust-owned Analysis snapshot population  
-**Production authority:** Kotlin owns Android records and Compose rendering; Rust now supplies validated Analysis search and sort projections.
+**Current milestone:** Rust-owned Analysis list and post-deletion state projections  
+**Production authority:** Kotlin owns Android framework access and Compose rendering; Rust supplies validated Analysis search, sort, and post-deletion state projections.
 
 This document is the working migration map for the Rust branch. It records what has
 been implemented, what has been validated on the host/device, the intended end
@@ -608,6 +608,7 @@ user's device run: 24 list comparisons passed and the live projection source
 was `RUST`. The visible-large-file projection extension was subsequently confirmed
 on the physical device: 24 list comparisons passed and the live source was
 `RUST`. The visible-duplicate-row extension was committed and device-confirmed
-by the subsequent 24-comparison parity run. The duplicate-cleanup candidate
-projection is now implemented and awaits fresh host tests, Clippy, Android
-build, and device validation.
+by the subsequent 24-comparison parity run. The duplicate-cleanup candidate projection was validated on 2026-12-23:
+all six Rust unit tests, all benchmark cases, Clippy, the Android build, and
+the device's 24-comparison list parity suite passed. The post-deletion state
+projection is the next validation checkpoint.
