@@ -713,12 +713,14 @@ internal object RustNativeBridge {
     fun setAnalysisSnapshotDownloads(
         handle: Long, count: Long, totalBytes: Long, oldestTimestampMs: Long,
         sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
+        hasData: Boolean = sectionStatus == SNAPSHOT_COMPLETE ||
+            sectionStatus == SNAPSHOT_PARTIAL || sectionStatus == SNAPSHOT_FAILED,
     ): Int = if (handle <= 0L) STATUS_INVALID_HANDLE
     else if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
         count < 0L || totalBytes < 0L || oldestTimestampMs < 0L
     ) STATUS_INVALID_ARGUMENT
     else nativeSetAnalysisSnapshotDownloads(
-        handle, count, totalBytes, oldestTimestampMs, sectionStatus, failedItems,
+        handle, count, totalBytes, oldestTimestampMs, hasData, sectionStatus, failedItems,
     )
 
     fun setAnalysisSnapshotLargeFiles(
