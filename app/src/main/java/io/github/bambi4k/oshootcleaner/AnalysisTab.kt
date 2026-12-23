@@ -1488,15 +1488,15 @@ private suspend fun scanEverything(
         val downloads = downloadsAcquisition.data ?: DownloadsInfo(0, 0L, 0L)
 
         onProgress(0.5f, context.getString(R.string.analysis_progress_dupes))
-        val dupes = trackedStage(
+        val duplicatesAcquisition = trackedStage(
             RustNativeBridge.ANALYSIS_STAGE_DUPLICATES,
-            commitSnapshot = { value ->
+            commitSnapshot = { acquisition ->
                 recordSnapshotSection("duplicates") {
-                    RustNativeBridge.writeAnalysisSnapshotDuplicates(snapshotHandle, value)
+                    RustNativeBridge.writeAnalysisSnapshotDuplicates(snapshotHandle, acquisition)
                 }
             },
         ) {
-            val dupesRaw = DuplicateFinder.findDuplicates(
+            val acquisition = DuplicateFinder.findDuplicatesAcquisition(
                 context = context,
                 scope = scope,
                 onProgress = { scanned, total ->
@@ -1507,17 +1507,26 @@ private suspend fun scanEverything(
                     )
                 }
             )
-
-            // DuplicateFinder already returns verified groups; only defensive URI dedupe.
-            onProgress(0.85f, context.getString(R.string.analysis_progress_dupes))
-            dupesRaw.mapNotNull { group ->
+            val groups = acquisition.data?.mapNotNull { group ->
                 val distinctFiles = group.files
                     .filter { it.sizeBytes > 0L }
                     .distinctBy { it.uri.toString() }
-                if (distinctFiles.size < 2) return@mapNotNull null
-                group.copy(files = distinctFiles)
+                if (distinctFiles.size < 2) null else group.copy(files = distinctFiles)
+            }
+            if (groups == null) acquisition
+            else when (acquisition.status) {
+                AnalysisSectionStatus.PARTIAL -> AnalysisAcquisition.partial(groups, acquisition.failedItems)
+                AnalysisSectionStatus.FAILED -> AnalysisAcquisition.failed(groups)
+                else -> AnalysisAcquisition.complete(groups)
             }
         }
+        android.util.Log.i(
+            "RustNativeBridge",
+            "Duplicate acquisition: status=${duplicatesAcquisition.status}, " +
+                "groups=${duplicatesAcquisition.data?.size ?: 0}, " +
+                "failedItems=${duplicatesAcquisition.failedItems}"
+        )
+        val dupes = duplicatesAcquisition.data.orEmpty()
 
         onProgress(0.88f, context.getString(R.string.analysis_progress_unused))
         val unusedAcquisition = trackedStage(
@@ -1584,6 +1593,7 @@ private suspend fun scanEverything(
                     cacheAcquisition = cacheAcquisition,
                     largeFilesAcquisition = bigAcquisition,
                     unusedAppsAcquisition = unusedAcquisition,
+                    duplicatesAcquisition = duplicatesAcquisition,
                 )
             }.onFailure { error ->
                 android.util.Log.w("RustNativeBridge", "Analysis snapshot parity check threw", error)
