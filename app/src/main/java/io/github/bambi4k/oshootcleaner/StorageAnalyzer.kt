@@ -608,15 +608,16 @@ object StorageAnalyzer {
                             "rust=${rust?.contentToString() ?: "unavailable"}, consumed=0"
                     )
                 } else {
-                    rustResult = DownloadsInfo(
+                    val validatedRustResult = DownloadsInfo(
                         count = rust[0].toInt(),
                         totalBytes = rust[1],
                         oldestTimestampMs = rust[2]
                     )
+                    rustResult = validatedRustResult
                     android.util.Log.i(
                         "RustNativeBridge",
                         "Download aggregation parity PASSED: rows=${rows.size}, " +
-                            "totalBytes=${rustResult.totalBytes}, consumed=1"
+                            "totalBytes=${validatedRustResult.totalBytes}, consumed=1"
                     )
                 }
             } else {
