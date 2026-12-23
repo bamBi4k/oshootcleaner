@@ -211,9 +211,8 @@ object DuplicateFinder {
     }
 
     /**
-     * Compares Rust candidate groups with the existing Kotlin grouping using
-     * the same filtered MediaStore snapshot. This is diagnostic only: Kotlin
-     * groups continue into content verification and remain authoritative.
+     * Compares Rust candidate groups with Kotlin's grouping using the same
+     * filtered MediaStore snapshot. Kotlin remains the fallback if parity fails.
      */
     private fun logNativeCandidateParity(
         entries: List<Entry>,
@@ -393,9 +392,9 @@ object DuplicateFinder {
     }
 
     /**
-     * Compares the complete native verified-group metadata against the exact
-     * Kotlin publication order. Unlike candidate parity, this intentionally
-     * checks member order, group order, size, and wasted bytes.
+     * Compares complete native verified-group metadata against Kotlin's
+     * publication order, including member order, group order, size, and wasted
+     * bytes. A true result permits the validated native groups to be consumed.
      */
     private fun logNativeContentParity(
         entries: List<Entry>,
