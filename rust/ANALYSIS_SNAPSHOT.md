@@ -299,6 +299,11 @@ the failure count is zero, and exact group parity passes.
       short reads. Connected Android instrumentation passed.
 - [ ] Add Android full-hash failure injection coverage and validate the
       incomplete native result is rejected while Kotlin fallback remains safe.
+      Instrumentation coverage is implemented on this branch: it injects a
+      failure on the second descriptor open for a 300 KB MediaStore duplicate,
+      exercises the production duplicate scan, and asserts Kotlin still
+      publishes the complete duplicate group. The result-acceptance gate has
+      a direct instrumentation assertion. Pending host/build/device execution.
 - [ ] Remove duplicate Kotlin result ownership only after record parity,
       rollback coverage, and failure-path validation are complete.
 
