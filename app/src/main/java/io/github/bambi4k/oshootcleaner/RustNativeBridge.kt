@@ -1781,6 +1781,9 @@ internal object RustNativeBridge {
     }
 
     // Full Analysis screen lifecycle. Stage IDs follow the exact scanEverything order.
+    const val ANALYSIS_SECTION_LARGE_FILES = 1
+    const val ANALYSIS_SECTION_DUPLICATES = 3
+
     const val ANALYSIS_STAGE_OWN_CACHE = 1
     const val ANALYSIS_STAGE_LARGE_FILES = 2
     const val ANALYSIS_STAGE_DOWNLOADS = 3
