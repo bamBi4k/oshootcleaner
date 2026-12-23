@@ -1,7 +1,7 @@
 # OhShootCleaner Rust Migration Status
 
 **Branch:** `experimental-rust`  
-**Status date:** 2026-12-22  
+**Status date:** 2026-12-23  
 **Current milestone:** incremental Rust-owned Analysis snapshot population  
 **Production authority:** Kotlin remains authoritative; Rust is diagnostic and parity-checked.
 
@@ -146,9 +146,10 @@ its duplicate verification representation uses intermediate indices.
 
 ### In progress: incremental snapshot population
 
-The latest source change introduces a single Rust snapshot handle at the start
-of the full Analysis run. After each Kotlin/Android acquisition stage returns,
-the corresponding section is copied into Rust immediately:
+The incremental implementation creates one Rust snapshot handle at the start
+of the full Analysis run. For each stage, the Android/Kotlin acquisition runs
+first, then its completed data is copied into Rust, and only after that does
+the Rust run lifecycle mark the stage complete:
 
 1. Own cache
 2. Large files
@@ -157,13 +158,20 @@ the corresponding section is copied into Rust immediately:
 5. Unused apps
 6. Foreign caches
 
-The same handle is read back and compared with the completed Kotlin
-`AnalysisResult` at the end. The handle is destroyed with the run. Section
-write failures are logged and do not interrupt or replace the existing Kotlin
-scan result. This keeps the migration diagnostic-only.
+This ordering means a completed lifecycle stage also has a corresponding
+snapshot commit attempt. The snapshot writer is diagnostic/best-effort:
+conversion or JNI write exceptions are logged and do not replace or interrupt
+the Kotlin result. The same handle is read back and compared with the completed
+Kotlin `AnalysisResult` at the end, then destroyed with the run.
 
-**Important:** this incremental implementation is committed but still awaits
-the next local host/build/device validation. Do not mark this row complete
+The Kotlin integration also guards snapshot creation, permission transfer,
+section writes, final readback, and snapshot cleanup so diagnostic failures do
+not become production scan failures. The registry now has a host test that
+commits all six sections sequentially and verifies that earlier sections remain
+available as later sections are added.
+
+**Important:** these source and host-test changes are committed but still await
+the next local host/build/device validation. Do not mark the milestone complete
 until the user has run the commands in Section 7 and provided successful
 output.
 
@@ -231,6 +239,8 @@ collection size alone.
 - [x] Add JNI snapshot transfer, summary and versioned readback.
 - [x] Validate a full transfer/readback round-trip on the physical Android device.
 - [ ] Validate incremental per-stage snapshot population on host and device.
+      A sequential six-section registry test has been added but is not yet
+      locally executed.
 - [ ] Add explicit section outcomes and failed-item counts at acquisition boundaries.
 - [ ] Make Rust snapshot reads the source for Analysis presentation models while
       Kotlin still renders them.
@@ -292,11 +302,17 @@ For the incremental milestone, expected log sequence includes:
 ```text
 Analysis snapshot created: handle=...
 Analysis snapshot section committed: section=own_cache
+Analysis run stage completed: stage=1, completed=1/6, status=1
 Analysis snapshot section committed: section=large_files
+Analysis run stage completed: stage=2, completed=2/6, status=1
 Analysis snapshot section committed: section=downloads
+Analysis run stage completed: stage=3, completed=3/6, status=1
 Analysis snapshot section committed: section=duplicates
+Analysis run stage completed: stage=4, completed=4/6, status=1
 Analysis snapshot section committed: section=unused_apps
+Analysis run stage completed: stage=5, completed=5/6, status=1
 Analysis snapshot section committed: section=foreign_caches
+Analysis run stage completed: stage=6, completed=6/6, status=1
 Analysis run lifecycle PASSED: stages=6
 Analysis snapshot incremental round-trip PASSED: sections=6, records=..., fullyComplete=1, readback=matched
 ```
@@ -327,8 +343,11 @@ A missing success line is not a pass.
 
 - Last user-confirmed device validation before the incremental change:
   snapshot round-trip passed, six sections, 140 records, readback matched.
-- Incremental snapshot writer and scan-stage hooks are now committed on
-  `experimental-rust`, but await local compilation and device validation.
+- Incremental snapshot writers now commit before each Rust lifecycle stage is
+  marked complete. Best-effort guards isolate diagnostic failures from the
+  Kotlin production scan.
+- A sequential six-section registry test has been added. The updated Kotlin,
+  Rust test, Android build, and device path still await local validation.
 - Kotlin remains the production source of the visible Analysis result.
 - The next milestone after incremental validation is explicit per-section
   acquisition outcomes, followed by reading Analysis presentation data from the
