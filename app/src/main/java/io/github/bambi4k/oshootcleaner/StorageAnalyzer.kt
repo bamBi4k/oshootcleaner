@@ -354,34 +354,67 @@ object StorageAnalyzer {
         return out
     }
 
-    fun downloadsInfo(context: Context): DownloadsInfo {
+    fun downloadsInfo(context: Context): DownloadsInfo =
+        downloadsInfoAcquisition(context).data ?: DownloadsInfo(0, 0L, 0L)
+
+    fun downloadsInfoAcquisition(context: Context): AnalysisAcquisition<DownloadsInfo> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return AnalysisAcquisition.unsupported()
+        }
+
+        val uri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(
+            MediaStore.Downloads.SIZE,
+            MediaStore.Downloads.DATE_ADDED
+        )
         var count = 0
         var total = 0L
         var oldest = Long.MAX_VALUE
+        var failedItems = 0L
         val diagnosticRows = if (BuildConfig.RUST_ANDROID_ENABLED) {
             ArrayList<Pair<Long, Long>>()
         } else null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val uri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-            val projection = arrayOf(
-                MediaStore.Downloads.SIZE,
-                MediaStore.Downloads.DATE_ADDED
-            )
-            try {
-                context.contentResolver.query(uri, projection, null, null, null)?.use { c ->
-                    val sizeCol = c.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
-                    val dateCol = c.getColumnIndexOrThrow(MediaStore.Downloads.DATE_ADDED)
-                    while (c.moveToNext()) {
-                        val s = c.getLong(sizeCol)
+
+        try {
+            val cursor = context.contentResolver.query(uri, projection, null, null, null)
+                ?: return AnalysisAcquisition.failed()
+            cursor.use { c ->
+                val sizeCol = c.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
+                val dateCol = c.getColumnIndexOrThrow(MediaStore.Downloads.DATE_ADDED)
+                while (true) {
+                    val hasNext = try {
+                        c.moveToNext()
+                    } catch (error: SecurityException) {
+                        if (count > 0 || failedItems > 0L) {
+                            failedItems++
+                            break
+                        }
+                        return AnalysisAcquisition.permissionDenied()
+                    } catch (_: Exception) {
+                        if (count > 0 || failedItems > 0L) failedItems++
+                        else return AnalysisAcquisition.failed()
+                        break
+                    }
+                    if (!hasNext) break
+
+                    try {
+                        val size = c.getLong(sizeCol)
                         val dateAddedSeconds = c.getLong(dateCol)
-                        val d = dateAddedSeconds * 1000L
+                        val timestampMs = dateAddedSeconds * 1000L
                         count++
-                        total += s
-                        if (d < oldest) oldest = d
-                        diagnosticRows?.add(s to dateAddedSeconds)
+                        total += size
+                        if (timestampMs < oldest) oldest = timestampMs
+                        diagnosticRows?.add(size to dateAddedSeconds)
+                    } catch (_: Exception) {
+                        failedItems++
                     }
                 }
-            } catch (_: Exception) { }
+            }
+        } catch (error: SecurityException) {
+            return AnalysisAcquisition.permissionDenied()
+        } catch (_: Exception) {
+            if (count == 0 && failedItems == 0L) return AnalysisAcquisition.failed()
+            failedItems++
         }
 
         val result = DownloadsInfo(
@@ -448,7 +481,18 @@ object StorageAnalyzer {
             }
         }
 
-        return result
+        val acquisition = if (failedItems == 0L) {
+            AnalysisAcquisition.complete(result)
+        } else {
+            AnalysisAcquisition.partial(result, failedItems)
+        }
+        if (BuildConfig.RUST_ANDROID_ENABLED) {
+            android.util.Log.i(
+                "RustNativeBridge",
+                "Download acquisition: status=${acquisition.status}, rows=${result.count}, failedItems=${acquisition.failedItems}"
+            )
+        }
+        return acquisition
     }
 
     fun foreignCaches(
