@@ -114,7 +114,7 @@ migration history.
 | Battery percentage trend | Rust trend estimator and persisted history replay | Device parity passed; available trend and confidence reached 1000 permille |
 | Full Analysis run lifecycle | One ordered six-stage lifecycle, cancellation and progress | Device run completed all six stages |
 | App-facing analysis data model | Owned, Android-independent Rust representation of all six Analysis sections | Host unit tests and Clippy passed |
-| Analysis presentation projection | Renderer-neutral snapshot metadata and Compose-equivalent searchable list indices | Implemented; host tests and Clippy pending |
+| Analysis presentation projection | Renderer-neutral snapshot metadata and Compose-equivalent searchable list indices | Device projection parity passed across 24 comparisons; host test/Clippy confirmation still pending |
 | Snapshot registry | Opaque handles, per-snapshot locking, update/read/replace/destroy | Host unit tests and Clippy passed |
 | Snapshot JNI transfer/readback | Deep-copy transfer and versioned readback with Kotlin field-by-field comparison | Device round-trip passed: six sections, 141 records, readback matched |
 
@@ -126,6 +126,8 @@ Large-file acquisition: status=COMPLETE, rows=83, failedItems=0
 Analysis run lifecycle PASSED: stages=6
 Analysis snapshot incremental round-trip PASSED: sections=6, records=141,
     fullyComplete=1, readback=matched
+Analysis list projection parity PASSED: comparisons=24, sortModes=4,
+    queries=6, snapshot=shared
 ```
 
 The exact record count is device/data dependent; 141 is the count in that
@@ -263,8 +265,8 @@ back to the content URI before declaring a verification failure.
       foreign caches, unused apps, and duplicate acquisition.
 - [ ] Validate typed duplicate acquisition with host tests, Android build, and
       real-device logs; confirm the unused-app outcome log at the stage boundary.
-- [ ] Validate the Compose-independent Rust presentation and list projections with host tests and Clippy.
-- [ ] Validate the diagnostic JNI Kotlin-versus-Rust list projection comparison on the physical device; Kotlin remains the renderer.
+- [ ] Confirm the Compose-independent Rust presentation and list projection host tests and Clippy on the clean worktree.
+- [x] Validate the diagnostic JNI Kotlin-versus-Rust list projection comparison on the physical device; 24 comparisons passed across four sort modes and six queries, using one shared snapshot. Kotlin remains the renderer.
 - [ ] Make Rust snapshot reads the source for Analysis presentation models while
       Kotlin still renders them.
 - [ ] Remove duplicate Kotlin result ownership only after parity and rollback
