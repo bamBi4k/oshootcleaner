@@ -542,9 +542,10 @@ object DuplicateFinder {
     private fun fpFile(file: File, size: Long): String? = try {
         val md = MessageDigest.getInstance("SHA-256")
         val complete = FileInputStream(file).use { input -> readFingerprint(input, md, size) }
-        if (!complete) return null
-        val hex = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        if (hex == EMPTY_SHA256) null else hex
+        if (complete) {
+            val hex = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            if (hex == EMPTY_SHA256) null else hex
+        } else null
     } catch (_: Exception) { null }
 
     private fun fpUri(context: Context, uri: Uri, size: Long): String? = try {
@@ -553,9 +554,10 @@ object DuplicateFinder {
             val complete = FileInputStream(pfd.fileDescriptor).use { fis ->
                 readFingerprint(fis, md, size)
             }
-            if (!complete) return null
-            val hex = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            if (hex == EMPTY_SHA256) null else hex
+            if (complete) {
+                val hex = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                if (hex == EMPTY_SHA256) null else hex
+            } else null
         }
     } catch (_: Exception) { null }
 
