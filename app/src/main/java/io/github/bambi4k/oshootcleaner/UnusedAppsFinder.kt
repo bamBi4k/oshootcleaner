@@ -32,14 +32,25 @@ object UnusedAppsFinder {
         context: Context,
         thresholdDays: Int = 60,
     ): AnalysisAcquisition<UnusedAppsResult> {
+        fun unavailable(status: AnalysisSectionStatus): AnalysisAcquisition<UnusedAppsResult> {
+            android.util.Log.i(
+                "RustNativeBridge",
+                "Unused-app acquisition: status=$status, entries=0, failedItems=0"
+            )
+            return when (status) {
+                AnalysisSectionStatus.PERMISSION_DENIED -> AnalysisAcquisition.permissionDenied()
+                else -> AnalysisAcquisition.failed()
+            }
+        }
+
         val usageAccess = try {
             hasUsageAccess(context)
         } catch (error: SecurityException) {
             android.util.Log.w("UnusedAppsFinder", "Usage access check denied", error)
-            return AnalysisAcquisition.permissionDenied()
+            return unavailable(AnalysisSectionStatus.PERMISSION_DENIED)
         } catch (error: Exception) {
             android.util.Log.w("UnusedAppsFinder", "Usage access check failed", error)
-            return AnalysisAcquisition.failed()
+            return unavailable(AnalysisSectionStatus.FAILED)
         }
         if (!usageAccess) return AnalysisAcquisition.permissionDenied()
 
@@ -194,11 +205,16 @@ object UnusedAppsFinder {
             insufficientHistory = false,
             daysOfHistoryAvailable = 365
         )
-        return if (failedItems > 0L) {
+        val acquisition = if (failedItems > 0L) {
             AnalysisAcquisition.partial(result, failedItems)
         } else {
             AnalysisAcquisition.complete(result)
         }
+        android.util.Log.i(
+            "RustNativeBridge",
+            "Unused-app acquisition: status=${acquisition.status}, entries=${sorted.size}, failedItems=$failedItems"
+        )
+        return acquisition
     }
 
     /**
