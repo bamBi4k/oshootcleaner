@@ -333,7 +333,7 @@ object StorageAnalyzer {
             out.forEachIndexed { index, file ->
                 firstIndexByUri.putIfAbsent(file.uri, index)
             }
-            val expectedIndices = result.mapNotNull { firstIndexByUri[it.uri] }.toIntArray()
+            val expectedIndices = kotlinResult.mapNotNull { firstIndexByUri[it.uri] }.toIntArray()
             val applyLegacyVolumeScope =
                 scope != null && (scope.includeInternal || scope.includeSdCard)
             val includeInternal = !applyLegacyVolumeScope || scope!!.includeInternal
@@ -356,7 +356,7 @@ object StorageAnalyzer {
             } catch (error: Throwable) {
                 android.util.Log.w(
                     "RustNativeBridge",
-                    "Large-file metadata diagnostic unavailable: ${error.javaClass.simpleName}"
+                    "Large-file aggregation unavailable: ${error.javaClass.simpleName}"
                 )
                 null
             }
