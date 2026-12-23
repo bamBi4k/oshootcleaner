@@ -22,6 +22,7 @@ pub struct AnalysisDeletionGroupRows {
 pub struct AnalysisDeletionProjection {
     pub big_file_indices: Vec<usize>,
     pub duplicate_groups: Vec<AnalysisDeletionGroupRows>,
+    pub record_count: u64,
 }
 
 /// Removes deleted URIs from the cached Analysis snapshot.
@@ -83,6 +84,7 @@ pub fn prune_analysis_snapshot(
     AnalysisDeletionProjection {
         big_file_indices,
         duplicate_groups,
+        record_count: snapshot.record_count(),
     }
 }
 
