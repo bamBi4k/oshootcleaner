@@ -118,6 +118,7 @@ class RustSessionCancellationTest {
         val bytes = ByteArray(300_000) { (it % 251).toByte() }
         val relativePath = "Download/OhShootRustFullHashFailure/"
         val insertedUris = mutableListOf<Uri>()
+        var secondMediaId: String? = null
         val openCounts = ConcurrentHashMap<String, AtomicInteger>()
         val injectedFailure = AtomicBoolean(false)
         val acquisition = try {
@@ -133,7 +134,7 @@ class RustSessionCancellationTest {
                 relativePath,
                 bytes,
             ).also(insertedUris::add)
-            val secondId = secondUri.lastPathSegment
+            secondMediaId = secondUri.lastPathSegment
             DuplicateFinder.findDuplicatesAcquisitionWithDescriptorProviderForTest(
                 context = context,
                 scope = DuplicateScope.DEFAULT.copy(
@@ -147,7 +148,7 @@ class RustSessionCancellationTest {
                 descriptorProvider = { _, uri ->
                     val key = uri.toString()
                     val count = openCounts.computeIfAbsent(key) { AtomicInteger() }.incrementAndGet()
-                    if (uri.lastPathSegment == secondId && count == 2) {
+                    if (uri.lastPathSegment == secondMediaId && count == 2) {
                         injectedFailure.set(true)
                         -1
                     } else {
@@ -160,7 +161,12 @@ class RustSessionCancellationTest {
         }
 
         assertTrue("The second full-hash descriptor open was not injected", injectedFailure.get())
-        assertEquals(2, openCounts[secondUri.toString()]?.get())
+        assertEquals(
+            2,
+            openCounts.entries
+                .filter { Uri.parse(it.key).lastPathSegment == secondMediaId }
+                .sumOf { it.value.get() },
+        )
         assertEquals(AnalysisSectionStatus.COMPLETE, acquisition.status)
         val expectedNames = setOf(
             "OhShootRustFullHashFailure.bin",
