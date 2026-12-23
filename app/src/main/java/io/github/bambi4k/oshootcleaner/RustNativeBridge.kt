@@ -704,7 +704,9 @@ internal object RustNativeBridge {
         sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
     ): Int = if (handle <= 0L) STATUS_INVALID_HANDLE
     else if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
-        appBytes < 0L || appFiles < 0 || externalBytes < 0L || externalFiles < 0
+        appBytes < 0L || appFiles < 0 || externalBytes < 0L || externalFiles < 0 ||
+        (sectionStatus == SNAPSHOT_PARTIAL && failedItems == 0L) ||
+        (sectionStatus != SNAPSHOT_PARTIAL && failedItems != 0L)
     ) STATUS_INVALID_ARGUMENT
     else nativeSetAnalysisSnapshotCache(
         handle, appBytes, appFiles, externalBytes, externalFiles, sectionStatus, failedItems,
@@ -876,6 +878,7 @@ internal object RustNativeBridge {
         generatedAtMs: Long,
         downloadsAcquisition: AnalysisAcquisition<DownloadsInfo>,
         foreignAcquisition: AnalysisAcquisition<List<ForeignCacheInfo>>,
+        cacheAcquisition: AnalysisAcquisition<CacheInfo>,
     ): Boolean {
         fun complete(state: RustAnalysisSectionState) =
             state.status == SNAPSHOT_COMPLETE && state.failedItems == 0L && state.hasData
@@ -883,7 +886,7 @@ internal object RustNativeBridge {
             state.status == outcome.status.snapshotCode &&
                 state.failedItems == outcome.failedItems &&
                 state.hasData == (outcome.data != null)
-        val cacheValue = result.cache
+        val cacheValue = cacheAcquisition.data
         val downloadsValue = downloadsAcquisition.data
         val expectedLarge = result.bigFiles.map {
             RustAnalysisFileSnapshot(it.uri.toString(), it.name, it.path, it.location,
@@ -905,10 +908,11 @@ internal object RustNativeBridge {
         return generatedAtMs == this.generatedAtMs &&
             hasAllFilesAccess == result.hasAllFilesAccess &&
             hasUsageAccess == result.hasUsageAccess &&
-            complete(cacheState) && cache?.contentEquals(longArrayOf(
-                cacheValue.appCacheBytes, cacheValue.appCacheFiles.toLong(),
+            matchesOutcome(cacheState, cacheAcquisition) &&
+            (if (cacheState.hasData) cache?.contentEquals(longArrayOf(
+                requireNotNull(cacheValue).appCacheBytes, cacheValue.appCacheFiles.toLong(),
                 cacheValue.externalCacheBytes, cacheValue.externalCacheFiles.toLong(),
-            )) == true &&
+            )) == true else cache == null) &&
             complete(largeFilesState) && largeFiles == expectedLarge &&
             matchesOutcome(downloadsState, downloadsAcquisition) &&
             (if (downloadsState.hasData) downloads?.contentEquals(longArrayOf(
@@ -927,9 +931,21 @@ internal object RustNativeBridge {
     // Incremental writes: each acquisition stage commits its section as soon as
     // Kotlin's Android-backed query returns. Rust owns the copied section data
     // while later stages are still running.
+    fun writeAnalysisSnapshotCache(
+        handle: Long,
+        acquisition: AnalysisAcquisition<CacheInfo>,
+    ): Int {
+        val value = acquisition.data ?: CacheInfo(0L, 0, 0L, 0)
+        return setAnalysisSnapshotCache(
+            handle, value.appCacheBytes, value.appCacheFiles,
+            value.externalCacheBytes, value.externalCacheFiles,
+            sectionStatus = acquisition.status.snapshotCode,
+            failedItems = acquisition.failedItems,
+        )
+    }
+
     fun writeAnalysisSnapshotCache(handle: Long, value: CacheInfo): Int =
-        setAnalysisSnapshotCache(handle, value.appCacheBytes, value.appCacheFiles,
-            value.externalCacheBytes, value.externalCacheFiles)
+        writeAnalysisSnapshotCache(handle, AnalysisAcquisition.complete(value))
 
     fun writeAnalysisSnapshotLargeFiles(handle: Long, rows: List<BigFile>): Int =
         setAnalysisSnapshotLargeFiles(handle,
@@ -1012,11 +1028,14 @@ internal object RustNativeBridge {
             AnalysisAcquisition.complete(result.downloads),
         foreignAcquisition: AnalysisAcquisition<List<ForeignCacheInfo>> =
             AnalysisAcquisition.complete(result.foreignCaches),
+        cacheAcquisition: AnalysisAcquisition<CacheInfo> =
+            AnalysisAcquisition.complete(result.cache),
     ): LongArray? {
         if (handle <= 0L) return null
         val readback = readAnalysisSnapshot(handle) ?: return null
         if (!readback.matches(
                 result, generatedAtMs, downloadsAcquisition, foreignAcquisition,
+                cacheAcquisition,
             )
         ) return null
         val summary = analysisSnapshotSummary(handle) ?: return null
@@ -1025,10 +1044,14 @@ internal object RustNativeBridge {
         val foreignRows = foreignAcquisition.data.orEmpty()
         val foreignAvailable = foreignAcquisition.status == AnalysisSectionStatus.COMPLETE ||
             foreignAcquisition.status == AnalysisSectionStatus.PARTIAL
-        val expectedAvailableSections = 4L +
+        val cacheAvailable = cacheAcquisition.status == AnalysisSectionStatus.COMPLETE ||
+            cacheAcquisition.status == AnalysisSectionStatus.PARTIAL
+        val expectedAvailableSections = 3L +
+            (if (cacheAvailable) 1L else 0L) +
             (if (downloadsAvailable) 1L else 0L) +
             (if (foreignAvailable) 1L else 0L)
         val expectedFullyComplete = if (
+            cacheAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             downloadsAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             foreignAcquisition.status == AnalysisSectionStatus.COMPLETE
         ) 1L else 0L
@@ -1128,6 +1151,7 @@ internal object RustNativeBridge {
                     generatedAtMs,
                     AnalysisAcquisition.complete(result.downloads),
                     AnalysisAcquisition.complete(result.foreignCaches),
+                    AnalysisAcquisition.complete(result.cache),
                 )
             ) return null
             val summary = analysisSnapshotSummary(handle) ?: return null
