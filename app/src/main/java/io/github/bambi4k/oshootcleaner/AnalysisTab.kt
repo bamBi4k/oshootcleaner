@@ -1284,6 +1284,10 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
         val remaining = group.files.filterNot { it.uri in deletedUris }
         if (remaining.size < 2) null else group.copy(files = remaining)
     }
+    val expectedRecordCount = expectedBigFiles.size.toLong() +
+        expectedDuplicateGroups.sumOf { group -> group.files.size.toLong() } +
+        current.unusedApps.apps.size.toLong() +
+        current.foreignCaches.size.toLong()
 
     val lease = current.nativeSnapshotLease
     if (lease != null) {
@@ -1324,7 +1328,8 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
                 valid &&
                 projectedBigFiles != null &&
                 projectedBigFiles == expectedBigFiles &&
-                projectedDuplicateGroups == expectedDuplicateGroups
+                projectedDuplicateGroups == expectedDuplicateGroups &&
+                projection.recordCount == expectedRecordCount
             ) {
                 android.util.Log.i(
                     "RustNativeBridge",
@@ -1333,6 +1338,7 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
                 return current.copy(
                     bigFiles = projectedBigFiles,
                     duplicateGroups = projectedDuplicateGroups,
+                    presentation = current.presentation?.copy(recordCount = projection.recordCount),
                 )
             }
 
@@ -1355,6 +1361,7 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
     return current.copy(
         bigFiles = expectedBigFiles,
         duplicateGroups = expectedDuplicateGroups,
+        presentation = current.presentation?.copy(recordCount = expectedRecordCount),
         nativeSnapshotLease = null,
     )
 }
