@@ -264,7 +264,7 @@ back to the content URI before declaring a verification failure.
 - [ ] Validate typed duplicate acquisition with host tests, Android build, and
       real-device logs; confirm the unused-app outcome log at the stage boundary.
 - [ ] Validate the Compose-independent Rust presentation and list projections with host tests and Clippy.
-- [ ] Compare the Rust projection against Kotlin Analysis presentation metadata while Kotlin still renders it.
+- [ ] Validate the diagnostic JNI Kotlin-versus-Rust list projection comparison on the physical device; Kotlin remains the renderer.
 - [ ] Make Rust snapshot reads the source for Analysis presentation models while
       Kotlin still renders them.
 - [ ] Remove duplicate Kotlin result ownership only after parity and rollback
@@ -442,6 +442,17 @@ When Usage Stats history is insufficient, the visible unused-app indices are
 empty because Compose displays the history warning instead of app rows. The
 projection accepts a captured `now_ms` for deterministic age filtering.
 
-This checkpoint does not change production data flow; host tests, Clippy,
-Android build, and device parity comparison are required before Kotlin can
+A diagnostic JNI projection now reads from the same registered snapshot
+handle. Before that handle is destroyed, Kotlin independently calculates the
+expected indices from the authoritative AnalysisResult and compares the
+large-file, duplicate, unused-app, visible-unused-app, and foreign-cache lists.
+The scan runs four sort modes against deterministic empty, matching,
+case-variant, no-match, and data-derived queries. This comparison does not feed
+the renderer or alter production data flow. Duplicate wasted-byte sorting is
+computed from the post-sanitization, post-search file count, matching Kotlin's
+computed DuplicateGroup.wastedBytes property.
+
+The JNI wire format is versioned and returns indices only; it does not copy
+records back to Kotlin. Host tests, Clippy, Android build, and a real-device
+Analysis list projection parity PASSED log are required before Kotlin can
 consume these projected indices.
