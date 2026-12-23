@@ -151,27 +151,63 @@ object StorageAnalyzer {
         ".wma", ".aiff", ".aif", ".alac", ".amr", ".mid", ".midi", ".mka"
     )
 
-    private fun dirStats(dir: File?): Pair<Long, Int> {
-        if (dir == null || !dir.exists()) return 0L to 0
-        var bytes = 0L
-        var count = 0
-        dir.listFiles()?.forEach { f ->
-            if (f.isDirectory) {
-                val (b, c) = dirStats(f)
-                bytes += b
-                count += c
-            } else {
-                bytes += f.length()
-                count += 1
+    private data class CacheDirectoryStats(
+        val bytes: Long = 0L,
+        val files: Int = 0,
+        val failedItems: Long = 0L,
+    )
+
+    private fun dirStats(dir: File?): CacheDirectoryStats {
+        if (dir == null) return CacheDirectoryStats()
+        return try {
+            if (!dir.exists()) return CacheDirectoryStats()
+            val children = dir.listFiles()
+                ?: return CacheDirectoryStats(failedItems = 1L)
+            var bytes = 0L
+            var files = 0
+            var failedItems = 0L
+            for (file in children) {
+                try {
+                    if (file.isDirectory) {
+                        val nested = dirStats(file)
+                        bytes += nested.bytes
+                        files += nested.files
+                        failedItems += nested.failedItems
+                    } else {
+                        bytes += file.length()
+                        files++
+                    }
+                } catch (_: Exception) {
+                    failedItems++
+                }
             }
+            CacheDirectoryStats(bytes, files, failedItems)
+        } catch (_: Exception) {
+            CacheDirectoryStats(failedItems = 1L)
         }
-        return bytes to count
     }
 
-    fun ownCache(context: Context): CacheInfo {
-        val (appBytes, appCount) = dirStats(context.cacheDir)
-        val (extBytes, extCount) = dirStats(context.externalCacheDir)
-        return CacheInfo(appBytes, appCount, extBytes, extCount)
+    fun ownCache(context: Context): CacheInfo =
+        ownCacheAcquisition(context).data ?: CacheInfo(0L, 0, 0L, 0)
+
+    fun ownCacheAcquisition(context: Context): AnalysisAcquisition<CacheInfo> {
+        val app = dirStats(context.cacheDir)
+        val external = dirStats(context.externalCacheDir)
+        val failedItems = app.failedItems + external.failedItems
+        val data = CacheInfo(app.bytes, app.files, external.bytes, external.files)
+        val outcome = if (failedItems == 0L) {
+            AnalysisAcquisition.complete(data)
+        } else {
+            AnalysisAcquisition.partial(data, failedItems)
+        }
+        if (BuildConfig.RUST_ANDROID_ENABLED) {
+            android.util.Log.i(
+                "RustNativeBridge",
+                "Own-cache acquisition: status=" + outcome.status + ", files=" + data.totalFiles +
+                    ", failedItems=" + outcome.failedItems
+            )
+        }
+        return outcome
     }
 
     fun hasAllFilesAccess(): Boolean =
