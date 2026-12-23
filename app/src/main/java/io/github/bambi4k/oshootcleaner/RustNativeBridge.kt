@@ -143,7 +143,7 @@ internal object RustNativeBridge {
     private external fun nativeSetAnalysisSnapshotLargeFiles(
         handle: Long, uris: Array<String>, names: Array<String>, paths: Array<String>,
         locations: Array<String>, sizes: LongArray, media: IntArray, modifiedTimes: LongArray,
-        sectionStatus: Int, failedItems: Long,
+        hasData: Boolean, sectionStatus: Int, failedItems: Long,
     ): Int
     private external fun nativeSetAnalysisSnapshotDuplicates(
         handle: Long, hashes: Array<String>, groupSizes: LongArray, wastedBytes: LongArray,
@@ -737,10 +737,13 @@ internal object RustNativeBridge {
             (sectionStatus != SNAPSHOT_PARTIAL && failedItems != 0L) ||
             names.size != count || paths.size != count || locations.size != count ||
             sizes.size != count || media.size != count || modifiedTimes.size != count ||
+            (hasData != (sectionStatus == SNAPSHOT_COMPLETE || sectionStatus == SNAPSHOT_PARTIAL ||
+                sectionStatus == SNAPSHOT_FAILED)) ||
             sizes.any { it < 0L } || modifiedTimes.any { it < 0L } || media.any { it !in 0..1 }
         ) return STATUS_INVALID_ARGUMENT
         return nativeSetAnalysisSnapshotLargeFiles(
-            handle, uris, names, paths, locations, sizes, media, modifiedTimes, sectionStatus, failedItems,
+            handle, uris, names, paths, locations, sizes, media, modifiedTimes,
+            hasData, sectionStatus, failedItems,
         )
     }
 
@@ -965,6 +968,7 @@ internal object RustNativeBridge {
             rows.map { it.sizeBytes }.toLongArray(),
             rows.map { if (it.isMedia) 1 else 0 }.toIntArray(),
             rows.map { it.modifiedTime }.toLongArray(),
+            hasData = acquisition.data != null,
             sectionStatus = acquisition.status.snapshotCode,
             failedItems = acquisition.failedItems,
         )
