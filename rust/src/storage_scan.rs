@@ -128,10 +128,8 @@ where
     for (size_bytes, timestamp_ms) in rows {
         result.count = result.count.saturating_add(1);
         result.total_bytes = result.total_bytes.saturating_add(size_bytes);
-        oldest_timestamp_ms = Some(
-            oldest_timestamp_ms
-                .map_or(timestamp_ms, |oldest| oldest.min(timestamp_ms)),
-        );
+        oldest_timestamp_ms =
+            Some(oldest_timestamp_ms.map_or(timestamp_ms, |oldest| oldest.min(timestamp_ms)));
     }
     result.oldest_timestamp_ms = oldest_timestamp_ms.unwrap_or(0);
     result
@@ -333,13 +331,31 @@ mod tests {
     fn equal_size_large_files_preserve_input_order() {
         let files = filter_large_files(
             [
-                record("z-first", 100, "DCIM/", StorageVolume::Internal, MediaCategory::Image),
-                record("a-second", 100, "DCIM/", StorageVolume::Internal, MediaCategory::Image),
+                record(
+                    "z-first",
+                    100,
+                    "DCIM/",
+                    StorageVolume::Internal,
+                    MediaCategory::Image,
+                ),
+                record(
+                    "a-second",
+                    100,
+                    "DCIM/",
+                    StorageVolume::Internal,
+                    MediaCategory::Image,
+                ),
             ],
-            LargeFileScope { threshold_bytes: 1, ..LargeFileScope::default() },
+            LargeFileScope {
+                threshold_bytes: 1,
+                ..LargeFileScope::default()
+            },
         );
         assert_eq!(
-            files.iter().map(|file| file.uri.as_str()).collect::<Vec<_>>(),
+            files
+                .iter()
+                .map(|file| file.uri.as_str())
+                .collect::<Vec<_>>(),
             ["z-first", "a-second"]
         );
     }
