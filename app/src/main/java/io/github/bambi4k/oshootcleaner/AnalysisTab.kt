@@ -1278,7 +1278,7 @@ private fun lastScanLabel(timestampMs: Long): String {
 private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): AnalysisResult? {
     if (current == null) return null
 
-    val deletedUriStrings = deletedUris.mapTo(HashSet()) { it.toString() }
+    val deletedUriStrings = deletedUris.mapTo(HashSet<String>()) { it.toString() }
     val expectedBigFiles = current.bigFiles.filterNot { it.uri in deletedUris }
     val expectedDuplicateGroups = current.duplicateGroups.mapNotNull { group ->
         val remaining = group.files.filterNot { it.uri in deletedUris }
