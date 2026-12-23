@@ -8,6 +8,7 @@ mod analysis_snapshot_jni;
 
 pub mod analysis;
 pub mod analysis_data_snapshot;
+pub mod analysis_deletion;
 pub mod analysis_list_projection;
 pub mod analysis_presentation;
 pub mod analysis_data_snapshot_registry;
