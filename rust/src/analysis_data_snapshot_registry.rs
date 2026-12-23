@@ -72,6 +72,22 @@ impl AnalysisDataSnapshotRegistry {
         Ok(snapshot)
     }
 
+    /// Reads one registered snapshot while holding its per-snapshot lock.
+    ///
+    /// The closure cannot retain a reference beyond this call, and the complete
+    /// snapshot is not cloned for read-only projections.
+    pub fn read<T>(
+        &self,
+        handle: u64,
+        read: impl FnOnce(&AnalysisDataSnapshot) -> T,
+    ) -> Result<T, AnalysisDataSnapshotError> {
+        let entry = self.entry(handle)?;
+        let snapshot = entry
+            .lock()
+            .map_err(|_| AnalysisDataSnapshotError::Poisoned)?;
+        Ok(read(&snapshot))
+    }
+
     /// Mutates one registered snapshot while holding its per-snapshot lock.
     ///
     /// The closure cannot retain a reference to the snapshot beyond this call,
@@ -277,6 +293,15 @@ mod tests {
         assert!(completed.is_fully_complete());
         assert_eq!(completed.record_count(), 5);
         assert_eq!(completed.generated_at_ms, 500);
+    }
+
+    #[test]
+    fn read_projects_without_mutating_registered_snapshot() {
+        let registry = AnalysisDataSnapshotRegistry::default();
+        let handle = registry.create(100).unwrap();
+        let generated_at = registry.read(handle, |snapshot| snapshot.generated_at_ms).unwrap();
+        assert_eq!(generated_at, 100);
+        assert_eq!(registry.snapshot(handle).unwrap().generated_at_ms, 100);
     }
 
     #[test]
