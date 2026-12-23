@@ -377,6 +377,16 @@ mod tests {
         assert!(projection.visible_duplicate_groups.iter().all(|row| {
             row.file_indices.len() == DUPLICATE_FILES_VISIBLE_PER_GROUP
         }));
+        for (visible_row, full_row) in projection.visible_duplicate_groups
+            .iter()
+            .zip(projection.duplicate_groups.iter())
+        {
+            assert_eq!(visible_row.group_index, full_row.group_index);
+            assert_eq!(
+                visible_row.file_indices,
+                full_row.file_indices[..DUPLICATE_FILES_VISIBLE_PER_GROUP],
+            );
+        }
         assert_eq!(
             projection.visible_duplicate_groups.iter().map(|row| row.group_index).collect::<Vec<_>>(),
             (0..DUPLICATE_GROUP_VISIBLE_LIMIT).collect::<Vec<_>>(),
