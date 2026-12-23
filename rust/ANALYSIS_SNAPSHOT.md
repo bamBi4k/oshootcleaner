@@ -317,7 +317,7 @@ adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 After launching the app and completing a full Analysis scan:
 
 ```powershell
-adb logcat -d -v time -s RustNativeBridge | Select-String "Unused-app acquisition|Unused-app parity|Analysis snapshot|Analysis run lifecycle"
+adb logcat -d -v time -s RustNativeBridge | Select-String "Unused-app acquisition|Unused-app parity|Analysis snapshot|Analysis run lifecycle|Analysis list projection"
 ```
 
 For the incremental milestone, expected log sequence includes:
@@ -341,6 +341,7 @@ Analysis snapshot section committed: section=foreign_caches
 Analysis run stage completed: stage=6, completed=6/6, status=1
 Analysis run lifecycle PASSED: stages=6
 Analysis snapshot incremental round-trip PASSED: sections=6, records=..., fullyComplete=1, readback=matched
+Analysis list projection parity PASSED: comparisons=..., sortModes=4, queries=..., snapshot=shared
 ```
 
 The record count depends on device contents. If a section write or final parity
