@@ -435,7 +435,7 @@ mod tests {
             |index| {
                 open_counts[index] += 1;
                 if index == 1 && open_counts[index] == 2 {
-                    Ok(Cursor::new(bytes[..64 * 1024].to_vec()))
+                    Ok::<_, &'static str>(Cursor::new(bytes[..64 * 1024].to_vec()))
                 } else {
                     Ok(Cursor::new(bytes.clone()))
                 }
