@@ -144,7 +144,7 @@ internal object RustNativeBridge {
         private var ownedHandle: Long = handle
 
         @Synchronized
-        fun projectLists(
+        internal fun projectLists(
             query: String,
             sortMode: AnalysisSort,
             nowMs: Long,
