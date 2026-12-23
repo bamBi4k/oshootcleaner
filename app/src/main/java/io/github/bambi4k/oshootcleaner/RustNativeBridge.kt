@@ -1129,7 +1129,7 @@ internal object RustNativeBridge {
         val duplicatesAvailable = duplicatesAcquisition.status == AnalysisSectionStatus.COMPLETE ||
             duplicatesAcquisition.status == AnalysisSectionStatus.PARTIAL
         val expectedAvailableSections = (if (duplicatesAvailable) 1L else 0L) +
-            1L + (if (unusedAppsAvailable) 1L else 0L) +
+            (if (unusedAppsAvailable) 1L else 0L) +
             (if (cacheAvailable) 1L else 0L) +
             (if (largeFilesAvailable) 1L else 0L) +
             (if (downloadsAvailable) 1L else 0L) +
