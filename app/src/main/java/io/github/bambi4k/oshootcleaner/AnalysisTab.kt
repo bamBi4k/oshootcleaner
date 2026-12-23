@@ -439,6 +439,13 @@ fun AnalysisTab(theme: ThemeSpec) {
 
         result?.let { r ->
             val query = searchQuery
+            // Rust owns section availability metadata when a validated model is
+            // attached. Missing native metadata preserves the legacy Kotlin UI.
+            val sectionHasData: (Int) -> Boolean = { kind ->
+                r.presentation?.sections?.getOrNull(kind)
+                    ?.takeIf { it.kind == kind }
+                    ?.hasData ?: true
+            }
             // Keep expensive filtering, duplicate sanitization and sorting out of
             // unrelated recompositions (selection, dialogs, scan progress, etc.).
             val filteredBig = remember(r.bigFiles, query, sortMode) {
@@ -520,10 +527,11 @@ fun AnalysisTab(theme: ThemeSpec) {
                 return@Column
             }
 
-            Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
-            SectionLabel(stringResource(R.string.analysis_own_cache), theme)
-            Spacer(Modifier.height(8.dp))
-            AnalyzerRow(
+            if (sectionHasData(0)) {
+                Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
+                SectionLabel(stringResource(R.string.analysis_own_cache), theme)
+                Spacer(Modifier.height(8.dp))
+                AnalyzerRow(
                 title = stringResource(R.string.analysis_app_cache),
                 subtitle = stringResource(
                     R.string.analysis_files_count,
@@ -537,10 +545,11 @@ fun AnalysisTab(theme: ThemeSpec) {
                 selectionMode = selectedUris.isNotEmpty(),
                 onClick = {},
                 onLongClick = {},
-                onAction = { pendingDelete = PendingDeletion.OwnCache(r.cache.totalBytes) }
-            )
+                    onAction = { pendingDelete = PendingDeletion.OwnCache(r.cache.totalBytes) }
+                )
+            }
 
-            if (filteredForeign.isNotEmpty()) {
+            if (sectionHasData(5) && filteredForeign.isNotEmpty()) {
                 Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_foreign_caches), theme)
                 Spacer(Modifier.height(8.dp))
@@ -566,7 +575,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 }
             }
 
-            if (filteredDupeGroups.isNotEmpty()) {
+            if (sectionHasData(3) && filteredDupeGroups.isNotEmpty()) {
                 Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_duplicates), theme)
                 Spacer(Modifier.height(8.dp))
@@ -633,7 +642,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 }
             }
 
-            if (filteredBig.isNotEmpty()) {
+            if (sectionHasData(1) && filteredBig.isNotEmpty()) {
                 Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_big_files), theme)
                 Spacer(Modifier.height(8.dp))
@@ -695,26 +704,29 @@ fun AnalysisTab(theme: ThemeSpec) {
                 }
             }
 
-            Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
-            SectionLabel(stringResource(R.string.analysis_downloads), theme)
-            Spacer(Modifier.height(8.dp))
-            AnalyzerRow(
-                title = stringResource(R.string.analysis_downloads_count, r.downloads.count),
-                subtitle = formatBytesSmart(r.downloads.totalBytes),
-                actionLabel = stringResource(R.string.analysis_action_open_folder),
-                theme = theme,
-                selected = false,
-                selectionMode = false,
-                onClick = {},
-                onLongClick = {},
-                onAction = { CleanupManager.openDownloads(context) }
-            )
+            if (sectionHasData(2)) {
+                Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
+                SectionLabel(stringResource(R.string.analysis_downloads), theme)
+                Spacer(Modifier.height(8.dp))
+                AnalyzerRow(
+                    title = stringResource(R.string.analysis_downloads_count, r.downloads.count),
+                    subtitle = formatBytesSmart(r.downloads.totalBytes),
+                    actionLabel = stringResource(R.string.analysis_action_open_folder),
+                    theme = theme,
+                    selected = false,
+                    selectionMode = false,
+                    onClick = {},
+                    onLongClick = {},
+                    onAction = { CleanupManager.openDownloads(context) }
+                )
+            }
 
-            Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
-            SectionLabel(stringResource(R.string.analysis_unused_apps), theme)
-            Spacer(Modifier.height(8.dp))
+            if (sectionHasData(4)) {
+                Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
+                SectionLabel(stringResource(R.string.analysis_unused_apps), theme)
+                Spacer(Modifier.height(8.dp))
 
-            when {
+                when {
                 r.unusedApps.insufficientHistory -> {
                     Column(
                         modifier = Modifier
@@ -772,6 +784,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                             )
                         }
                 }
+            }
             }
 
             Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
@@ -1578,7 +1591,7 @@ private suspend fun scanEverything(
         }
 
         onProgress(1f, context.getString(R.string.analysis_progress_done))
-        val result = AnalysisResult(
+        var result = AnalysisResult(
             cache = cache,
             bigFiles = big,
             downloads = downloads,
@@ -1638,10 +1651,31 @@ private suspend fun scanEverything(
                     )
                 }.getOrDefault(false)
                 if (presentationMatched) {
-                    android.util.Log.i(
-                        "RustNativeBridge",
-                        "Analysis presentation JNI parity PASSED: sections=6, snapshot=shared"
-                    )
+                    val presentation = runCatching {
+                        RustNativeBridge.readAnalysisPresentation(snapshotHandle)
+                    }.onFailure { error ->
+                        android.util.Log.w(
+                            "RustNativeBridge", "Analysis presentation model read threw", error,
+                        )
+                    }.getOrNull()
+                    if (presentation != null) {
+                        // Only publish Rust metadata after the independent snapshot
+                        // readback has confirmed every transferred field.
+                        result = result.copy(
+                            hasAllFilesAccess = presentation.hasAllFilesAccess,
+                            hasUsageAccess = presentation.hasUsageAccess,
+                            presentation = presentation,
+                        )
+                        android.util.Log.i(
+                            "RustNativeBridge",
+                            "Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1"
+                        )
+                    } else {
+                        android.util.Log.w(
+                            "RustNativeBridge",
+                            "Analysis presentation JNI parity FAILED: validated model could not be read"
+                        )
+                    }
                 } else {
                     android.util.Log.w(
                         "RustNativeBridge",
