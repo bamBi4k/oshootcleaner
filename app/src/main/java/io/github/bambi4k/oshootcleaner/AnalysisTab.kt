@@ -1529,7 +1529,7 @@ private suspend fun scanEverything(
         }
 
         onProgress(0.95f, context.getString(R.string.analysis_progress_foreign))
-        val foreign = trackedStage(
+        val foreignAcquisition = trackedStage(
             RustNativeBridge.ANALYSIS_STAGE_FOREIGN_CACHES,
             commitSnapshot = { value ->
                 recordSnapshotSection("foreign_caches") {
@@ -1537,8 +1537,9 @@ private suspend fun scanEverything(
                 }
             },
         ) {
-            StorageAnalyzer.foreignCaches(context)
+            StorageAnalyzer.foreignCachesAcquisition(context)
         }
+        val foreign = foreignAcquisition.data.orEmpty()
 
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         if (analysisRun > 0L) {
