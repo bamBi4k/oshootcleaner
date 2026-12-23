@@ -217,10 +217,6 @@ object UnusedAppsFinder {
         } else {
             AnalysisAcquisition.complete(result)
         }
-        android.util.Log.i(
-            "RustNativeBridge",
-            "Unused-app acquisition: status=${acquisition.status}, entries=${sorted.size}, failedItems=$failedItems"
-        )
         return acquisition
     }
 
