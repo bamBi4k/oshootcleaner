@@ -439,12 +439,14 @@ fun AnalysisTab(theme: ThemeSpec) {
 
         result?.let { r ->
             val query = searchQuery
-            // Rust owns section availability metadata when a validated model is
-            // attached. Missing native metadata preserves the legacy Kotlin UI.
-            val sectionHasData: (Int) -> Boolean = { kind ->
+            // Rust owns whether a section has usable results when a validated
+            // model is attached. Partial results remain available; failed,
+            // denied, unsupported and not-yet-run sections stay hidden.
+            // Missing native metadata preserves the legacy Kotlin UI.
+            val sectionAvailable: (Int) -> Boolean = { kind ->
                 r.presentation?.sections?.getOrNull(kind)
                     ?.takeIf { it.kind == kind }
-                    ?.hasData ?: true
+                    ?.available ?: true
             }
             // Keep expensive filtering, duplicate sanitization and sorting out of
             // unrelated recompositions (selection, dialogs, scan progress, etc.).
@@ -527,7 +529,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 return@Column
             }
 
-            if (sectionHasData(0)) {
+            if (sectionAvailable(0)) {
                 Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_own_cache), theme)
                 Spacer(Modifier.height(8.dp))
@@ -549,7 +551,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 )
             }
 
-            if (sectionHasData(5) && filteredForeign.isNotEmpty()) {
+            if (sectionAvailable(5) && filteredForeign.isNotEmpty()) {
                 Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_foreign_caches), theme)
                 Spacer(Modifier.height(8.dp))
@@ -575,7 +577,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 }
             }
 
-            if (sectionHasData(3) && filteredDupeGroups.isNotEmpty()) {
+            if (sectionAvailable(3) && filteredDupeGroups.isNotEmpty()) {
                 Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_duplicates), theme)
                 Spacer(Modifier.height(8.dp))
@@ -642,7 +644,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 }
             }
 
-            if (sectionHasData(1) && filteredBig.isNotEmpty()) {
+            if (sectionAvailable(1) && filteredBig.isNotEmpty()) {
                 Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_big_files), theme)
                 Spacer(Modifier.height(8.dp))
@@ -704,7 +706,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 }
             }
 
-            if (sectionHasData(2)) {
+            if (sectionAvailable(2)) {
                 Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_downloads), theme)
                 Spacer(Modifier.height(8.dp))
@@ -721,7 +723,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 )
             }
 
-            if (sectionHasData(4)) {
+            if (sectionAvailable(4)) {
                 Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
                 SectionLabel(stringResource(R.string.analysis_unused_apps), theme)
                 Spacer(Modifier.height(8.dp))
