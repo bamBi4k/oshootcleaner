@@ -138,7 +138,7 @@ internal object RustNativeBridge {
     ): Int
     private external fun nativeSetAnalysisSnapshotDownloads(
         handle: Long, count: Long, totalBytes: Long, oldestTimestampMs: Long,
-        sectionStatus: Int, failedItems: Long,
+        hasData: Boolean, sectionStatus: Int, failedItems: Long,
     ): Int
     private external fun nativeSetAnalysisSnapshotLargeFiles(
         handle: Long, uris: Array<String>, names: Array<String>, paths: Array<String>,
@@ -946,6 +946,7 @@ internal object RustNativeBridge {
         val value = acquisition.data ?: DownloadsInfo(0, 0L, 0L)
         return setAnalysisSnapshotDownloads(
             handle, value.count.toLong(), value.totalBytes, value.oldestTimestampMs,
+            hasData = acquisition.data != null,
             sectionStatus = acquisition.status.snapshotCode,
             failedItems = acquisition.failedItems,
         )
