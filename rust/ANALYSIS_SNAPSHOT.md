@@ -3,7 +3,7 @@
 **Branch:** `experimental-rust`  
 **Status date:** 2026-12-23  
 **Current milestone:** incremental Rust-owned Analysis snapshot population  
-**Production authority:** Kotlin remains authoritative; Rust is diagnostic and parity-checked.
+**Production authority:** Kotlin owns Android records and Compose rendering; Rust now supplies validated Analysis search and sort projections.
 
 This document is the working migration map for the Rust branch. It records what has
 been implemented, what has been validated on the host/device, the intended end
@@ -114,7 +114,7 @@ migration history.
 | Battery percentage trend | Rust trend estimator and persisted history replay | Device parity passed; available trend and confidence reached 1000 permille |
 | Full Analysis run lifecycle | One ordered six-stage lifecycle, cancellation and progress | Device run completed all six stages |
 | App-facing analysis data model | Owned, Android-independent Rust representation of all six Analysis sections | Host unit tests and Clippy passed |
-| Analysis presentation projection | Renderer-neutral snapshot metadata and Compose-equivalent searchable list indices | Device projection parity passed across 24 comparisons; host test/Clippy confirmation still pending |
+| Analysis presentation and list projection | Renderer-neutral metadata and validated searchable list indices consumed by Compose | Diagnostic parity and lease retention passed on device; production consumption awaits fresh build/device validation |
 | Snapshot registry | Opaque handles, per-snapshot locking, update/read/replace/destroy | Host unit tests and Clippy passed |
 | Snapshot JNI transfer/readback | Deep-copy transfer and versioned readback with Kotlin field-by-field comparison | Device round-trip passed: six sections, 141 records, readback matched |
 
@@ -482,8 +482,9 @@ pass, Kotlin transfers snapshot ownership to a synchronized lease attached to
 AnalysisResult. The lease serializes projection reads against close. The result
 cache releases the previous lease on replacement, expiry, scope change, or
 explicit invalidation. If either parity gate fails, the scan keeps the existing
-cleanup path and does not retain the native handle. The projection is still
-diagnostic; Compose does not yet consume its indices.
+cleanup path and does not retain the native handle. Compose now consumes these indices for Analysis search and sorting through
+the retained snapshot lease. The production integration remains subject to a
+fresh build and device validation.
 
 
 ## Analysis presentation JNI transfer checkpoint
