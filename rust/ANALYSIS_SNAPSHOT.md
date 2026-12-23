@@ -629,3 +629,18 @@ available. The existing keeper selection, expected reclaimed-byte summary,
 and Kotlin MediaStore deletion flow are unchanged. Rust continues to supply
 validated candidate indices; Kotlin maps them to Android-facing file records
 before constructing the confirmation model.
+
+
+## Rust-backed Downloads aggregation
+
+The Downloads acquisition still queries Android MediaStore in Kotlin and retains
+the existing typed outcome/error handling. For complete or partial row data,
+Kotlin captures each size and DATE_ADDED value while reading the cursor and
+independently calculates the legacy count, byte total, and oldest timestamp.
+When every row and the aggregate fit the non-negative, non-overflowing JNI
+contract, Rust calculates the same summary. Kotlin consumes the Rust result
+only after exact equality with its independent result; a JNI error, invalid
+payload, parity mismatch, or unsafe input retains the Kotlin calculation.
+Permission, unsupported-version, query-failure, and partial-acquisition
+semantics remain Kotlin-owned. Android framework access and MediaStore cursor
+handling do not cross JNI.
