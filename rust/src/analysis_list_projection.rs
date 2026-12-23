@@ -20,6 +20,10 @@ pub struct DuplicateGroupRows {
 pub struct AnalysisListProjection {
     pub big_file_indices: Vec<usize>,
     pub duplicate_groups: Vec<DuplicateGroupRows>,
+    /// Aggregates over every search-matched duplicate group, before row caps.
+    pub duplicate_group_count: usize,
+    pub duplicate_file_count: usize,
+    pub duplicate_wasted_bytes: i64,
     /// All search-matched unused apps after the selected sort, before age filtering.
     pub unused_app_indices: Vec<usize>,
     /// Apps passing the 60-day rule, capped at the current 15 visible rows.
@@ -128,6 +132,21 @@ pub fn project_analysis_lists(
         }
     }
 
+    // Match AnalysisTab's summary over the complete filtered group list,
+    // not the ten-group/four-file visible row caps. Kotlin Long arithmetic
+    // wraps on overflow, so use explicit wrapping operations here as well.
+    let duplicate_group_count = duplicate_groups.len();
+    let duplicate_file_count = duplicate_groups.iter()
+        .map(|row| row.file_indices.len().saturating_sub(1))
+        .sum();
+    let duplicate_wasted_bytes = snapshot.duplicates.data.as_ref()
+        .map(|groups| duplicate_groups.iter().fold(0i64, |total, row| {
+            let group_wasted = (groups[row.group_index].size_bytes as i64)
+                .wrapping_mul(row.file_indices.len().saturating_sub(1) as i64);
+            total.wrapping_add(group_wasted)
+        }))
+        .unwrap_or(0);
+
     let mut unused_app_indices = snapshot.unused_apps.data.as_ref()
         .map(|data| {
             data.apps.iter().enumerate()
@@ -177,6 +196,9 @@ pub fn project_analysis_lists(
     AnalysisListProjection {
         big_file_indices,
         duplicate_groups,
+        duplicate_group_count,
+        duplicate_file_count,
+        duplicate_wasted_bytes,
         unused_app_indices,
         visible_unused_app_indices,
         foreign_cache_indices,
@@ -286,12 +308,18 @@ mod tests {
         assert_eq!(projection.duplicate_groups[0].file_indices, vec![0, 1, 2]);
         assert_eq!(projection.duplicate_groups[1].group_index, 0);
         assert_eq!(projection.duplicate_groups[1].file_indices, vec![0, 1]);
+        assert_eq!(projection.duplicate_group_count, 2);
+        assert_eq!(projection.duplicate_file_count, 3);
+        assert_eq!(projection.duplicate_wasted_bytes, 26);
 
         let all = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, snapshot.generated_at_ms);
         assert_eq!(all.duplicate_groups[0].group_index, 0);
         assert_eq!(all.duplicate_groups[1].group_index, 1);
         assert_eq!(all.duplicate_groups[2].group_index, 2);
         assert_eq!(all.duplicate_groups[0].file_indices, vec![0, 1, 4]);
+        assert_eq!(all.duplicate_group_count, 3);
+        assert_eq!(all.duplicate_file_count, 5);
+        assert_eq!(all.duplicate_wasted_bytes, 56);
     }
 
     #[test]
