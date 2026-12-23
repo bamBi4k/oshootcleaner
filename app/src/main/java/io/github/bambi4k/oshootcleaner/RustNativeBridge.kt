@@ -1624,3 +1624,276 @@ internal object RustNativeBridge {
     /**
      * Diagnostic-only deep transfer of the current Kotlin AnalysisResult.
      * The native snapshot is always destroyed after its summary is checked.
+     * Kotlin remains the authoritative result and publication source.
+     */
+    fun validateAnalysisResultTransfer(result: AnalysisResult, generatedAtMs: Long): LongArray? {
+        val handle = createAnalysisSnapshot(generatedAtMs)
+        if (handle <= 0L) return null
+        try {
+            fun accepted(status: Int): Boolean = status == STATUS_OK
+            if (!accepted(setAnalysisSnapshotPermissions(
+                    handle, result.hasAllFilesAccess, result.hasUsageAccess,
+                ))) return null
+
+            val cache = result.cache
+            if (!accepted(setAnalysisSnapshotCache(
+                    handle, cache.appCacheBytes, cache.appCacheFiles,
+                    cache.externalCacheBytes, cache.externalCacheFiles,
+                ))) return null
+
+            val downloads = result.downloads
+            if (!accepted(setAnalysisSnapshotDownloads(
+                    handle, downloads.count.toLong(), downloads.totalBytes,
+                    downloads.oldestTimestampMs,
+                ))) return null
+
+            val large = result.bigFiles
+            if (!accepted(setAnalysisSnapshotLargeFiles(
+                    handle,
+                    large.map { it.uri.toString() }.toTypedArray(),
+                    large.map { it.name }.toTypedArray(),
+                    large.map { it.path }.toTypedArray(),
+                    large.map { it.location }.toTypedArray(),
+                    large.map { it.sizeBytes }.toLongArray(),
+                    large.map { if (it.isMedia) 1 else 0 }.toIntArray(),
+                    large.map { it.modifiedTime }.toLongArray(),
+                ))) return null
+
+            val duplicateGroups = result.duplicateGroups
+            val duplicateFiles = duplicateGroups.flatMap { it.files }
+            val offsets = IntArray(duplicateGroups.size + 1)
+            var cursor = 0
+            duplicateGroups.forEachIndexed { index, group ->
+                cursor += group.files.size
+                offsets[index + 1] = cursor
+            }
+            if (!accepted(setAnalysisSnapshotDuplicates(
+                    handle,
+                    duplicateGroups.map { it.hash }.toTypedArray(),
+                    duplicateGroups.map { it.sizeBytes }.toLongArray(),
+                    duplicateGroups.map { it.wastedBytes }.toLongArray(),
+                    offsets,
+                    duplicateFiles.map { it.uri.toString() }.toTypedArray(),
+                    duplicateFiles.map { it.name }.toTypedArray(),
+                    duplicateFiles.map { it.path }.toTypedArray(),
+                    duplicateFiles.map { it.location }.toTypedArray(),
+                    duplicateFiles.map { it.sizeBytes }.toLongArray(),
+                    duplicateFiles.map { if (it.isMedia) 1 else 0 }.toIntArray(),
+                    duplicateFiles.map { it.modifiedTime }.toLongArray(),
+                ))) return null
+
+            val unused = result.unusedApps
+            if (!accepted(setAnalysisSnapshotUnusedApps(
+                    handle,
+                    unused.apps.map { it.packageName }.toTypedArray(),
+                    unused.apps.map { it.label }.toTypedArray(),
+                    unused.apps.map { it.lastUsedMs }.toLongArray(),
+                    unused.insufficientHistory,
+                    unused.daysOfHistoryAvailable,
+                ))) return null
+
+            val foreign = result.foreignCaches
+            if (!accepted(setAnalysisSnapshotForeignCaches(
+                    handle,
+                    foreign.map { it.packageName }.toTypedArray(),
+                    foreign.map { it.label }.toTypedArray(),
+                    foreign.map { it.cacheBytes }.toLongArray(),
+                ))) return null
+
+            val readback = readAnalysisSnapshot(handle) ?: return null
+            if (!readback.matches(
+                    result,
+                    generatedAtMs,
+                    AnalysisAcquisition.complete(result.downloads),
+                    AnalysisAcquisition.complete(result.foreignCaches),
+                    AnalysisAcquisition.complete(result.cache),
+                    AnalysisAcquisition.complete(result.bigFiles),
+                    AnalysisAcquisition.complete(result.unusedApps),
+                    AnalysisAcquisition.complete(result.duplicateGroups),
+                )
+            ) return null
+            val summary = analysisSnapshotSummary(handle) ?: return null
+            val expectedRecords = large.size.toLong() +
+                duplicateFiles.size.toLong() +
+                unused.apps.size.toLong() +
+                foreign.size.toLong()
+            if (summary.size != 6 || summary[1] != 6L || summary[2] != 1L ||
+                summary[3] != expectedRecords ||
+                summary[4] != (if (result.hasAllFilesAccess) 1L else 0L) ||
+                summary[5] != (if (result.hasUsageAccess) 1L else 0L)
+            ) return null
+            return summary
+        } finally {
+            destroyAnalysisSnapshot(handle)
+        }
+    }
+
+    // Full Analysis screen lifecycle. Stage IDs follow the exact scanEverything order.
+    const val ANALYSIS_STAGE_OWN_CACHE = 1
+    const val ANALYSIS_STAGE_LARGE_FILES = 2
+    const val ANALYSIS_STAGE_DOWNLOADS = 3
+    const val ANALYSIS_STAGE_DUPLICATES = 4
+    const val ANALYSIS_STAGE_UNUSED_APPS = 5
+    const val ANALYSIS_STAGE_FOREIGN_CACHES = 6
+
+    fun createAnalysisRun(): Long = nativeCreateAnalysisRun()
+    fun beginAnalysisStage(handle: Long, stage: Int): Int =
+        if (handle <= 0L || stage !in 1..6) STATUS_INVALID_ARGUMENT
+        else nativeBeginAnalysisStage(handle, stage)
+    fun completeAnalysisStage(handle: Long, stage: Int): Int =
+        if (handle <= 0L || stage !in 1..6) STATUS_INVALID_ARGUMENT
+        else nativeCompleteAnalysisStage(handle, stage)
+    fun finishAnalysisRun(handle: Long): Int =
+        if (handle <= 0L) STATUS_INVALID_HANDLE else nativeFinishAnalysisRun(handle)
+    fun failAnalysisRun(handle: Long): Int =
+        if (handle <= 0L) STATUS_INVALID_HANDLE else nativeFailAnalysisRun(handle)
+    fun cancelAnalysisRun(handle: Long): Int =
+        if (handle <= 0L) STATUS_INVALID_HANDLE else nativeCancelAnalysisRun(handle)
+    fun analysisRunProgress(handle: Long): LongArray? =
+        if (handle <= 0L) null else nativeAnalysisRunProgress(handle)
+    fun destroyAnalysisRun(handle: Long): Int =
+        if (handle <= 0L) STATUS_INVALID_HANDLE else nativeDestroyAnalysisRun(handle)
+
+    /** Creates a native session, or returns zero if creation failed. */
+    fun createSession(): Long = nativeCreateSession()
+
+    /**
+     * Creates a session beginning at duplicate verification. The Kotlin host
+     * has already completed MediaStore enumeration and candidate preparation.
+     */
+    fun createVerificationSession(): Long = nativeCreateVerificationSession()
+
+    /**
+     * Runs the Rust content verifier over Kotlin's existing candidate groups.
+     * Every callback invocation must return a fresh detached descriptor.
+     * Any reported failure makes the result incomplete; callers must retain
+     * the Kotlin verifier as the authoritative fallback.
+     */
+    fun verifyDuplicateCandidates(
+        handle: Long,
+        sizes: LongArray,
+        candidates: List<RustNativeCandidateGroup>,
+        descriptorProvider: RustNativeDescriptorProvider,
+    ): RustNativeVerificationResult? {
+        if (handle <= 0L || sizes.any { it < 0L }) return null
+
+        var encodedLength = 1L
+        for (candidate in candidates) {
+            if (candidate.sizeBytes < 0L || candidate.fileIndices.size < 2) return null
+            encodedLength += 2L + candidate.fileIndices.size
+            if (candidate.fileIndices.any { it < 0 || it >= sizes.size }) return null
+        }
+        if (encodedLength > Int.MAX_VALUE.toLong()) return null
+
+        val encodedCandidates = LongArray(encodedLength.toInt())
+        encodedCandidates[0] = candidates.size.toLong()
+        var cursor = 1
+        for (candidate in candidates) {
+            encodedCandidates[cursor++] = candidate.sizeBytes
+            encodedCandidates[cursor++] = candidate.fileIndices.size.toLong()
+            for (index in candidate.fileIndices) {
+                encodedCandidates[cursor++] = index.toLong()
+            }
+        }
+
+        val values = nativeVerifyDuplicateCandidates(
+            handle,
+            sizes,
+            encodedCandidates,
+            descriptorProvider,
+        ) ?: return null
+        if (values.size < 6 || values[0] != 1L) return null
+
+        val status = values[1].toInt()
+        val processed = values[2]
+        val total = values[3]
+        val groupCount = values[4]
+        if (
+            processed < 0L ||
+            total < 0L ||
+            groupCount < 0L ||
+            groupCount > Int.MAX_VALUE.toLong()
+        ) return null
+
+        var position = 5
+        val groups = ArrayList<RustNativeVerifiedGroup>(groupCount.toInt())
+        repeat(groupCount.toInt()) {
+            if (values.size - position < 3) return null
+            val sizeBytes = values[position++]
+            val wastedBytes = values[position++]
+            val indexCount = values[position++]
+            if (
+                sizeBytes < 0L ||
+                wastedBytes < 0L ||
+                indexCount < 2L ||
+                indexCount > Int.MAX_VALUE.toLong() ||
+                indexCount > (values.size - position).toLong()
+            ) return null
+            val indices = IntArray(indexCount.toInt())
+            for (index in indices.indices) {
+                val value = values[position++]
+                if (value < 0L || value >= sizes.size.toLong()) return null
+                indices[index] = value.toInt()
+            }
+            groups += RustNativeVerifiedGroup(sizeBytes, wastedBytes, indices)
+        }
+
+        if (position >= values.size) return null
+        val failureCount = values[position++]
+        if (
+            failureCount < 0L ||
+            failureCount > Int.MAX_VALUE.toLong() ||
+            failureCount > (values.size - position).toLong() / 3L ||
+            position + failureCount.toInt() * 3 != values.size
+        ) return null
+        repeat(failureCount.toInt()) {
+            val fileIndex = values[position++]
+            val stage = values[position++]
+            val failureStatus = values[position++]
+            if (
+                fileIndex < 0L ||
+                stage !in 1L..2L ||
+                failureStatus !in STATUS_OK.toLong()..STATUS_INTERNAL_ERROR.toLong()
+            ) return null
+            android.util.Log.w(
+                "RustNativeBridge",
+                "Native verification file failure: index=$fileIndex, " +
+                    "stage=$stage (1=fingerprint, 2=fullHash), status=$failureStatus"
+            )
+        }
+
+        return RustNativeVerificationResult(
+            status = status,
+            processedOperations = processed,
+            totalOperations = total,
+            groups = groups,
+            failureCount = failureCount.toInt(),
+        )
+    }
+
+    /** Requests cooperative cancellation without invalidating the handle. */
+    fun cancelSession(handle: Long): Int = nativeCancelSession(handle)
+
+    /**
+     * Reads one consistent progress snapshot.
+     *
+     * Returns null when the handle is invalid or JNI could not allocate the
+     * result array. The caller must not interpret null as a completed scan.
+     */
+    fun sessionProgress(handle: Long): RustNativeProgress? {
+        val values = nativeSessionProgress(handle) ?: return null
+        if (values.size != PROGRESS_FIELD_COUNT) return null
+        return RustNativeProgress(
+            runId = values[0],
+            status = values[1].toInt(),
+            stage = values[2].toInt(),
+            completedStages = values[3],
+            totalStages = values[4],
+            processedOperations = values[5],
+            totalOperations = values[6],
+        )
+    }
+
+    /** Removes the handle and requests cancellation of active work. */
+    fun destroySession(handle: Long): Int = nativeDestroySession(handle)
+}
