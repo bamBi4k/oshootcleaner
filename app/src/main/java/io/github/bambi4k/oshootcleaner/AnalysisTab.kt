@@ -1609,6 +1609,27 @@ private suspend fun scanEverything(
                     "Analysis snapshot incremental round-trip PASSED: sections=${snapshot[1]}, " +
                         "records=${snapshot[3]}, fullyComplete=${snapshot[2]}, readback=matched"
                 )
+                val projectionComparisons = runCatching {
+                    RustNativeBridge.validateAnalysisListProjectionSuite(
+                        snapshotHandle, result, System.currentTimeMillis(),
+                    )
+                }.onFailure { error ->
+                    android.util.Log.w(
+                        "RustNativeBridge", "Analysis list projection parity check threw", error,
+                    )
+                }.getOrNull()
+                if (projectionComparisons != null) {
+                    android.util.Log.i(
+                        "RustNativeBridge",
+                        "Analysis list projection parity PASSED: comparisons=$projectionComparisons, " +
+                            "sortModes=4, queries=${projectionComparisons / 4}, snapshot=shared"
+                    )
+                } else {
+                    android.util.Log.w(
+                        "RustNativeBridge",
+                        "Analysis list projection parity FAILED: comparison suite did not match"
+                    )
+                }
             }
         }
         return result
