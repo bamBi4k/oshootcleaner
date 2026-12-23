@@ -82,6 +82,7 @@ internal data class RustAnalysisDuplicateGroupProjection(
 
 internal data class RustAnalysisListProjection(
     val bigFileIndices: IntArray,
+    val visibleBigFileIndices: IntArray,
     val duplicateGroups: List<RustAnalysisDuplicateGroupProjection>,
     val duplicateGroupCount: Int,
     val duplicateFileCount: Int,
@@ -1010,8 +1011,9 @@ internal object RustNativeBridge {
                 next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
             }
 
-            require(next() == 2L) { "Unsupported native Analysis list projection version" }
+            require(next() == 3L) { "Unsupported native Analysis list projection version" }
             val bigFiles = indices()
+            val visibleBigFiles = indices()
             val duplicateGroups = List(count()) {
                 val groupIndex = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
                 RustAnalysisDuplicateGroupProjection(groupIndex, indices())
@@ -1031,7 +1033,7 @@ internal object RustNativeBridge {
             val historyDays = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
             require(position == values.size) { "Unexpected trailing native Analysis list projection values" }
             RustAnalysisListProjection(
-                bigFiles, duplicateGroups, duplicateGroupCount, duplicateFileCount,
+                bigFiles, visibleBigFiles, duplicateGroups, duplicateGroupCount, duplicateFileCount,
                 duplicateWastedBytes, unusedApps, visibleUnusedApps, foreignCaches,
                 historyInsufficient, historyDays,
             )
@@ -1076,6 +1078,12 @@ internal object RustNativeBridge {
         }.map { it.first }.toIntArray()
         if (!actual.bigFileIndices.contentEquals(bigSorted)) {
             android.util.Log.w("RustNativeBridge", "Analysis list projection mismatch: mode=${sortMode.id}, query='${query.take(40)}', section=large_files")
+            return false
+        }
+
+        val visibleBigSorted = bigSorted.take(30).toIntArray()
+        if (!actual.visibleBigFileIndices.contentEquals(visibleBigSorted)) {
+            android.util.Log.w("RustNativeBridge", "Analysis list projection mismatch: mode=${sortMode.id}, query='${query.take(40)}', section=visible_large_files")
             return false
         }
 
