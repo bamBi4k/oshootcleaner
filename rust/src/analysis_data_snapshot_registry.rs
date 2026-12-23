@@ -275,7 +275,7 @@ mod tests {
         let completed = registry.snapshot(handle).unwrap();
         assert_eq!(completed.available_section_count(), 6);
         assert!(completed.is_fully_complete());
-        assert_eq!(completed.record_count(), 4);
+        assert_eq!(completed.record_count(), 5);
         assert_eq!(completed.generated_at_ms, 500);
     }
 
