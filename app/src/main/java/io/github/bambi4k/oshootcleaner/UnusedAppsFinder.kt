@@ -52,14 +52,14 @@ object UnusedAppsFinder {
             android.util.Log.w("UnusedAppsFinder", "Usage access check failed", error)
             return unavailable(AnalysisSectionStatus.FAILED)
         }
-        if (!usageAccess) return AnalysisAcquisition.permissionDenied()
+        if (!usageAccess) return unavailable(AnalysisSectionStatus.PERMISSION_DENIED)
 
         val usm = try {
             context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-                ?: return AnalysisAcquisition.failed()
+                ?: return unavailable(AnalysisSectionStatus.FAILED)
         } catch (error: Exception) {
             android.util.Log.w("UnusedAppsFinder", "Usage Stats service unavailable", error)
-            return AnalysisAcquisition.failed()
+            return unavailable(AnalysisSectionStatus.FAILED)
         }
         val pm = try {
             context.packageManager
@@ -80,7 +80,7 @@ object UnusedAppsFinder {
                 ?: return AnalysisAcquisition.failed()
         } catch (error: SecurityException) {
             android.util.Log.w("UnusedAppsFinder", "Installed-app enumeration denied", error)
-            return AnalysisAcquisition.permissionDenied()
+            return unavailable(AnalysisSectionStatus.PERMISSION_DENIED)
         } catch (error: Exception) {
             android.util.Log.w("UnusedAppsFinder", "Installed-app enumeration failed", error)
             return AnalysisAcquisition.failed()
