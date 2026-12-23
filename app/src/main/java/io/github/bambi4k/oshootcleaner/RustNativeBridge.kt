@@ -56,7 +56,7 @@ internal data class RustAnalysisSnapshotReadback(
     val foreignCaches: List<RustAnalysisForeignCacheSnapshot>?,
 )
 
-internal data class RustAnalysisSectionPresentation(
+data class RustAnalysisSectionPresentation(
     val kind: Int,
     val status: Int,
     val hasData: Boolean,
@@ -65,7 +65,7 @@ internal data class RustAnalysisSectionPresentation(
     val recordCount: Long,
 )
 
-internal data class RustAnalysisPresentationModel(
+data class RustAnalysisPresentationModel(
     val generatedAtMs: Long,
     val hasAllFilesAccess: Boolean,
     val hasUsageAccess: Boolean,
