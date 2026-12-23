@@ -153,6 +153,7 @@ internal fun interface RustNativeDescriptorProvider {
  */
 class AnalysisSnapshotLease internal constructor(handle: Long) : AutoCloseable {
     private var ownedHandle: Long = handle
+    private var deletionUpdatePending: Boolean = false
 
     @Synchronized
     internal fun projectLists(
@@ -160,24 +161,29 @@ class AnalysisSnapshotLease internal constructor(handle: Long) : AutoCloseable {
         sortMode: AnalysisSort,
         nowMs: Long,
     ): RustAnalysisListProjection? =
-        if (ownedHandle > 0L) {
+        if (ownedHandle > 0L && !deletionUpdatePending) {
             RustNativeBridge.projectAnalysisLists(ownedHandle, query, sortMode, nowMs)
         } else {
             null
         }
 
     @Synchronized
-    internal fun pruneDeleted(deletedUris: Set<String>): RustAnalysisDeletionProjection? =
-        if (ownedHandle > 0L) {
-            RustNativeBridge.pruneAnalysisSnapshot(ownedHandle, deletedUris.toTypedArray())
-        } else {
-            null
-        }
+    internal fun pruneDeleted(deletedUris: Set<String>): RustAnalysisDeletionProjection? {
+        if (ownedHandle <= 0L || deletionUpdatePending) return null
+        deletionUpdatePending = true
+        return RustNativeBridge.pruneAnalysisSnapshot(ownedHandle, deletedUris.toTypedArray())
+    }
+
+    @Synchronized
+    internal fun finishDeletionUpdate() {
+        deletionUpdatePending = false
+    }
 
     @Synchronized
     override fun close() {
         val handle = ownedHandle
         ownedHandle = 0L
+        deletionUpdatePending = false
         if (handle > 0L) RustNativeBridge.destroyAnalysisSnapshot(handle)
     }
 }
