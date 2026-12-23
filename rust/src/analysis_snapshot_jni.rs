@@ -447,7 +447,8 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 /// Wire format:
 /// [version, bigCount, bigIndices..., visibleBigCount, visibleBigIndices...,
 ///  duplicateGroupCount,
-///  (groupIndex, fileCount, fileIndices...)..., duplicateGroupCount,
+///  (groupIndex, fileCount, fileIndices...)..., visibleDuplicateGroupCount,
+///  (groupIndex, visibleFileCount, visibleFileIndices...)..., duplicateGroupCount,
 ///  duplicateFileCount, duplicateWastedBytes, unusedCount, unusedIndices...,
 ///  visibleUnusedCount, visibleUnusedIndices..., foreignCount, foreignIndices...,
 ///  historyInsufficient, historyDays].
@@ -497,7 +498,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     }
 
     let mut values = Vec::new();
-    values.push(3); // wire version: includes duplicate aggregates and visible big-file rows
+    values.push(4); // adds visible duplicate group/file rows
     if !append_indices(&mut values, &projection.big_file_indices)
         || !append_indices(&mut values, &projection.visible_big_file_indices)
     {
@@ -516,6 +517,22 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
             return std::ptr::null_mut();
         }
     }
+    let Ok(visible_duplicate_group_count) =
+        jlong::try_from(projection.visible_duplicate_groups.len())
+    else {
+        return std::ptr::null_mut();
+    };
+    values.push(visible_duplicate_group_count);
+    for group in &projection.visible_duplicate_groups {
+        let Ok(group_index) = jlong::try_from(group.group_index) else {
+            return std::ptr::null_mut();
+        };
+        values.push(group_index);
+        if !append_indices(&mut values, &group.file_indices) {
+            return std::ptr::null_mut();
+        }
+    }
+
     let Ok(duplicate_group_count) = jlong::try_from(projection.duplicate_group_count) else {
         return std::ptr::null_mut();
     };
