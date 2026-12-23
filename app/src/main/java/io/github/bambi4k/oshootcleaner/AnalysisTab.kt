@@ -1462,7 +1462,7 @@ private suspend fun scanEverything(
         val cache = cacheAcquisition.data ?: CacheInfo(0L, 0, 0L, 0)
 
         onProgress(0.15f, context.getString(R.string.analysis_progress_big))
-        val big = trackedStage(
+        val bigAcquisition = trackedStage(
             RustNativeBridge.ANALYSIS_STAGE_LARGE_FILES,
             commitSnapshot = { value ->
                 recordSnapshotSection("large_files") {
@@ -1470,8 +1470,9 @@ private suspend fun scanEverything(
                 }
             },
         ) {
-            StorageAnalyzer.bigFiles(context, scope = scope)
+            StorageAnalyzer.bigFilesAcquisition(context, scope = scope)
         }
+        val big = bigAcquisition.data.orEmpty()
 
         onProgress(0.35f, context.getString(R.string.analysis_progress_downloads))
         val downloadsAcquisition = trackedStage(
@@ -1573,6 +1574,7 @@ private suspend fun scanEverything(
                     snapshotHandle, result, snapshotGeneratedAtMs,
                     downloadsAcquisition, foreignAcquisition,
                     cacheAcquisition = cacheAcquisition,
+                    largeFilesAcquisition = bigAcquisition,
                 )
             }.onFailure { error ->
                 android.util.Log.w("RustNativeBridge", "Analysis snapshot parity check threw", error)
