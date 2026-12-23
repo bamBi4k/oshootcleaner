@@ -99,7 +99,10 @@ object AnalysisResultCache {
     @Synchronized
     fun get(scope: DuplicateScope): AnalysisResult? {
         val result = cachedResult ?: return null
-        if (cachedScope != scope) return null
+        if (cachedScope != scope) {
+            invalidate()
+            return null
+        }
         if (android.os.SystemClock.elapsedRealtime() - cachedAtMs >= TTL_MS) {
             invalidate()
             return null
