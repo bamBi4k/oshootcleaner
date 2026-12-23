@@ -445,7 +445,8 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 /// Projects searchable Analysis lists from one registered snapshot.
 ///
 /// Wire format:
-/// [version, bigCount, bigIndices..., duplicateGroupCount,
+/// [version, bigCount, bigIndices..., visibleBigCount, visibleBigIndices...,
+///  duplicateGroupCount,
 ///  (groupIndex, fileCount, fileIndices...)..., duplicateGroupCount,
 ///  duplicateFileCount, duplicateWastedBytes, unusedCount, unusedIndices...,
 ///  visibleUnusedCount, visibleUnusedIndices..., foreignCount, foreignIndices...,
@@ -496,8 +497,10 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     }
 
     let mut values = Vec::new();
-    values.push(2); // wire version: includes duplicate summary aggregates
-    if !append_indices(&mut values, &projection.big_file_indices) {
+    values.push(3); // wire version: includes duplicate aggregates and visible big-file rows
+    if !append_indices(&mut values, &projection.big_file_indices)
+        || !append_indices(&mut values, &projection.visible_big_file_indices)
+    {
         return std::ptr::null_mut();
     }
     let Ok(group_count) = jlong::try_from(projection.duplicate_groups.len()) else {
