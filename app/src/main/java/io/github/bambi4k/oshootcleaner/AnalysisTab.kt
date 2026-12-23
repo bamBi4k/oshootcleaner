@@ -530,11 +530,18 @@ fun AnalysisTab(theme: ThemeSpec) {
                             fallbackReason = "snapshot_lease_unavailable",
                         )
                     } else {
-                        val native = lease.projectLists(query, sortMode, projectionNowMs)
+                        val nativeResult = runCatching {
+                            lease.projectLists(query, sortMode, projectionNowMs)
+                        }
+                        val native = nativeResult.getOrNull()
                         if (native == null) {
                             AnalysisProjectionAttempt(
                                 AnalysisProjectionSource.KOTLIN,
-                                fallbackReason = "native_projection_unavailable",
+                                fallbackReason = if (nativeResult.isFailure) {
+                                    "native_projection_exception"
+                                } else {
+                                    "native_projection_unavailable"
+                                },
                             )
                         } else {
                             val mapped = mapAnalysisProjection(r, native)
