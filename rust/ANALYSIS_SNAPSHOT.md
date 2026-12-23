@@ -315,8 +315,8 @@ Analysis snapshot section committed: section=downloads
 Analysis run stage completed: stage=3, completed=3/6, status=1
 Analysis snapshot section committed: section=duplicates
 Analysis run stage completed: stage=4, completed=4/6, status=1
-Unused-app acquisition: status=COMPLETE, entries=..., failedItems=0
 Unused-app parity PASSED: installed=..., entries=..., thresholdDays=60
+Unused-app acquisition: status=COMPLETE, entries=..., failedItems=0
 Analysis snapshot section committed: section=unused_apps
 Analysis run stage completed: stage=5, completed=5/6, status=1
 Analysis snapshot section committed: section=foreign_caches
