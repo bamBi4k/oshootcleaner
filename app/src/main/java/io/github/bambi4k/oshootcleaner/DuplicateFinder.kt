@@ -80,33 +80,48 @@ object DuplicateFinder {
         val weakKey: String get() = "${file.sizeBytes}|$baseWeak|$ext"
     }
 
+    private data class VolumeEnumeration(val volumes: List<String>, val failedItems: Long = 0L, val permissionDenied: Boolean = false)
+    private data class QueryOutcome(val successful: Boolean, val failedItems: Long = 0L, val permissionDenied: Boolean = false)
+    private data class VerificationOutcome(val groups: List<List<Entry>>, val failedItems: Long)
+    private data class FingerprintOutcome(val value: String?, val failed: Boolean)
+
     suspend fun findDuplicates(
         context: Context,
         scope: DuplicateScope = DuplicateScope.DEFAULT,
         onProgress: (scanned: Int, total: Int) -> Unit = { _, _ -> }
-    ): List<DuplicateGroup> {
+    ): List<DuplicateGroup> = findDuplicatesAcquisition(context, scope, onProgress).data.orEmpty()
+
+    suspend fun findDuplicatesAcquisition(
+        context: Context,
+        scope: DuplicateScope = DuplicateScope.DEFAULT,
+        onProgress: (scanned: Int, total: Int) -> Unit = { _, _ -> }
+    ): AnalysisAcquisition<List<DuplicateGroup>> {
         if (!scope.includeInternal && !scope.includeSdCard) {
             onProgress(0, 0)
-            return emptyList()
+            return AnalysisAcquisition.complete(emptyList())
         }
 
         val minSize = maxOf(scope.minSizeBytes, MIN_DUPLICATE_SIZE)
         val entries = mutableListOf<Entry>()
-
         var scanned = 0
         var knownTotal = 0
+        var failedItems = 0L
+        var permissionDenied = false
+        var successfulQueries = 0
 
-        for (volume in getVolumes(context)) {
+        val volumeEnumeration = getVolumes(context)
+        failedItems += volumeEnumeration.failedItems
+        permissionDenied = volumeEnumeration.permissionDenied
+
+        for (volume in volumeEnumeration.volumes) {
             val isPrimary = volume == EXTERNAL_PRIMARY || volume == "external"
-            if ((isPrimary && !scope.includeInternal) || (!isPrimary && !scope.includeSdCard)) {
-                continue
-            }
+            if ((isPrimary && !scope.includeInternal) || (!isPrimary && !scope.includeSdCard)) continue
             val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 MediaStore.Files.getContentUri(volume)
             } else {
                 MediaStore.Files.getContentUri("external")
             }
-            queryVolume(
+            val outcome = queryVolume(
                 context, collection, volume, scope, minSize, entries,
                 onStart = { count ->
                     knownTotal += count
@@ -117,75 +132,61 @@ object DuplicateFinder {
                     if (scanned % PROGRESS_EVERY == 0) onProgress(scanned, knownTotal)
                 }
             )
+            if (outcome.successful) successfulQueries++
+            failedItems += outcome.failedItems
+            permissionDenied = permissionDenied || outcome.permissionDenied
         }
         onProgress(knownTotal, knownTotal)
 
         val unique = entries.distinctBy { it.canonicalKey }
-        resolveZeroSizes(context, unique)
+        failedItems += resolveZeroSizes(context, unique)
         val sized = unique.filter { it.file.sizeBytes >= minSize }
         if (BuildConfig.RUST_ANDROID_ENABLED) {
-            android.util.Log.i(
-                "RustNativeBridge",
-                "Real MediaStore candidate snapshot: files=" +
-                    sized.size + ", minSizeBytes=" + minSize
-            )
+            android.util.Log.i("RustNativeBridge", "Real MediaStore candidate snapshot: files=" + sized.size + ", minSizeBytes=" + minSize)
         }
         if (sized.size < 2) {
             if (BuildConfig.RUST_ANDROID_ENABLED) {
-                android.util.Log.i(
-                    "RustNativeBridge",
-                    "Skipping real MediaStore candidate parity: fewer than 2 eligible files"
-                )
+                android.util.Log.i("RustNativeBridge", "Skipping real MediaStore candidate parity: fewer than 2 eligible files")
             }
-            return emptyList()
+            return duplicateAcquisition(emptyList(), failedItems, permissionDenied, successfulQueries)
         }
 
-        // Group by (size + normalized base name).
         val strongMap = LinkedHashMap<String, MutableList<Entry>>()
-        for (e in sized) {
-            strongMap.getOrPut(e.strongKey) { mutableListOf() }.add(e)
+        for (entry in sized) strongMap.getOrPut(entry.strongKey) { mutableListOf() }.add(entry)
+        for (entry in sized) {
+            if (entry.baseWeak == entry.baseStrong) continue
+            val target = strongMap[entry.weakKey] ?: continue
+            if (target.none { it.stem == entry.baseWeak }) continue
+            strongMap[entry.strongKey]?.remove(entry)
+            target.add(entry)
         }
 
-        // Weak-marked files ("photo-1.jpg") join only when an unmarked original
-        // of the same size exists.
-        for (e in sized) {
-            if (e.baseWeak == e.baseStrong) continue
-            val target = strongMap[e.weakKey] ?: continue
-            if (target.none { it.stem == e.baseWeak }) continue
-            strongMap[e.strongKey]?.remove(e)
-            target.add(e)
-        }
-
-        // Candidate groups; verify content.
         val candidateGroups = strongMap.values.filter { it.size >= 2 }
-
-        // Opt-in parity diagnostics compare the real, Kotlin-filtered MediaStore
-        // snapshot with Rust. The Kotlin groups remain authoritative.
-        if (BuildConfig.RUST_ANDROID_ENABLED) {
-            logNativeCandidateParity(sized, candidateGroups, minSize)
-        }
-
+        if (BuildConfig.RUST_ANDROID_ENABLED) logNativeCandidateParity(sized, candidateGroups, minSize)
         val nativeVerified = if (BuildConfig.RUST_ANDROID_ENABLED) {
             verifyContentWithRust(context, sized, candidateGroups)
-        } else {
-            null
-        }
-        val verifiedGroups = verifyContent(context, candidateGroups)
+        } else null
 
-        if (nativeVerified != null) {
-            logNativeContentParity(sized, verifiedGroups, nativeVerified)
-        }
+        val verification = verifyContent(context, candidateGroups)
+        failedItems += verification.failedItems
+        if (nativeVerified != null) logNativeContentParity(sized, verification.groups, nativeVerified)
 
-        val groups = mutableListOf<DuplicateGroup>()
-        for (members in verifiedGroups) {
-            if (members.size < 2) continue
-            groups += exactGroup(members)
-        }
+        val groups = verification.groups.mapNotNull { members ->
+            if (members.size < 2) null else exactGroup(members)
+        }.sortedWith(compareByDescending<DuplicateGroup> { it.wastedBytes }.thenByDescending { it.sizeBytes })
+        return duplicateAcquisition(groups, failedItems, permissionDenied, successfulQueries)
+    }
 
-        return groups.sortedWith(
-            compareByDescending<DuplicateGroup> { it.wastedBytes }
-                .thenByDescending { it.sizeBytes }
-        )
+    private fun duplicateAcquisition(
+        groups: List<DuplicateGroup>,
+        failedItems: Long,
+        permissionDenied: Boolean,
+        successfulQueries: Int,
+    ): AnalysisAcquisition<List<DuplicateGroup>> {
+        if (failedItems == 0L) return AnalysisAcquisition.complete(groups)
+        if (successfulQueries == 0 && permissionDenied) return AnalysisAcquisition.permissionDenied()
+        if (successfulQueries == 0) return AnalysisAcquisition.failed()
+        return AnalysisAcquisition.partial(groups, failedItems)
     }
 
     /**
