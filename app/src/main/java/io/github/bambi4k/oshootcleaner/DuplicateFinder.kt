@@ -697,11 +697,16 @@ object DuplicateFinder {
         return if (s.isBlank()) base else s
     }
 
-    private fun getVolumes(context: Context): List<String> =
+    private fun getVolumes(context: Context): VolumeEnumeration =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try { MediaStore.getExternalVolumeNames(context).toList() }
-            catch (_: Throwable) { listOf(EXTERNAL_PRIMARY) }
-        } else listOf("external")
+            try {
+                VolumeEnumeration(MediaStore.getExternalVolumeNames(context).toList())
+            } catch (_: SecurityException) {
+                VolumeEnumeration(listOf(EXTERNAL_PRIMARY), 1L, permissionDenied = true)
+            } catch (_: Exception) {
+                VolumeEnumeration(listOf(EXTERNAL_PRIMARY), 1L)
+            }
+        } else VolumeEnumeration(listOf("external"))
 
     @Suppress("DEPRECATION")
     private fun queryVolume(
@@ -713,7 +718,7 @@ object DuplicateFinder {
         out: MutableList<Entry>,
         onStart: (Int) -> Unit,
         onRow: () -> Unit
-    ) {
+    ): QueryOutcome {
         val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             arrayOf(
                 MediaStore.MediaColumns._ID,
@@ -745,8 +750,13 @@ object DuplicateFinder {
                 "${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO}))"
         val args = arrayOf(minSize.toString())
 
+        var failedItems = 0L
+        var permissionDenied = false
+        var successful = false
         try {
-            context.contentResolver.query(collection, projection, selection, args, null)?.use { c ->
+            val cursor = context.contentResolver.query(collection, projection, selection, args, null)
+                ?: return QueryOutcome(false, 1L)
+            cursor.use { c ->
                 val idIdx = c.getColumnIndex(MediaStore.MediaColumns._ID)
                 val nameIdx = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
                 val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
@@ -756,10 +766,22 @@ object DuplicateFinder {
                 val locIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
                     c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
                 else c.getColumnIndex(MediaStore.MediaColumns.DATA)
-                if (idIdx < 0 || nameIdx < 0 || sizeIdx < 0) return@use
+                if (idIdx < 0 || nameIdx < 0 || sizeIdx < 0) return QueryOutcome(false, 1L)
 
                 onStart(c.count)
-                while (c.moveToNext()) {
+                successful = true
+                while (true) {
+                    val hasNext = try {
+                        c.moveToNext()
+                    } catch (_: SecurityException) {
+                        failedItems++
+                        permissionDenied = true
+                        break
+                    } catch (_: Exception) {
+                        failedItems++
+                        break
+                    }
+                    if (!hasNext) break
                     onRow()
                     try {
                         val name = if (c.isNull(nameIdx)) "" else c.getString(nameIdx).orEmpty()
@@ -842,35 +864,52 @@ object DuplicateFinder {
                             baseWeak = baseWeak,
                             rank = locationRank(location)
                         )
-                    } catch (_: Exception) {}
+                    } catch (_: SecurityException) {
+                        failedItems++
+                        permissionDenied = true
+                    } catch (_: Exception) {
+                        failedItems++
+                    }
                 }
             }
-        } catch (_: SecurityException) {} catch (_: Exception) {}
+            return QueryOutcome(successful, failedItems, permissionDenied)
+        } catch (_: SecurityException) {
+            return QueryOutcome(successful, failedItems + 1L, permissionDenied = true)
+        } catch (_: Exception) {
+            return QueryOutcome(successful, failedItems + 1L, permissionDenied)
+        }
     }
 
-    private fun resolveZeroSizes(context: Context, entries: List<Entry>) {
+    private fun resolveZeroSizes(context: Context, entries: List<Entry>): Long {
         val zero = entries.filter { it.file.sizeBytes == 0L }
-        if (zero.isEmpty()) return
+        if (zero.isEmpty()) return 0L
 
         val nameCounts = HashMap<String, Int>()
-        for (e in entries) {
-            val k = "${e.baseStrong}|${e.ext}"
-            nameCounts[k] = (nameCounts[k] ?: 0) + 1
+        for (entry in entries) {
+            val key = "${entry.baseStrong}|${entry.ext}"
+            nameCounts[key] = (nameCounts[key] ?: 0) + 1
         }
 
         var budget = MAX_SIZE_RESOLVES
-        for (e in zero) {
-            if (budget <= 0) break
-            val k = "${e.baseStrong}|${e.ext}"
-            if ((nameCounts[k] ?: 0) < 2) continue
+        var failedItems = 0L
+        for (entry in zero) {
+            val key = "${entry.baseStrong}|${entry.ext}"
+            if ((nameCounts[key] ?: 0) < 2) continue
+            if (budget <= 0) {
+                failedItems++
+                continue
+            }
             budget--
             val real = try {
-                context.contentResolver.openAssetFileDescriptor(e.file.uri, "r")?.use { fd ->
-                    fd.length.takeIf { it > 0 } ?: 0L
-                } ?: 0L
-            } catch (_: Exception) { 0L }
-            if (real > 0L) e.file = e.file.copy(sizeBytes = real)
+                context.contentResolver.openAssetFileDescriptor(entry.file.uri, "r")?.use { fd ->
+                    fd.length.takeIf { it > 0L }
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (real != null) entry.file = entry.file.copy(sizeBytes = real) else failedItems++
         }
+        return failedItems
     }
 
     private fun resolveFsPath(volume: String, relativePath: String, name: String): String? {
