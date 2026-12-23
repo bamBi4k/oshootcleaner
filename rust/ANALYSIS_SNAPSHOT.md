@@ -516,6 +516,16 @@ summary state. Unused-app search matches and the separately age-filtered visible
 rows remain distinct, and the 60-day cutoff uses one captured timestamp for
 both projection and displayed day counts.
 
+The projection also returns duplicate summary aggregates over the complete
+search-filtered group list, before the visible row caps: group count, duplicate
+file count (all files except each keeper), and total wasted bytes. Wasted bytes
+are recomputed from each group's size and its post-sanitization, post-search
+file count, then accumulated with signed 64-bit wrapping to match Kotlin
+`Long` arithmetic. Kotlin validates these aggregates against the mapped
+records before accepting the projection. Compose consumes the Rust aggregates
+for the duplicate summary and retains the Kotlin calculation only for fallback.
+The JNI list-projection wire format is version 2 to include these fields.
+
 Every index is range-checked before the Rust result is accepted. A closed lease,
 JNI failure, or invalid projection falls back to the existing Kotlin filtering,
 sanitization, and sorting path. The native lease serializes projection with
@@ -532,7 +542,10 @@ Kotlin fallback, the first fallback logs `source=KOTLIN` with a reason:
 search and sort changes using the same source do not emit additional messages.
 A source transition can emit the other source once for that same result.
 
-This production projection integration requires clean-worktree Kotlin/Android
-build and physical-device validation across search, sorting, duplicate keeper
-preservation, unused-app visibility, cache expiry/scope replacement, and the
-Kotlin fallback path before it is considered validated.
+The user confirmed the first live production projection on the physical
+device with `Analysis live list projection source: source=RUST`. That confirms
+the lease, JNI request, and index-to-record mapping work for the initial query.
+Search/sort interaction coverage, cache expiry/scope replacement, and deliberate
+Kotlin fallback validation remain outstanding. The duplicate-summary extension
+also requires fresh host tests, Clippy, Android build, and device parity before
+it is considered validated.
