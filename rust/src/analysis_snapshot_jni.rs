@@ -496,7 +496,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     }
 
     let mut values = Vec::new();
-    values.push(1); // wire version
+    values.push(2); // wire version: includes duplicate summary aggregates
     if !append_indices(&mut values, &projection.big_file_indices) {
         return std::ptr::null_mut();
     }
