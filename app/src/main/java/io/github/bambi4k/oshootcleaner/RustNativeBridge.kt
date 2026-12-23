@@ -80,6 +80,12 @@ internal data class RustAnalysisDuplicateGroupProjection(
     val fileIndices: IntArray,
 )
 
+internal data class RustAnalysisDeletionProjection(
+    val bigFileIndices: IntArray,
+    val duplicateGroups: List<RustAnalysisDuplicateGroupProjection>,
+)
+
+
 internal data class RustAnalysisListProjection(
     val bigFileIndices: IntArray,
     val visibleBigFileIndices: IntArray,
@@ -160,6 +166,14 @@ class AnalysisSnapshotLease internal constructor(handle: Long) : AutoCloseable {
         }
 
     @Synchronized
+    internal fun pruneDeleted(deletedUris: Set<String>): RustAnalysisDeletionProjection? =
+        if (ownedHandle > 0L) {
+            RustNativeBridge.pruneAnalysisSnapshot(ownedHandle, deletedUris.toTypedArray())
+        } else {
+            null
+        }
+
+    @Synchronized
     override fun close() {
         val handle = ownedHandle
         ownedHandle = 0L
@@ -235,6 +249,9 @@ internal object RustNativeBridge {
     private external fun nativeReadAnalysisSnapshot(handle: Long): Array<String>?
     private external fun nativeProjectAnalysisLists(
         handle: Long, query: String, sortMode: Int, nowMs: Long,
+    ): LongArray?
+    private external fun nativePruneAnalysisSnapshot(
+        handle: Long, deletedUris: Array<String>,
     ): LongArray?
     private external fun nativeProjectAnalysisPresentation(handle: Long): LongArray?
 
@@ -986,6 +1003,39 @@ internal object RustNativeBridge {
         nowMs: Long,
     ): RustAnalysisListProjection? =
         readAnalysisListProjection(handle, query, sortMode, nowMs)
+
+    internal fun pruneAnalysisSnapshot(
+        handle: Long,
+        deletedUris: Array<String>,
+    ): RustAnalysisDeletionProjection? {
+        if (handle <= 0L) return null
+        val values = nativePruneAnalysisSnapshot(handle, deletedUris) ?: return null
+        return runCatching {
+            var position = 0
+            fun next(): Long = values.getOrNull(position++)
+                ?: throw IllegalArgumentException("Truncated native Analysis deletion projection")
+            fun count(): Int = next().also {
+                require(it in 0L..Int.MAX_VALUE.toLong())
+                require(it <= (values.size - position).toLong())
+            }.toInt()
+            fun indices(): IntArray = IntArray(count()) {
+                next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
+            }
+
+            require(next() == 1L) { "Unsupported native Analysis deletion projection version" }
+            val bigFiles = indices()
+            val duplicateGroups = List(count()) {
+                val groupIndex = next().also {
+                    require(it in 0L..Int.MAX_VALUE.toLong())
+                }.toInt()
+                val fileIndices = indices()
+                require(fileIndices.size >= 2)
+                RustAnalysisDuplicateGroupProjection(groupIndex, fileIndices)
+            }
+            require(position == values.size) { "Unexpected native Analysis deletion projection fields" }
+            RustAnalysisDeletionProjection(bigFiles, duplicateGroups)
+        }.getOrNull()
+    }
 
     private fun readAnalysisListProjection(
         handle: Long,
