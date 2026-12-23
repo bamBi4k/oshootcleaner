@@ -1284,10 +1284,27 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
         val remaining = group.files.filterNot { it.uri in deletedUris }
         if (remaining.size < 2) null else group.copy(files = remaining)
     }
+    val expectedDuplicateRecordCount =
+        expectedDuplicateGroups.sumOf { group -> group.files.size.toLong() }
     val expectedRecordCount = expectedBigFiles.size.toLong() +
-        expectedDuplicateGroups.sumOf { group -> group.files.size.toLong() } +
+        expectedDuplicateRecordCount +
         current.unusedApps.apps.size.toLong() +
         current.foreignCaches.size.toLong()
+    fun updatedPresentation(recordCount: Long): RustAnalysisPresentationModel? =
+        current.presentation?.let { presentation ->
+            presentation.copy(
+                recordCount = recordCount,
+                sections = presentation.sections.map { section ->
+                    when (section.kind) {
+                        RustNativeBridge.ANALYSIS_SECTION_LARGE_FILES ->
+                            section.copy(recordCount = expectedBigFiles.size.toLong())
+                        RustNativeBridge.ANALYSIS_SECTION_DUPLICATES ->
+                            section.copy(recordCount = expectedDuplicateRecordCount)
+                        else -> section
+                    }
+                },
+            )
+        }
 
     val lease = current.nativeSnapshotLease
     if (lease != null) {
@@ -1338,7 +1355,7 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
                 return current.copy(
                     bigFiles = projectedBigFiles,
                     duplicateGroups = projectedDuplicateGroups,
-                    presentation = current.presentation?.copy(recordCount = projection.recordCount),
+                    presentation = updatedPresentation(projection.recordCount),
                 )
             }
 
@@ -1361,7 +1378,7 @@ private fun pruneDeleted(current: AnalysisResult?, deletedUris: Set<Uri>): Analy
     return current.copy(
         bigFiles = expectedBigFiles,
         duplicateGroups = expectedDuplicateGroups,
-        presentation = current.presentation?.copy(recordCount = expectedRecordCount),
+        presentation = updatedPresentation(expectedRecordCount),
         nativeSnapshotLease = null,
     )
 }
