@@ -109,12 +109,12 @@ migration history.
 | Large-file metadata | Filtering/selection logic | Device parity passed |
 | Foreign cache analysis | Rust-side filtering/aggregation over Kotlin-provided package stats | Device empty-result parity passed; positive-result coverage remains desirable |
 | Unused app selection | Rust-side filtering over Kotlin-provided UsageStats metadata | Production result consumption implemented; physical-device parity/consumption validation pending |
-| Duplicate acquisition | Rust snapshot owns typed section status and verified groups; Kotlin remains acquisition/fallback authority | Typed MediaStore, row, size-resolution and Kotlin content-verification outcomes implemented; host/build/device validation pending |
+| Duplicate acquisition | Rust snapshot owns typed section status and verified groups; Kotlin remains acquisition/fallback authority | Real MediaStore scan, candidate parity, full content parity, Rust publication source, and COMPLETE acquisition status confirmed on device |
 | Battery estimator | Fuel-gauge estimator mirror | Unavailable on tested device as expected; do not lower validity thresholds without evidence |
 | Battery percentage trend | Rust trend estimator and persisted history replay | Device parity passed; available trend and confidence reached 1000 permille |
 | Full Analysis run lifecycle | One ordered six-stage lifecycle, cancellation and progress | Device run completed all six stages |
 | App-facing analysis data model | Owned, Android-independent Rust representation of all six Analysis sections | Host unit tests and Clippy passed |
-| Analysis presentation and list projection | Renderer-neutral metadata and validated searchable list indices consumed by Compose | Diagnostic parity and lease retention passed on device; production consumption awaits fresh build/device validation |
+| Analysis presentation and list projection | Renderer-neutral metadata and validated searchable list indices consumed by Compose | JNI parity, lease retention, production Rust-backed search/sort, visible-row projections, and post-deletion projection confirmed on device |
 | Snapshot registry | Opaque handles, per-snapshot locking, update/read/replace/destroy | Host unit tests and Clippy passed |
 | Snapshot JNI transfer/readback | Deep-copy transfer and versioned readback with Kotlin field-by-field comparison | Device round-trip passed: six sections, 141 records, readback matched |
 
@@ -311,7 +311,7 @@ the failure count is zero, and exact group parity passes.
 Run on the Windows development machine:
 
 ```powershell
-cd E:\OhShootCleaner\rust
+cd E:\OhShootCleaner-upstream-upstream\rust
 cargo fmt --all -- --check
 cargo test --all-targets
 cargo clippy --all-targets -- -D warnings
@@ -404,13 +404,14 @@ A missing success line is not a pass.
 - Rust aggregate availability/completion/record-count accessors are
   attached to `AnalysisResult`. The user confirmed the updated device log:
   six available sections, `fullyComplete=true`, and 141 records.
-- The next incremental change introduces a synchronized snapshot lease. It is
-  retained only when both the list-projection parity suite and presentation
-  parity succeed, follows the cached `AnalysisResult`,
-  and is closed on cache expiry, scope change, replacement, or explicit
-  invalidation. The updated log includes `projectionLease=true` when ownership
-  transfers. Production list rendering does not consume Rust indices yet; this
-  lease/lifecycle change still requires host/build/device validation.
+- The synchronized snapshot lease is retained only when both the list-projection
+  parity suite and presentation parity succeed. It follows the cached
+  `AnalysisResult` and is closed on cache expiry, scope change, replacement, or
+  explicit invalidation. The user confirmed `projectionLease=true`, production
+  Rust-backed search/sort, visible large-file and duplicate rows, duplicate
+  cleanup candidate projection, and post-deletion snapshot pruning on device.
+  Cache expiry/scope replacement and deliberate Kotlin fallback remain separate
+  lifecycle tests.
 
 
 ## Typed section acquisition outcomes
@@ -504,7 +505,7 @@ After the independent snapshot readback confirms every transferred field, the sc
 
 If Rust is disabled, snapshot creation/readback fails, or presentation parity does not pass, `presentation` remains null and the existing Kotlin rendering and permission values remain the fallback. No record payloads or Compose types cross JNI. This presentation-only checkpoint did not move filtering, sorting, or deletion behavior; those are covered by the later list-projection and deletion-projection checkpoints below.
 
-The JNI transfer and availability-driven rendering passed on the physical device. Rust aggregate accessors are now part of AnalysisResult and included in the consumption log; this follow-up still requires host formatting/tests/Clippy, an Android build, and a fresh device scan. Confirm the native presentation remains consumed and the aggregate values are populated with:
+The JNI transfer, availability-driven rendering, and Rust aggregate accessors passed on the physical device. The user confirmed six available sections, `fullyComplete=true`, 141 records, 24/24 list comparisons, and `consumed=1`.
 
 ```text
 Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1
@@ -591,7 +592,7 @@ the existing Analysis flow's URI-pruning semantics; reporting only successfully
 deleted URIs is a separate Android deletion-result concern. Those
 platform operations remain in Kotlin. The new Rust unit tests cover large-file
 removal, duplicate-group retention/removal, original-index mapping, and
-wasted-byte recalculation. Device confirmation is pending.
+wasted-byte recalculation. The user confirmed the device deletion path: one URI deleted, Rust post-deletion projection parity passed, 78 large-file rows and one duplicate group remained, and subsequent live list projection still reported `source=RUST`.
 
 
 Every index is range-checked before the Rust result is accepted. A closed lease,
@@ -614,16 +615,14 @@ A source transition can emit the other source once for that same result.
 The user confirmed the first live production projection on the physical
 device with `Analysis live list projection source: source=RUST`. That confirms
 the lease, JNI request, and index-to-record mapping work for the initial query.
-Search/sort interaction coverage, cache expiry/scope replacement, and deliberate
-Kotlin fallback validation remain outstanding. The duplicate-summary extension was subsequently confirmed by the
-user's device run: 24 list comparisons passed and the live projection source
-was `RUST`. The visible-large-file projection extension was subsequently confirmed
-on the physical device: 24 list comparisons passed and the live source was
-`RUST`. The visible-duplicate-row extension was committed and device-confirmed
-by the subsequent 24-comparison parity run. The duplicate-cleanup candidate projection was validated on 2026-12-23:
-all six Rust unit tests, all benchmark cases, Clippy, the Android build, and
-the device's 24-comparison list parity suite passed. The post-deletion state
-projection is the next validation checkpoint.
+Search/sort interaction and post-deletion projection were subsequently confirmed
+on the physical device, with the live projection continuing to report `source=RUST`.
+Cache expiry/scope replacement and deliberate Kotlin fallback validation remain
+outstanding. The duplicate-summary, visible-large-file, visible-duplicate-row,
+and cleanup-candidate projections were device-confirmed through the 24-comparison
+parity suite. The post-deletion state projection was also confirmed: the device
+reported one deleted URI, 78 remaining large-file rows, one remaining duplicate
+group, and subsequent live Rust list projection.
 
 ### Duplicate cleanup confirmation transparency
 
