@@ -778,9 +778,13 @@ fingerprint plus full-hash parity, but an Android full-hash failure injection
 test has not yet been added.
 
 Host `cargo test --all-targets` (including benchmarks) and
-`cargo clippy --all-targets -- -D warnings` were also confirmed successful on
-2026-12-23. The clean-worktree `cargo fmt --all -- --check` result remains
-unconfirmed.
+`cargo clippy --all-targets -- -D warnings` were confirmed successful on
+2026-12-23. The user then ran `cargo fmt --all` across the Rust crate, followed
+by a successful `cargo fmt --all -- --check` and `git diff --check`. The
+formatting-only change covered 13 Rust source files and was committed as
+`8cef0eb` (`Format Rust sources`) after rebasing onto the latest
+`experimental-rust` branch. No functional code changes were intended in that
+formatting commit.
 
 Removing duplicate hashing work is still gated on formatting and additional
 device coverage, including Android full-hash failure injection. Keep the
