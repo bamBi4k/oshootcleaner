@@ -25,6 +25,63 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(AndroidJUnit4::class)
 class RustSessionCancellationTest {
     @Test
+    fun descriptorOpenFailureMarksNativeVerificationIncomplete() = runBlocking {
+        assertTrue("Rust JNI bridge must be loaded", RustNativeBridge.isBridgeCompatible())
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val bytes = ByteArray(4096) { (it % 239).toByte() }
+        val files = List(4) { index ->
+            File.createTempFile("rust-open-failure-$index-", ".bin", context.cacheDir)
+                .also { it.writeBytes(bytes) }
+        }
+        val handle = RustNativeBridge.createVerificationSession()
+        assertTrue("Native verification session creation failed", handle > 0L)
+
+        try {
+            val result = RustNativeBridge.verifyDuplicateCandidates(
+                handle = handle,
+                sizes = LongArray(4) { bytes.size.toLong() },
+                candidates = listOf(
+                    RustNativeCandidateGroup(
+                        sizeBytes = bytes.size.toLong(),
+                        fileIndices = intArrayOf(0, 1),
+                    ),
+                    RustNativeCandidateGroup(
+                        sizeBytes = bytes.size.toLong(),
+                        fileIndices = intArrayOf(2, 3),
+                    ),
+                ),
+                descriptorProvider = RustNativeDescriptorProvider { index ->
+                    if (index == 1) {
+                        -1
+                    } else {
+                        ParcelFileDescriptor.open(
+                            files[index],
+                            ParcelFileDescriptor.MODE_READ_ONLY,
+                        ).detachFd()
+                    }
+                },
+            )
+
+            assertTrue("Native verifier returned null", result != null)
+            assertEquals(RustNativeBridge.STATUS_IO_FAILURE, result!!.status)
+            assertEquals(1, result.failureCount)
+            assertFalse("A result with descriptor failures must not be complete", result.isComplete)
+            assertEquals(
+                "Unaffected candidate group should still be verified internally",
+                1,
+                result.groups.size,
+            )
+            assertEquals(listOf(2, 3), result.groups.single().fileIndices.toList())
+            assertEquals(3L, result.processedOperations)
+            assertEquals(4L, result.totalOperations)
+        } finally {
+            assertEquals(RustNativeBridge.STATUS_OK, RustNativeBridge.destroySession(handle))
+            files.forEach { it.delete() }
+        }
+    }
+
+    @Test
     fun coroutineCancellationReachesJniAndDiscardsVerificationResult() = runBlocking {
         assertTrue("Rust JNI bridge must be loaded", RustNativeBridge.isBridgeCompatible())
 
