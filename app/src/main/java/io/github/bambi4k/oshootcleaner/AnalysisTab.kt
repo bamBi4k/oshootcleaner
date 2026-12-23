@@ -642,7 +642,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                     .let { AnalysisSorter.sortUnusedApps(it, sortMode) }
             }
             val filteredUnused = rustLists?.unusedApps ?: kotlinFilteredUnused
-            val visibleUnusedApps = rustLists?.visibleUnusedApps ?: remember(
+            val kotlinVisibleUnusedApps = remember(
                 filteredUnused, projectionNowMs, r.unusedApps.insufficientHistory,
             ) {
                 if (r.unusedApps.insufficientHistory) emptyList()
@@ -651,6 +651,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                     filteredUnused.filter { it.lastUsedMs in 1L until cutoff }.take(15)
                 }
             }
+            val visibleUnusedApps = rustLists?.visibleUnusedApps ?: kotlinVisibleUnusedApps
             val unusedHistoryInsufficient =
                 rustLists?.unusedHistoryInsufficient ?: r.unusedApps.insufficientHistory
             val unusedHistoryDaysAvailable =
