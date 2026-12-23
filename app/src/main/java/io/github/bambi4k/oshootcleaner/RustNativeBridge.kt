@@ -1135,6 +1135,19 @@ internal object RustNativeBridge {
             android.util.Log.w("RustNativeBridge", "Analysis list projection mismatch: mode=${sortMode.id}, query='${query.take(40)}', section=duplicates")
             return false
         }
+        val expectedDuplicateFileCount = duplicateSorted.sumOf {
+            (it.fileIndices.size - 1).coerceAtLeast(0)
+        }
+        val expectedDuplicateWastedBytes = duplicateSorted.fold(0L) { total, group ->
+            total + group.wastedBytes
+        }
+        if (actual.duplicateGroupCount != duplicateSorted.size ||
+            actual.duplicateFileCount != expectedDuplicateFileCount ||
+            actual.duplicateWastedBytes != expectedDuplicateWastedBytes
+        ) {
+            android.util.Log.w("RustNativeBridge", "Analysis list projection mismatch: mode=${sortMode.id}, query='${query.take(40)}', section=duplicate_summary")
+            return false
+        }
 
         val unusedCandidates = if (readback.unusedAppsState.hasData) {
             result.unusedApps.apps.mapIndexedNotNull { index, app ->
