@@ -9,6 +9,7 @@ use core::ffi::c_void;
 use jni::objects::{JIntArray, JLongArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jlong, jobject, jobjectArray, jlongArray, jintArray};
 use jni::JNIEnv;
+use std::collections::HashSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::OnceLock;
 
@@ -21,6 +22,7 @@ use crate::analysis_data_snapshot_registry::{
     AnalysisDataSnapshotRegistry, AnalysisDataSnapshotError,
 };
 use crate::analysis_snapshot::AnalysisSection;
+use crate::analysis_deletion::prune_analysis_snapshot;
 use crate::analysis_list_projection::project_analysis_lists;
 use crate::sorting::AnalysisSort;
 use crate::foreign_cache::ForeignCacheEntry;
@@ -581,6 +583,75 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     array.into_raw()
 }
 
+
+/// Applies confirmed deleted URIs to the registered Analysis snapshot.
+///
+/// The returned indices address the snapshot records as they existed before
+/// the update, allowing Kotlin to retain its existing Android-facing objects.
+#[no_mangle]
+pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativePruneAnalysisSnapshot(
+    raw_env: *mut c_void,
+    _receiver: jobject,
+    handle: jlong,
+    raw_deleted_uris: jobjectArray,
+) -> jlongArray {
+    if raw_env.is_null() || handle <= 0 {
+        return std::ptr::null_mut();
+    }
+    let Ok(mut env) = (unsafe { JNIEnv::from_raw(raw_env as *mut _) }) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(uris) = strings(&mut env, raw_deleted_uris) else {
+        return std::ptr::null_mut();
+    };
+    let deleted_uris = uris.into_iter().collect::<HashSet<_>>();
+    let projection = match catch_unwind(AssertUnwindSafe(|| {
+        registry().update(handle as u64, |snapshot| {
+            prune_analysis_snapshot(snapshot, &deleted_uris)
+        })
+    })) {
+        Ok(Ok(value)) => value,
+        _ => return std::ptr::null_mut(),
+    };
+
+    fn append_indices(values: &mut Vec<jlong>, indices: &[usize]) -> bool {
+        let Ok(count) = jlong::try_from(indices.len()) else { return false; };
+        values.push(count);
+        for &index in indices {
+            let Ok(value) = jlong::try_from(index) else { return false; };
+            values.push(value);
+        }
+        true
+    }
+
+    let mut values = vec![1];
+    if !append_indices(&mut values, &projection.big_file_indices) {
+        return std::ptr::null_mut();
+    }
+    let Ok(group_count) = jlong::try_from(projection.duplicate_groups.len()) else {
+        return std::ptr::null_mut();
+    };
+    values.push(group_count);
+    for group in &projection.duplicate_groups {
+        let Ok(group_index) = jlong::try_from(group.group_index) else {
+            return std::ptr::null_mut();
+        };
+        values.push(group_index);
+        if !append_indices(&mut values, &group.file_indices) {
+            return std::ptr::null_mut();
+        }
+    }
+    if values.len() > jint::MAX as usize {
+        return std::ptr::null_mut();
+    }
+    let Ok(array) = env.new_long_array(values.len() as i32) else {
+        return std::ptr::null_mut();
+    };
+    if env.set_long_array_region(&array, 0, &values).is_err() {
+        return std::ptr::null_mut();
+    }
+    array.into_raw()
+}
 
 /// Serializes a complete owned snapshot into a versioned String[] wire format.
 /// Tokens are length-delimited by the JVM array itself; string contents are
