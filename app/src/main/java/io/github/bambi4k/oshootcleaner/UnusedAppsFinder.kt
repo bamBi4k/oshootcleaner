@@ -65,25 +65,32 @@ object UnusedAppsFinder {
             context.packageManager
         } catch (error: Exception) {
             android.util.Log.w("UnusedAppsFinder", "PackageManager unavailable", error)
-            return AnalysisAcquisition.failed()
+            return unavailable(AnalysisSectionStatus.FAILED)
         }
 
         val now = System.currentTimeMillis()
         val cutoff = now - thresholdDays.toLong() * 24 * 60 * 60 * 1000
 
         // Yearly aggregate remains the sole source of last-used timestamps.
-        val usage = readYearlyLastUsed(usm, now)
-        if (usage == null) return AnalysisAcquisition.failed()
+        val usage = try {
+            readYearlyLastUsed(usm, now) ?: return unavailable(AnalysisSectionStatus.FAILED)
+        } catch (error: SecurityException) {
+            android.util.Log.w("UnusedAppsFinder", "Yearly Usage Stats query denied", error)
+            return unavailable(AnalysisSectionStatus.PERMISSION_DENIED)
+        } catch (error: Exception) {
+            android.util.Log.w("UnusedAppsFinder", "Yearly Usage Stats query failed", error)
+            return unavailable(AnalysisSectionStatus.FAILED)
+        }
 
         val installed = try {
             pm.getInstalledApplications(0)
-                ?: return AnalysisAcquisition.failed()
+                ?: return unavailable(AnalysisSectionStatus.FAILED)
         } catch (error: SecurityException) {
             android.util.Log.w("UnusedAppsFinder", "Installed-app enumeration denied", error)
             return unavailable(AnalysisSectionStatus.PERMISSION_DENIED)
         } catch (error: Exception) {
             android.util.Log.w("UnusedAppsFinder", "Installed-app enumeration failed", error)
-            return AnalysisAcquisition.failed()
+            return unavailable(AnalysisSectionStatus.FAILED)
         }
 
         val out = mutableListOf<UnusedApp>()
