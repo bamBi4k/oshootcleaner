@@ -532,19 +532,19 @@ fun AnalysisTab(theme: ThemeSpec) {
                 SectionLabel(stringResource(R.string.analysis_own_cache), theme)
                 Spacer(Modifier.height(8.dp))
                 AnalyzerRow(
-                title = stringResource(R.string.analysis_app_cache),
-                subtitle = stringResource(
-                    R.string.analysis_files_count,
-                    r.cache.totalFiles,
-                    formatBytesSmart(r.cache.totalBytes)
-                ),
-                actionLabel = if (r.cache.totalBytes > 0)
-                    stringResource(R.string.analysis_action_delete) else null,
-                theme = theme,
-                selected = false,
-                selectionMode = selectedUris.isNotEmpty(),
-                onClick = {},
-                onLongClick = {},
+                    title = stringResource(R.string.analysis_app_cache),
+                    subtitle = stringResource(
+                        R.string.analysis_files_count,
+                        r.cache.totalFiles,
+                        formatBytesSmart(r.cache.totalBytes)
+                    ),
+                    actionLabel = if (r.cache.totalBytes > 0)
+                        stringResource(R.string.analysis_action_delete) else null,
+                    theme = theme,
+                    selected = false,
+                    selectionMode = selectedUris.isNotEmpty(),
+                    onClick = {},
+                    onLongClick = {},
                     onAction = { pendingDelete = PendingDeletion.OwnCache(r.cache.totalBytes) }
                 )
             }
@@ -727,7 +727,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                 Spacer(Modifier.height(8.dp))
 
                 when {
-                r.unusedApps.insufficientHistory -> {
+                    r.unusedApps.insufficientHistory -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -745,7 +745,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                         )
                     }
                 }
-                filteredUnused.isEmpty() -> {
+                    filteredUnused.isEmpty() -> {
                     Text(
                         stringResource(R.string.analysis_unused_none),
                         color = theme.fontsSecondary,
@@ -757,9 +757,9 @@ fun AnalysisTab(theme: ThemeSpec) {
                             .padding(14.dp)
                     )
                 }
-                else -> {
-                    val now = System.currentTimeMillis()
-                    val cutoff = now - 60L * 24 * 60 * 60 * 1000
+                    else -> {
+                        val now = System.currentTimeMillis()
+                        val cutoff = now - 60L * 24 * 60 * 60 * 1000
                     filteredUnused.filter { it.lastUsedMs in 1L until cutoff }
                         .take(15)
                         .forEach { app ->
@@ -784,7 +784,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                             )
                         }
                 }
-            }
+                }
             }
 
             Spacer(Modifier.height(if (theme.id == "vgui") 16.dp else 24.dp))
