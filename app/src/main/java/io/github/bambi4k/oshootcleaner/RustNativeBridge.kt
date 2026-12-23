@@ -149,7 +149,7 @@ internal object RustNativeBridge {
         handle: Long, hashes: Array<String>, groupSizes: LongArray, wastedBytes: LongArray,
         offsets: IntArray, uris: Array<String>, names: Array<String>, paths: Array<String>,
         locations: Array<String>, fileSizes: LongArray, media: IntArray, modifiedTimes: LongArray,
-        sectionStatus: Int, failedItems: Long,
+        hasData: Boolean, sectionStatus: Int, failedItems: Long,
     ): Int
     private external fun nativeSetAnalysisSnapshotUnusedApps(
         handle: Long, packages: Array<String>, labels: Array<String>, lastUsedMs: LongArray,
@@ -755,10 +755,16 @@ internal object RustNativeBridge {
         offsets: IntArray, uris: Array<String>, names: Array<String>, paths: Array<String>,
         locations: Array<String>, fileSizes: LongArray, media: IntArray, modifiedTimes: LongArray,
         sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
+        hasData: Boolean = sectionStatus == SNAPSHOT_COMPLETE ||
+            sectionStatus == SNAPSHOT_PARTIAL || sectionStatus == SNAPSHOT_FAILED,
     ): Int {
         val fileCount = uris.size
         if (handle <= 0L) return STATUS_INVALID_HANDLE
         if (sectionStatus !in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED || failedItems < 0L ||
+            (sectionStatus == SNAPSHOT_PARTIAL && failedItems == 0L) ||
+            (sectionStatus != SNAPSHOT_PARTIAL && failedItems != 0L) ||
+            hasData != (sectionStatus == SNAPSHOT_COMPLETE || sectionStatus == SNAPSHOT_PARTIAL ||
+                sectionStatus == SNAPSHOT_FAILED) ||
             groupSizes.size != hashes.size || wastedBytes.size != hashes.size ||
             offsets.size != hashes.size + 1 || offsets.firstOrNull() != 0 ||
             offsets.lastOrNull() != fileCount || offsets.any { it < 0 } ||
@@ -770,7 +776,7 @@ internal object RustNativeBridge {
         ) return STATUS_INVALID_ARGUMENT
         return nativeSetAnalysisSnapshotDuplicates(
             handle, hashes, groupSizes, wastedBytes, offsets, uris, names, paths, locations,
-            fileSizes, media, modifiedTimes, sectionStatus, failedItems,
+            fileSizes, media, modifiedTimes, hasData, sectionStatus, failedItems,
         )
     }
 
@@ -896,6 +902,7 @@ internal object RustNativeBridge {
         cacheAcquisition: AnalysisAcquisition<CacheInfo>,
         largeFilesAcquisition: AnalysisAcquisition<List<BigFile>>,
         unusedAppsAcquisition: AnalysisAcquisition<UnusedAppsResult>,
+        duplicatesAcquisition: AnalysisAcquisition<List<DuplicateGroup>>,
     ): Boolean {
         fun complete(state: RustAnalysisSectionState) =
             state.status == SNAPSHOT_COMPLETE && state.failedItems == 0L && state.hasData
@@ -909,7 +916,7 @@ internal object RustNativeBridge {
             RustAnalysisFileSnapshot(it.uri.toString(), it.name, it.path, it.location,
                 it.sizeBytes, it.isMedia, it.modifiedTime)
         }
-        val expectedDuplicates = result.duplicateGroups.map { group ->
+        val expectedDuplicates = duplicatesAcquisition.data?.map { group ->
             RustAnalysisDuplicateSnapshot(group.hash, group.sizeBytes, group.wastedBytes,
                 group.files.map {
                     RustAnalysisFileSnapshot(it.uri.toString(), it.name, it.path, it.location,
@@ -938,7 +945,8 @@ internal object RustNativeBridge {
                 requireNotNull(downloadsValue).count.toLong(), downloadsValue.totalBytes,
                 downloadsValue.oldestTimestampMs,
             )) == true else downloads == null) &&
-            complete(duplicatesState) && duplicates == expectedDuplicates &&
+            matchesOutcome(duplicatesState, duplicatesAcquisition) &&
+            (if (duplicatesState.hasData) duplicates == expectedDuplicates else duplicates == null) &&
             matchesOutcome(unusedAppsState, unusedAppsAcquisition) &&
             (if (unusedAppsState.hasData) {
                 insufficientHistory == requireNotNull(unusedValue).insufficientHistory &&
@@ -1009,7 +1017,11 @@ internal object RustNativeBridge {
     fun writeAnalysisSnapshotDownloads(handle: Long, value: DownloadsInfo): Int =
         writeAnalysisSnapshotDownloads(handle, AnalysisAcquisition.complete(value))
 
-    fun writeAnalysisSnapshotDuplicates(handle: Long, groups: List<DuplicateGroup>): Int {
+    fun writeAnalysisSnapshotDuplicates(
+        handle: Long,
+        acquisition: AnalysisAcquisition<List<DuplicateGroup>>,
+    ): Int {
+        val groups = acquisition.data.orEmpty()
         val files = groups.flatMap { it.files }
         val offsets = IntArray(groups.size + 1)
         var cursor = 0
@@ -1017,7 +1029,8 @@ internal object RustNativeBridge {
             cursor += group.files.size
             offsets[index + 1] = cursor
         }
-        return setAnalysisSnapshotDuplicates(handle,
+        return setAnalysisSnapshotDuplicates(
+            handle,
             groups.map { it.hash }.toTypedArray(),
             groups.map { it.sizeBytes }.toLongArray(),
             groups.map { it.wastedBytes }.toLongArray(),
@@ -1028,8 +1041,15 @@ internal object RustNativeBridge {
             files.map { it.location }.toTypedArray(),
             files.map { it.sizeBytes }.toLongArray(),
             files.map { if (it.isMedia) 1 else 0 }.toIntArray(),
-            files.map { it.modifiedTime }.toLongArray())
+            files.map { it.modifiedTime }.toLongArray(),
+            hasData = acquisition.data != null,
+            sectionStatus = acquisition.status.snapshotCode,
+            failedItems = acquisition.failedItems,
+        )
     }
+
+    fun writeAnalysisSnapshotDuplicates(handle: Long, groups: List<DuplicateGroup>): Int =
+        writeAnalysisSnapshotDuplicates(handle, AnalysisAcquisition.complete(groups))
 
     fun writeAnalysisSnapshotUnusedApps(
         handle: Long,
@@ -1085,12 +1105,15 @@ internal object RustNativeBridge {
             AnalysisAcquisition.complete(result.bigFiles),
         unusedAppsAcquisition: AnalysisAcquisition<UnusedAppsResult> =
             AnalysisAcquisition.complete(result.unusedApps),
+        duplicatesAcquisition: AnalysisAcquisition<List<DuplicateGroup>> =
+            AnalysisAcquisition.complete(result.duplicateGroups),
     ): LongArray? {
         if (handle <= 0L) return null
         val readback = readAnalysisSnapshot(handle) ?: return null
         if (!readback.matches(
                 result, generatedAtMs, downloadsAcquisition, foreignAcquisition,
                 cacheAcquisition, largeFilesAcquisition, unusedAppsAcquisition,
+                duplicatesAcquisition,
             )
         ) return null
         val summary = analysisSnapshotSummary(handle) ?: return null
@@ -1105,7 +1128,10 @@ internal object RustNativeBridge {
             largeFilesAcquisition.status == AnalysisSectionStatus.PARTIAL
         val unusedAppsAvailable = unusedAppsAcquisition.status == AnalysisSectionStatus.COMPLETE ||
             unusedAppsAcquisition.status == AnalysisSectionStatus.PARTIAL
-        val expectedAvailableSections = 1L + (if (unusedAppsAvailable) 1L else 0L) +
+        val duplicatesAvailable = duplicatesAcquisition.status == AnalysisSectionStatus.COMPLETE ||
+            duplicatesAcquisition.status == AnalysisSectionStatus.PARTIAL
+        val expectedAvailableSections = (if (duplicatesAvailable) 1L else 0L) +
+            1L + (if (unusedAppsAvailable) 1L else 0L) +
             (if (cacheAvailable) 1L else 0L) +
             (if (largeFilesAvailable) 1L else 0L) +
             (if (downloadsAvailable) 1L else 0L) +
@@ -1114,11 +1140,12 @@ internal object RustNativeBridge {
             cacheAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             largeFilesAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             downloadsAcquisition.status == AnalysisSectionStatus.COMPLETE &&
+            duplicatesAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             unusedAppsAcquisition.status == AnalysisSectionStatus.COMPLETE &&
             foreignAcquisition.status == AnalysisSectionStatus.COMPLETE
         ) 1L else 0L
         val expectedRecords = result.bigFiles.size.toLong() +
-            result.duplicateGroups.sumOf { it.files.size.toLong() } +
+            (duplicatesAcquisition.data?.sumOf { group -> group.files.size.toLong() } ?: 0L) +
             (unusedAppsAcquisition.data?.apps?.size ?: 0).toLong() + foreignRows.size.toLong()
         if (summary.size != 6 || summary[1] != expectedAvailableSections ||
             summary[2] != expectedFullyComplete || summary[3] != expectedRecords ||
