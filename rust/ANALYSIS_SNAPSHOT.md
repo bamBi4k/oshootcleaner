@@ -108,7 +108,7 @@ migration history.
 | Storage breakdown | Pure aggregation math | Device parity passed |
 | Large-file metadata | Filtering/selection logic | Device parity passed |
 | Foreign cache analysis | Rust-side filtering/aggregation over Kotlin-provided package stats | Device empty-result parity passed; positive-result coverage remains desirable |
-| Unused app selection | Rust-side filtering over Kotlin-provided UsageStats metadata | Device parity passed |
+| Unused app selection | Rust-side filtering over Kotlin-provided UsageStats metadata | Selection parity passed; typed Android acquisition outcome is implemented and awaiting build/device validation |
 | Battery estimator | Fuel-gauge estimator mirror | Unavailable on tested device as expected; do not lower validity thresholds without evidence |
 | Battery percentage trend | Rust trend estimator and persisted history replay | Device parity passed; available trend and confidence reached 1000 permille |
 | Full Analysis run lifecycle | One ordered six-stage lifecycle, cancellation and progress | Device run completed all six stages |
@@ -116,15 +116,17 @@ migration history.
 | Snapshot registry | Opaque handles, per-snapshot locking, update/read/replace/destroy | Host unit tests and Clippy passed |
 | Snapshot JNI transfer/readback | Deep-copy transfer and versioned readback with Kotlin field-by-field comparison | Device round-trip passed: six sections, 140 records, readback matched |
 
-Historical device evidence for the last completed milestone:
+Recent device evidence for the incremental snapshot milestone:
 
 ```text
+Large-file metadata parity PASSED: input=83, selected=83
+Large-file acquisition: status=COMPLETE, rows=83, failedItems=0
 Analysis run lifecycle PASSED: stages=6
-Analysis snapshot round-trip PASSED: sections=6, records=140,
+Analysis snapshot incremental round-trip PASSED: sections=6, records=141,
     fullyComplete=1, readback=matched
 ```
 
-The exact record count is device/data dependent; 140 is the count in the
+The exact record count is device/data dependent; 141 is the count in that
 validation run, not a fixed expected value.
 
 ### Current Analysis data boundary
@@ -206,18 +208,18 @@ The Rust section model distinguishes:
 
 A successful empty collection is not the same as a missing or failed result.
 
-**Known limitation:** the current Kotlin `AnalysisResult` does not expose
-per-section outcomes or failed-item counts. The current transfer helper
-therefore records the six legacy result sections as Complete. This proves
-field-for-field transfer parity, not that every Android provider operation had
-zero partial failures.
+Acquisition outcomes are now explicit for own cache, large files, downloads,
+and foreign caches. The unused-app adapter now also reports permission denial,
+top-level query/enumeration failures, and row-level partial failures separately.
+A successful empty UsageStats or installed-app result remains Complete; a
+provider exception or null UsageStats result is not silently converted to an
+empty successful result. Usage Stats permission denial is distinct from a
+successful query that returns no app usage records.
 
-Before Rust section status becomes user-facing or authoritative, add explicit
-outcomes at the Kotlin Android acquisition boundary (or move the acquisition
-into Rust-facing platform adapters that return typed outcomes). Permission
-denial, unsupported APIs, provider exceptions, skipped rows, and successful
-empty results must remain distinguishable. Do not infer Partial/Complete from
-collection size alone.
+Duplicate detection remains the outstanding Analysis section without a typed
+Android acquisition outcome. Its descriptor-verification and fallback behavior
+needs a separate contract so inaccessible files are not incorrectly treated as
+a complete section failure.
 
 ## 6. Migration roadmap
 
@@ -238,10 +240,12 @@ collection size alone.
 - [x] Add an opaque-handle snapshot registry with locked updates.
 - [x] Add JNI snapshot transfer, summary and versioned readback.
 - [x] Validate a full transfer/readback round-trip on the physical Android device.
-- [ ] Validate incremental per-stage snapshot population on host and device.
-      A sequential six-section registry test has been added but is not yet
-      locally executed.
-- [ ] Add explicit section outcomes and failed-item counts at acquisition boundaries.
+- [x] Validate incremental per-stage snapshot population on the physical
+      device: six sections committed and readback matched (141 records in the
+      latest run).
+- [x] Add explicit section outcomes for own cache, large files, downloads,
+      foreign caches, and unused apps.
+- [ ] Add typed acquisition outcomes for duplicate enumeration and verification.
 - [ ] Make Rust snapshot reads the source for Analysis presentation models while
       Kotlin still renders them.
 - [ ] Remove duplicate Kotlin result ownership only after parity and rollback
