@@ -352,3 +352,34 @@ A missing success line is not a pass.
 - The next milestone after incremental validation is explicit per-section
   acquisition outcomes, followed by reading Analysis presentation data from the
   Rust-owned snapshot rather than reconstructing it from a Kotlin-owned result.
+
+
+## Typed section acquisition outcomes
+
+The Android adapter now defines `AnalysisAcquisition<T>` and
+`AnalysisSectionStatus` in `AnalysisAcquisition.kt`. A successful empty
+collection is represented by `COMPLETE` with an empty data value; it is not
+equivalent to a missing permission or a failed query.
+
+The first instrumented section is foreign-cache analysis:
+
+- Android versions below API 26 produce `UNSUPPORTED`.
+- Missing Usage Access produces `PERMISSION_DENIED`.
+- Successful StorageStats enumeration with no per-package failures produces
+  `COMPLETE`, including a valid empty result.
+- Unavailable per-package StorageStats or an unresolvable qualifying label
+  increments the failed-item count. Available rows are retained and the
+  outcome becomes `PARTIAL`.
+- The existing `foreignCaches()` list-returning API remains as a compatibility
+  wrapper for existing callers. The Analysis pipeline uses the typed method.
+
+The typed status and failed-item count are transferred through the existing
+snapshot JNI setter. Readback parity now checks the actual foreign-cache
+outcome, and snapshot summary validation accepts a partial or unavailable
+foreign-cache section while retaining the other five completed sections.
+Kotlin remains the production authority.
+
+This is an initial vertical slice, not yet full six-section instrumentation.
+Own cache, large files, downloads, duplicates and unused apps still require
+their own acquisition outcome tracking. Package enumeration or setup failures
+outside the per-package loop also remain follow-up work.
