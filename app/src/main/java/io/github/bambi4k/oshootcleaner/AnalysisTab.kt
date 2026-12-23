@@ -1520,7 +1520,7 @@ private suspend fun scanEverything(
         }
 
         onProgress(0.88f, context.getString(R.string.analysis_progress_unused))
-        val unused = trackedStage(
+        val unusedAcquisition = trackedStage(
             RustNativeBridge.ANALYSIS_STAGE_UNUSED_APPS,
             commitSnapshot = { value ->
                 recordSnapshotSection("unused_apps") {
@@ -1528,8 +1528,10 @@ private suspend fun scanEverything(
                 }
             },
         ) {
-            UnusedAppsFinder.findUnused(context, 60)
+            UnusedAppsFinder.findUnusedAcquisition(context, 60)
         }
+        val unused = unusedAcquisition.data
+            ?: UnusedAppsResult(emptyList(), insufficientHistory = false, daysOfHistoryAvailable = 365)
 
         onProgress(0.95f, context.getString(R.string.analysis_progress_foreign))
         val foreignAcquisition = trackedStage(
@@ -1575,6 +1577,7 @@ private suspend fun scanEverything(
                     downloadsAcquisition, foreignAcquisition,
                     cacheAcquisition = cacheAcquisition,
                     largeFilesAcquisition = bigAcquisition,
+                    unusedAppsAcquisition = unusedAcquisition,
                 )
             }.onFailure { error ->
                 android.util.Log.w("RustNativeBridge", "Analysis snapshot parity check threw", error)
