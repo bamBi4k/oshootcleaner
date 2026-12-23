@@ -323,10 +323,11 @@ object StorageAnalyzer {
             out
         }
 
-        val result = filtered.distinctBy { it.uri }.sortedByDescending { it.sizeBytes }
+        val kotlinResult = filtered.distinctBy { it.uri }.sortedByDescending { it.sizeBytes }
+        var rustResult: List<BigFile>? = null
 
-        // Opt-in diagnostic only: Kotlin still publishes the result. Rust
-        // independently filters and orders the same host-enumerated snapshot.
+        // Kotlin independently computes the expected projection. Rust's
+        // original indices are consumed only after exact parity validation.
         if (BuildConfig.RUST_ANDROID_ENABLED) {
             val firstIndexByUri = HashMap<Uri, Int>(out.size)
             out.forEachIndexed { index, file ->
@@ -360,20 +361,28 @@ object StorageAnalyzer {
                 null
             }
 
-            if (rustIndices == null || !rustIndices.contentEquals(expectedIndices)) {
+            val matches = rustIndices != null &&
+                rustIndices.contentEquals(expectedIndices) &&
+                rustIndices.all { it in out.indices }
+            if (matches && rustIndices != null) {
+                rustResult = rustIndices.map { out[it] }
+            }
+            if (!matches) {
                 android.util.Log.w(
                     "RustNativeBridge",
-                    "Large-file metadata parity FAILED: kotlin=${expectedIndices.size}, " +
-                        "rust=${rustIndices?.size ?: -1}"
+                    "Large-file aggregation parity FAILED: kotlin=${expectedIndices.size}, " +
+                        "rust=${rustIndices?.size ?: -1}, consumed=0"
                 )
             } else {
                 android.util.Log.i(
                     "RustNativeBridge",
-                    "Large-file metadata parity PASSED: input=${out.size}, selected=${rustIndices.size}"
+                    "Large-file aggregation parity PASSED: input=${out.size}, " +
+                        "selected=${rustIndices!!.size}, consumed=1"
                 )
             }
         }
 
+        val result = rustResult ?: kotlinResult
         val outcome = when {
             failedItems > 0L || failed || permissionDenied -> {
                 if (out.isEmpty() && permissionDenied && !failed && failedItems == 0L) {
