@@ -513,7 +513,8 @@ object StorageAnalyzer {
         val diagnosticIsSelf = IntArray(installedApps.size)
         val diagnosticLabelAvailable = IntArray(installedApps.size)
         var rustComparable = true
-        var unavailableStatsCount = 0L
+        var unavailableStatsCount = 0
+        var failedItems = 0L
 
         for ((index, app) in installedApps.withIndex()) {
             val isSelf = app.packageName == context.packageName
@@ -530,11 +531,12 @@ object StorageAnalyzer {
             if (cacheBytes == null) {
                 diagnosticCacheBytes[index] = -1L
                 unavailableStatsCount++
+                failedItems++
                 continue
             }
             if (cacheBytes < 0L) {
                 rustComparable = false
-                unavailableStatsCount++
+                failedItems++
                 continue
             }
             diagnosticCacheBytes[index] = cacheBytes
@@ -552,7 +554,7 @@ object StorageAnalyzer {
             } catch (_: Exception) {
                 // Kotlin's existing behavior omits a qualifying row if its label cannot be resolved.
                 diagnosticLabelAvailable[index] = 0
-                unavailableStatsCount++
+                failedItems++
             }
         }
 
@@ -607,10 +609,10 @@ object StorageAnalyzer {
             )
         }
 
-        return if (unavailableStatsCount == 0L) {
+        return if (failedItems == 0L) {
             AnalysisAcquisition.complete(sorted)
         } else {
-            AnalysisAcquisition.partial(sorted, unavailableStatsCount)
+            AnalysisAcquisition.partial(sorted, failedItems)
         }
     }
 
