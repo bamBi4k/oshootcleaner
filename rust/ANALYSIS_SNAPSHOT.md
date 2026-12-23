@@ -345,7 +345,7 @@ Analysis run stage completed: stage=6, completed=6/6, status=1
 Analysis run lifecycle PASSED: stages=6
 Analysis snapshot incremental round-trip PASSED: sections=6, records=..., fullyComplete=1, readback=matched
 Analysis list projection parity PASSED: comparisons=..., sortModes=4, queries=..., snapshot=shared
-Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1, availableSections=..., fullyComplete=..., records=..., availableSections=..., fullyComplete=..., records=...
+Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1, projectionLease=true, availableSections=..., fullyComplete=..., records=..., availableSections=..., fullyComplete=..., records=...
 ```
 
 The record count depends on device contents. If a section write or final parity
@@ -397,12 +397,12 @@ A missing success line is not a pass.
 - Rust aggregate availability/completion/record-count accessors are
   attached to `AnalysisResult`. The user confirmed the updated device log:
   six available sections, `fullyComplete=true`, and 141 records.
-- The next incremental change introduces a synchronized snapshot lease. It is
-  retained only when both the list-projection parity suite and presentation
-  parity succeed, follows the cached `AnalysisResult`, and is closed on cache
-  expiry, scope change, replacement, or explicit invalidation. Production list
-  rendering does not consume Rust indices yet; this lease/lifecycle change
-  still requires host/build/device validation.
+- The next incremental change introduces a synchronized snapshot lease. It is retained only when both the list-projection parity
+  suite and presentation parity succeed, follows the cached `AnalysisResult`,
+  and is closed on cache expiry, scope change, replacement, or explicit
+  invalidation. The updated log includes `projectionLease=true` when ownership
+  transfers. Production list rendering does not consume Rust indices yet; this
+  lease/lifecycle change still requires host/build/device validation.
 
 
 ## Typed section acquisition outcomes
