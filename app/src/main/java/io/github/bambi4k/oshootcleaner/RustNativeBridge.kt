@@ -728,9 +728,9 @@ internal object RustNativeBridge {
     fun setAnalysisSnapshotLargeFiles(
         handle: Long, uris: Array<String>, names: Array<String>, paths: Array<String>,
         locations: Array<String>, sizes: LongArray, media: IntArray, modifiedTimes: LongArray,
+        sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
         hasData: Boolean = sectionStatus == SNAPSHOT_COMPLETE ||
             sectionStatus == SNAPSHOT_PARTIAL || sectionStatus == SNAPSHOT_FAILED,
-        sectionStatus: Int = SNAPSHOT_COMPLETE, failedItems: Long = 0L,
     ): Int {
         val count = uris.size
         if (handle <= 0L) return STATUS_INVALID_HANDLE
