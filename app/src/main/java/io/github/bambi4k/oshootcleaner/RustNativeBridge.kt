@@ -1243,6 +1243,7 @@ internal object RustNativeBridge {
                     AnalysisAcquisition.complete(result.cache),
                     AnalysisAcquisition.complete(result.bigFiles),
                     AnalysisAcquisition.complete(result.unusedApps),
+                    AnalysisAcquisition.complete(result.duplicateGroups),
                 )
             ) return null
             val summary = analysisSnapshotSummary(handle) ?: return null
