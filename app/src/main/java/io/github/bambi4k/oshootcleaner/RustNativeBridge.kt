@@ -56,6 +56,21 @@ internal data class RustAnalysisSnapshotReadback(
     val foreignCaches: List<RustAnalysisForeignCacheSnapshot>?,
 )
 
+internal data class RustAnalysisDuplicateGroupProjection(
+    val groupIndex: Int,
+    val fileIndices: IntArray,
+)
+
+internal data class RustAnalysisListProjection(
+    val bigFileIndices: IntArray,
+    val duplicateGroups: List<RustAnalysisDuplicateGroupProjection>,
+    val unusedAppIndices: IntArray,
+    val visibleUnusedAppIndices: IntArray,
+    val foreignCacheIndices: IntArray,
+    val unusedHistoryInsufficient: Boolean,
+    val unusedHistoryDaysAvailable: Int,
+)
+
 internal data class RustNativeCandidateGroup(
     val sizeBytes: Long,
     val fileIndices: IntArray,
@@ -162,6 +177,9 @@ internal object RustNativeBridge {
     ): Int
     private external fun nativeAnalysisSnapshotSummary(handle: Long): LongArray?
     private external fun nativeReadAnalysisSnapshot(handle: Long): Array<String>?
+    private external fun nativeProjectAnalysisLists(
+        handle: Long, query: String, sortMode: Int, nowMs: Long,
+    ): LongArray?
 
     private external fun nativeCreateSession(): Long
     private external fun nativeCreateVerificationSession(): Long
@@ -819,6 +837,216 @@ internal object RustNativeBridge {
     fun analysisSnapshotSummary(handle: Long): LongArray? =
         if (handle <= 0L) null else nativeAnalysisSnapshotSummary(handle)
 
+
+
+    private fun readAnalysisListProjection(
+        handle: Long,
+        query: String,
+        sortMode: AnalysisSort,
+        nowMs: Long,
+    ): RustAnalysisListProjection? {
+        if (handle <= 0L || nowMs < 0L) return null
+        val mode = when (sortMode) {
+            AnalysisSort.SIZE_DESC -> 0
+            AnalysisSort.SIZE_ASC -> 1
+            AnalysisSort.NAME -> 2
+            AnalysisSort.DATE -> 3
+        }
+        val values = nativeProjectAnalysisLists(handle, query, mode, nowMs) ?: return null
+        return runCatching {
+            var position = 0
+            fun next(): Long = values.getOrNull(position++)
+                ?: throw IllegalArgumentException("Truncated native Analysis list projection")
+            fun count(): Int = next().also {
+                require(it in 0L..Int.MAX_VALUE.toLong())
+                require(it <= (values.size - position).toLong())
+            }.toInt()
+            fun indices(): IntArray = IntArray(count()) {
+                next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
+            }
+
+            require(next() == 1L) { "Unsupported native Analysis list projection version" }
+            val bigFiles = indices()
+            val duplicateGroups = List(count()) {
+                val groupIndex = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
+                RustAnalysisDuplicateGroupProjection(groupIndex, indices())
+            }
+            val unusedApps = indices()
+            val visibleUnusedApps = indices()
+            val foreignCaches = indices()
+            val historyInsufficient = next().also { require(it in 0L..1L) } == 1L
+            val historyDays = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
+            require(position == values.size) { "Unexpected trailing native Analysis list projection values" }
+            RustAnalysisListProjection(
+                bigFiles, duplicateGroups, unusedApps, visibleUnusedApps,
+                foreignCaches, historyInsufficient, historyDays,
+            )
+        }.getOrNull()
+    }
+
+    /**
+     * Compares Rust indices with an independent Kotlin projection of the same
+     * registered snapshot. Returns false on the first mismatch or JNI failure.
+     */
+    fun validateAnalysisListProjection(
+        handle: Long,
+        result: AnalysisResult,
+        query: String,
+        sortMode: AnalysisSort,
+        nowMs: Long,
+    ): Boolean {
+        val readback = readAnalysisSnapshot(handle) ?: return false
+        val actual = readAnalysisListProjection(handle, query, sortMode, nowMs) ?: return false
+
+        val bigCandidates = if (readback.largeFilesState.hasData) {
+            result.bigFiles.mapIndexedNotNull { index, file ->
+                if (AnalysisSorter.matchesSearch(file.name, query)) index to file else null
+            }
+        } else emptyList()
+        val bigSorted = when (sortMode) {
+            AnalysisSort.SIZE_DESC -> bigCandidates.sortedByDescending { it.second.sizeBytes }
+            AnalysisSort.SIZE_ASC -> bigCandidates.sortedBy { it.second.sizeBytes }
+            AnalysisSort.NAME -> bigCandidates.sortedBy { it.second.name.lowercase() }
+            AnalysisSort.DATE -> bigCandidates
+        }.map { it.first }.toIntArray()
+        if (!actual.bigFileIndices.contentEquals(bigSorted)) {
+            android.util.Log.w("RustNativeBridge", "Analysis list projection mismatch: mode=${sortMode.id}, query='${query.take(40)}', section=large_files")
+            return false
+        }
+
+        data class ExpectedGroup(
+            val groupIndex: Int,
+            val fileIndices: IntArray,
+            val wastedBytes: Long,
+            val firstName: String,
+        )
+        val duplicateCandidates = if (readback.duplicatesState.hasData) {
+            result.duplicateGroups.mapIndexedNotNull { groupIndex, group ->
+                val seenUris = HashSet<String>()
+                val sanitized = group.files.mapIndexedNotNull { fileIndex, file ->
+                    if (file.sizeBytes > 0L && seenUris.add(file.uri.toString())) fileIndex else null
+                }
+                if (sanitized.size < 2) {
+                    null
+                } else {
+                    val keeper = sanitized.first()
+                    val matching = if (query.isBlank()) sanitized else sanitized.filter {
+                        AnalysisSorter.matchesSearch(group.files[it].name, query)
+                    }
+                    val visible = if (query.isBlank()) {
+                        sanitized
+                    } else if (matching.none { group.files[it] == group.files[keeper] }) {
+                        listOf(keeper) + matching
+                    } else {
+                        matching
+                    }
+                    if (visible.size < 2) {
+                        null
+                    } else {
+                        ExpectedGroup(
+                            groupIndex = groupIndex,
+                            fileIndices = visible.toIntArray(),
+                            wastedBytes = group.sizeBytes * (visible.size - 1).toLong(),
+                            firstName = group.files[visible.first()].name.lowercase(),
+                        )
+                    }
+                }
+            }
+        } else emptyList()
+        val duplicateSorted = when (sortMode) {
+            AnalysisSort.SIZE_DESC -> duplicateCandidates.sortedByDescending { it.wastedBytes }
+            AnalysisSort.SIZE_ASC -> duplicateCandidates.sortedBy { it.wastedBytes }
+            AnalysisSort.NAME -> duplicateCandidates.sortedBy { it.firstName }
+            AnalysisSort.DATE -> duplicateCandidates
+        }
+        val duplicateMatches = actual.duplicateGroups.size == duplicateSorted.size &&
+            actual.duplicateGroups.indices.all { index ->
+                val native = actual.duplicateGroups[index]
+                val kotlin = duplicateSorted[index]
+                native.groupIndex == kotlin.groupIndex &&
+                    native.fileIndices.contentEquals(kotlin.fileIndices)
+            }
+        if (!duplicateMatches) {
+            android.util.Log.w("RustNativeBridge", "Analysis list projection mismatch: mode=${sortMode.id}, query='${query.take(40)}', section=duplicates")
+            return false
+        }
+
+        val unusedCandidates = if (readback.unusedAppsState.hasData) {
+            result.unusedApps.apps.mapIndexedNotNull { index, app ->
+                if (AnalysisSorter.matchesSearch(app.label, app.packageName, query)) index to app else null
+            }
+        } else emptyList()
+        val unusedSorted = when (sortMode) {
+            AnalysisSort.SIZE_DESC, AnalysisSort.DATE -> unusedCandidates.sortedBy { it.second.lastUsedMs }
+            AnalysisSort.SIZE_ASC -> unusedCandidates.sortedByDescending { it.second.lastUsedMs }
+            AnalysisSort.NAME -> unusedCandidates.sortedBy { it.second.label.lowercase() }
+        }
+        val unusedIndices = unusedSorted.map { it.first }.toIntArray()
+        val cutoff = nowMs - 60L * 24 * 60 * 60 * 1000
+        val visibleUnusedIndices = if (readback.insufficientHistory == true) {
+            intArrayOf()
+        } else {
+            unusedSorted.filter { it.second.lastUsedMs in 1L until cutoff }
+                .take(15)
+                .map { it.first }
+                .toIntArray()
+        }
+        if (!actual.unusedAppIndices.contentEquals(unusedIndices) ||
+            !actual.visibleUnusedAppIndices.contentEquals(visibleUnusedIndices) ||
+            actual.unusedHistoryInsufficient != (readback.insufficientHistory ?: false) ||
+            actual.unusedHistoryDaysAvailable != (readback.daysOfHistoryAvailable ?: 0)
+        ) {
+            android.util.Log.w("RustNativeBridge", "Analysis list projection mismatch: mode=${sortMode.id}, query='${query.take(40)}', section=unused_apps")
+            return false
+        }
+
+        val foreignIndices = if (readback.foreignCachesState.hasData) {
+            result.foreignCaches.mapIndexedNotNull { index, row ->
+                if (AnalysisSorter.matchesSearch(row.label, row.packageName, query)) index else null
+            }.toIntArray()
+        } else intArrayOf()
+        if (!actual.foreignCacheIndices.contentEquals(foreignIndices)) {
+            android.util.Log.w("RustNativeBridge", "Analysis list projection mismatch: mode=${sortMode.id}, query='${query.take(40)}', section=foreign_caches")
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Runs deterministic query/sort combinations against the same snapshot
+     * before its handle is released. The current UI remains Kotlin-rendered.
+     */
+    fun validateAnalysisListProjectionSuite(
+        handle: Long,
+        result: AnalysisResult,
+        nowMs: Long,
+    ): Int? {
+        val queries = linkedSetOf("", "a", "A", "__ohshoot_no_match__")
+        fun addSample(value: String?) {
+            val sample = value?.take(4)?.takeIf { it.isNotBlank() } ?: return
+            queries += sample
+            queries += sample.uppercase()
+        }
+        addSample(result.bigFiles.firstOrNull()?.name)
+        addSample(result.duplicateGroups.firstOrNull()?.files?.getOrNull(1)?.name)
+        addSample(result.unusedApps.apps.firstOrNull()?.label)
+        addSample(result.foreignCaches.firstOrNull()?.packageName)
+
+        val modes = listOf(
+            AnalysisSort.SIZE_DESC, AnalysisSort.SIZE_ASC,
+            AnalysisSort.NAME, AnalysisSort.DATE,
+        )
+        var comparisons = 0
+        for (mode in modes) {
+            for (query in queries) {
+                if (!validateAnalysisListProjection(handle, result, query, mode, nowMs)) {
+                    return null
+                }
+                comparisons++
+            }
+        }
+        return comparisons
+    }
 
     /**
      * Reads every owned field back from native memory and validates it against
