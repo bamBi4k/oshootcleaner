@@ -267,10 +267,10 @@ back to the content URI before declaring a verification failure.
       real-device logs; confirm the unused-app outcome log at the stage boundary.
 - [ ] Confirm the Compose-independent Rust presentation and list projection host tests and Clippy on the clean worktree.
 - [x] Validate the diagnostic JNI Kotlin-versus-Rust list projection comparison on the physical device; 24 comparisons passed across four sort modes and six queries, using one shared snapshot. Kotlin remains the renderer.
-- [ ] Make Rust snapshot reads the source for Analysis presentation models while
-      Kotlin still renders them.
-- [ ] Remove duplicate Kotlin result ownership only after parity and rollback
-      coverage are complete.
+- [ ] Validate production consumption of Rust Analysis presentation metadata
+      with host formatting/tests/Clippy, Android build, and physical-device logs.
+- [ ] Remove duplicate Kotlin result ownership only after record parity and
+      rollback coverage are complete.
 
 ### Phase C: Rust-owned application state
 
@@ -381,10 +381,16 @@ A missing success line is not a pass.
   the Analysis stage boundary and needs a fresh device confirmation.
 - Duplicate typed acquisition and JNI status transfer are committed but await
   host tests, Clippy, Android build, and real-device validation.
-- Kotlin remains the production source of the visible Analysis result.
-- After typed-outcome validation, the next migration target is making Rust
-  snapshot reads the source for Analysis presentation models while Kotlin still
-  renders them.
+- Kotlin remains the production source of Analysis file/app records and Compose
+  rendering. For a fresh scan, a fully validated Rust presentation model is now
+  attached to `AnalysisResult`; Compose consumes its section data-presence
+  metadata, and the permission flags come from Rust. The in-memory result cache
+  retains the model with its records.
+- If native support or parity is unavailable, the presentation model stays
+  null and the existing Kotlin-derived UI remains active.
+- Production consumption is committed but still awaits host formatting/tests/
+  Clippy, Android build, and physical-device confirmation of the
+  `consumed=1` log suffix.
 
 
 ## Typed section acquisition outcomes
@@ -468,10 +474,14 @@ consume these projected indices.
 
 `nativeProjectAnalysisPresentation` reads the registered snapshot under its per-snapshot lock, invokes the pure Rust `project_analysis_snapshot` function, and returns a versioned `LongArray`. The wire format carries the generation timestamp, permission flags, available-section count, full-completion flag, total record count, and six ordered section descriptors. Each descriptor contains its stable section-kind index, typed status, data-presence and availability flags, failed-item count, and record count. No Android or Compose types cross the boundary, and no underlying records are copied into this metadata transfer.
 
-Kotlin strictly parses the versioned payload and validates field ranges, section count/order, aggregate availability, and completion consistency. A diagnostic parity check compares every transferred field against the independently parsed readback of the same snapshot. This is intentionally not connected to Compose state yet; it proves that the Rust presentation model can cross JNI without changing visible behavior.
+Kotlin strictly parses the versioned payload and validates field ranges, section count/order, aggregate availability, and completion consistency. A parity check compares every transferred field against the independently parsed readback of the same snapshot.
 
-The next validation requires host formatting/tests/Clippy, the Android build, and a physical-device log line:
+After the independent snapshot readback confirms every transferred field, the scan attaches the model to `AnalysisResult.presentation`. The existing in-memory result cache therefore retains the metadata with its corresponding records. Compose continues to render the Kotlin-owned file/app records, but uses Rust's `has_data` flags to decide whether own-cache, downloads, and unused-app sections have an acquired value, and to guard the list-backed sections. The AnalysisResult permission flags are also populated from the validated Rust model. This avoids presenting fabricated zero-valued results when a section was denied, unsupported, or failed without data.
+
+If Rust is disabled, snapshot creation/readback fails, or presentation parity does not pass, `presentation` remains null and the existing Kotlin rendering and permission values remain the fallback. No record payloads or Compose types cross JNI, and no production filtering, sorting, or deletion behavior moves into Rust in this checkpoint.
+
+The integration still requires host formatting/tests/Clippy, the Android build, and a physical-device log line confirming the model was consumed:
 
 ```text
-Analysis presentation JNI parity PASSED: sections=6, snapshot=shared
+Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1
 ```
