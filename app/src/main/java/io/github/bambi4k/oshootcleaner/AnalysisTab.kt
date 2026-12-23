@@ -76,6 +76,18 @@ private data class AnalysisProjectedLists(
     val unusedHistoryDaysAvailable: Int,
 )
 
+private enum class AnalysisProjectionSource {
+    PENDING,
+    RUST,
+    KOTLIN,
+}
+
+private data class AnalysisProjectionAttempt(
+    val source: AnalysisProjectionSource,
+    val lists: AnalysisProjectedLists? = null,
+    val fallbackReason: String? = null,
+)
+
 private fun <T> mapProjectionIndices(indices: IntArray, source: List<T>): List<T>? {
     val mapped = ArrayList<T>(indices.size)
     for (index in indices) {
@@ -502,19 +514,63 @@ fun AnalysisTab(theme: ThemeSpec) {
             // JNI projection runs off the main thread. The captured clock keeps
             // the 60-day cutoff and displayed day counts consistent for this query.
             val projectionNowMs = remember(r) { System.currentTimeMillis() }
-            val nativeProjection by produceState<RustAnalysisListProjection?>(
-                initialValue = null,
+            val projectionAttempt by produceState(
+                initialValue = AnalysisProjectionAttempt(AnalysisProjectionSource.PENDING),
+                r,
                 r.nativeSnapshotLease,
                 query,
                 sortMode,
                 projectionNowMs,
             ) {
                 value = withContext(Dispatchers.Default) {
-                    r.nativeSnapshotLease?.projectLists(query, sortMode, projectionNowMs)
+                    val lease = r.nativeSnapshotLease
+                    if (lease == null) {
+                        AnalysisProjectionAttempt(
+                            AnalysisProjectionSource.KOTLIN,
+                            fallbackReason = "snapshot_lease_unavailable",
+                        )
+                    } else {
+                        val native = lease.projectLists(query, sortMode, projectionNowMs)
+                        if (native == null) {
+                            AnalysisProjectionAttempt(
+                                AnalysisProjectionSource.KOTLIN,
+                                fallbackReason = "native_projection_unavailable",
+                            )
+                        } else {
+                            val mapped = mapAnalysisProjection(r, native)
+                            if (mapped == null) {
+                                AnalysisProjectionAttempt(
+                                    AnalysisProjectionSource.KOTLIN,
+                                    fallbackReason = "invalid_projection_indices",
+                                )
+                            } else {
+                                AnalysisProjectionAttempt(
+                                    AnalysisProjectionSource.RUST,
+                                    lists = mapped,
+                                )
+                            }
+                        }
+                    }
                 }
             }
-            val rustLists = remember(r, nativeProjection) {
-                nativeProjection?.let { mapAnalysisProjection(r, it) }
+            val rustLists = projectionAttempt.lists
+
+            // Emit at most one diagnostic for each source per AnalysisResult.
+            // Query/sort changes that keep using the same source stay silent.
+            val loggedProjectionSources = remember(r) {
+                mutableSetOf<AnalysisProjectionSource>()
+            }
+            LaunchedEffect(r, projectionAttempt.source, projectionAttempt.fallbackReason) {
+                val source = projectionAttempt.source
+                if (source != AnalysisProjectionSource.PENDING &&
+                    loggedProjectionSources.add(source)
+                ) {
+                    val reason = projectionAttempt.fallbackReason?.let { ", reason=$it" }.orEmpty()
+                    android.util.Log.i(
+                        "RustNativeBridge",
+                        "Analysis live list projection source: source=$source$reason",
+                    )
+                }
             }
 
             // Retain the proven Kotlin implementation as a complete fallback if
