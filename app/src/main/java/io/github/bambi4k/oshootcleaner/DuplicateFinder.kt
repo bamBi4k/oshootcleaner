@@ -169,11 +169,32 @@ object DuplicateFinder {
 
         val verification = verifyContent(context, candidateGroups)
         failedItems += verification.failedItems
-        if (nativeVerified != null) logNativeContentParity(sized, verification.groups, nativeVerified)
+        val nativeParityPassed = nativeVerified?.let {
+            logNativeContentParity(sized, verification.groups, it)
+        } == true
 
-        val groups = verification.groups.mapNotNull { members ->
+        val rustGroups = if (nativeParityPassed && verification.failedItems == 0L) {
+            nativeVerified!!.map { group ->
+                val members = group.fileIndices.map { index -> sized[index] }
+                DuplicateGroup(
+                    hash = "fp:${members.first().strongKey}",
+                    sizeBytes = group.sizeBytes,
+                    files = members.map { it.file },
+                )
+            }
+        } else null
+
+        val kotlinGroups = verification.groups.mapNotNull { members ->
             if (members.size < 2) null else exactGroup(members)
         }.sortedWith(compareByDescending<DuplicateGroup> { it.wastedBytes }.thenByDescending { it.sizeBytes })
+        val groups = rustGroups ?: kotlinGroups
+        if (BuildConfig.RUST_ANDROID_ENABLED && nativeVerified != null) {
+            android.util.Log.i(
+                "RustNativeBridge",
+                "Duplicate content result source: source=" +
+                    if (rustGroups != null) "RUST" else "KOTLIN"
+            )
+        }
         return duplicateAcquisition(groups, failedItems, permissionDenied, successfulQueries)
     }
 
@@ -380,7 +401,7 @@ object DuplicateFinder {
         entries: List<Entry>,
         kotlinGroups: List<List<Entry>>,
         nativeGroups: List<RustNativeVerifiedGroup>
-    ) {
+    ): Boolean {
         // exactGroup() exposes BigFile instances, not Entry instances.
         // Match them back to the original MediaStore snapshot by URI.
         val indexByUri = entries.mapIndexed { index, entry ->
@@ -436,21 +457,23 @@ object DuplicateFinder {
                 "Real MediaStore full duplicate-scan parity PASSED: groups=" +
                     actualGroups.size + ", metadata=complete, ordering=matched"
             )
-        } else {
-            val expectedSet = expectedGroups.map { it.describe() }.toSet()
-            val actualSet = actualGroups.map { it.describe() }.toSet()
-            android.util.Log.e(
-                "RustNativeBridge",
-                "Real MediaStore full duplicate-scan parity FAILED: " +
-                    "kotlinGroups=" + expectedGroups.size +
-                    ", rustGroups=" + actualGroups.size +
-                    ", orderedMatch=" + (expectedGroups == actualGroups) +
-                    ", kotlinOnly=" + (expectedSet - actualSet).take(5) +
-                    ", rustOnly=" + (actualSet - expectedSet).take(5) +
-                    ", kotlinFirst=" + expectedGroups.take(3).map { it.describe() } +
-                    ", rustFirst=" + actualGroups.take(3).map { it.describe() }
-            )
+            return true
         }
+
+        val expectedSet = expectedGroups.map { it.describe() }.toSet()
+        val actualSet = actualGroups.map { it.describe() }.toSet()
+        android.util.Log.e(
+            "RustNativeBridge",
+            "Real MediaStore full duplicate-scan parity FAILED: " +
+                "kotlinGroups=" + expectedGroups.size +
+                ", rustGroups=" + actualGroups.size +
+                ", orderedMatch=" + (expectedGroups == actualGroups) +
+                ", kotlinOnly=" + (expectedSet - actualSet).take(5) +
+                ", rustOnly=" + (actualSet - expectedSet).take(5) +
+                ", kotlinFirst=" + expectedGroups.take(3).map { it.describe() } +
+                ", rustFirst=" + actualGroups.take(3).map { it.describe() }
+        )
+        return false
     }
 
     /**
