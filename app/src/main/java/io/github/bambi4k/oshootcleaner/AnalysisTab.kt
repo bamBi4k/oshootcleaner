@@ -1381,6 +1381,7 @@ private suspend fun scanEverything(
             }
             .getOrDefault(0L)
     } else 0L
+    var retainSnapshotHandle = false
 
     if (snapshotHandle > 0L) {
         val permissionStatus = runCatching {
@@ -1663,11 +1664,18 @@ private suspend fun scanEverything(
                     if (presentation != null) {
                         // Only publish Rust metadata after the independent snapshot
                         // readback has confirmed every transferred field.
+                        val snapshotLease = if (projectionComparisons != null) {
+                            RustNativeBridge.retainAnalysisSnapshot(snapshotHandle)
+                        } else {
+                            null
+                        }
                         result = result.copy(
                             hasAllFilesAccess = presentation.hasAllFilesAccess,
                             hasUsageAccess = presentation.hasUsageAccess,
                             presentation = presentation,
+                            nativeSnapshotLease = snapshotLease,
                         )
+                        if (snapshotLease != null) retainSnapshotHandle = true
                         android.util.Log.i(
                             "RustNativeBridge",
                             "Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, " +
@@ -1696,7 +1704,7 @@ private suspend fun scanEverything(
         throw error
     } finally {
         cancellationRegistration?.dispose()
-        if (snapshotHandle > 0L) {
+        if (snapshotHandle > 0L && !retainSnapshotHandle) {
             runCatching { RustNativeBridge.destroyAnalysisSnapshot(snapshotHandle) }
                 .onFailure { error ->
                     android.util.Log.w("RustNativeBridge", "Analysis snapshot cleanup failed", error)
