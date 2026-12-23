@@ -1617,3 +1617,324 @@ private suspend fun scanEverything(
             android.util.Log.w("RustNativeBridge", "Analysis snapshot permissions write failed: status=$permissionStatus")
         }
     }
+
+    fun recordSnapshotSection(section: String, write: () -> Int) {
+        if (snapshotHandle <= 0L) return
+        val status = runCatching(write).onFailure { error ->
+            android.util.Log.w("RustNativeBridge", "Analysis snapshot section write threw: section=$section", error)
+        }.getOrDefault(RustNativeBridge.STATUS_INTERNAL_ERROR)
+        if (status == RustNativeBridge.STATUS_OK) {
+            android.util.Log.i("RustNativeBridge", "Analysis snapshot section committed: section=$section")
+        } else {
+            android.util.Log.w("RustNativeBridge", "Analysis snapshot section write failed: section=$section status=$status")
+        }
+    }
+
+    val currentJob = kotlinx.coroutines.currentCoroutineContext().job
+    val cancellationRegistration = if (analysisRun > 0L) {
+        currentJob.invokeOnCompletion { cause ->
+            if (cause is kotlinx.coroutines.CancellationException) {
+                RustNativeBridge.cancelAnalysisRun(analysisRun)
+            }
+        }
+    } else null
+
+    suspend fun <T> trackedStage(
+        stage: Int,
+        commitSnapshot: (T) -> Unit = {},
+        operation: suspend () -> T,
+    ): T {
+        if (analysisRun > 0L) {
+            val status = RustNativeBridge.beginAnalysisStage(analysisRun, stage)
+            if (status != RustNativeBridge.STATUS_OK) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Analysis stage begin diagnostic rejected: stage=$stage status=$status"
+                )
+            }
+        }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        val value = operation()
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        // Commit the completed data to Rust before advancing the native run
+        // lifecycle. Snapshot writes are best-effort and cannot replace Kotlin.
+        commitSnapshot(value)
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (analysisRun > 0L) {
+            val status = RustNativeBridge.completeAnalysisStage(analysisRun, stage)
+            if (status != RustNativeBridge.STATUS_OK) {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Analysis stage completion diagnostic rejected: stage=$stage status=$status"
+                )
+            } else {
+                val progress = RustNativeBridge.analysisRunProgress(analysisRun)
+                if (progress == null || progress.size != 5) {
+                    android.util.Log.w("RustNativeBridge", "Analysis run progress unavailable after stage=$stage")
+                } else {
+                    android.util.Log.i(
+                        "RustNativeBridge",
+                        "Analysis run stage completed: stage=$stage, completed=${progress[3]}/${progress[4]}, status=${progress[1]}"
+                    )
+                }
+            }
+        }
+        return value
+    }
+
+    try {
+        onProgress(0f, context.getString(R.string.analysis_progress_own_cache))
+        val cacheAcquisition = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_OWN_CACHE,
+            commitSnapshot = { value ->
+                recordSnapshotSection("own_cache") {
+                    RustNativeBridge.writeAnalysisSnapshotCache(snapshotHandle, value)
+                }
+            },
+        ) {
+            StorageAnalyzer.ownCacheAcquisition(context)
+        }
+        val cache = cacheAcquisition.data ?: CacheInfo(0L, 0, 0L, 0)
+
+        onProgress(0.15f, context.getString(R.string.analysis_progress_big))
+        val bigAcquisition = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_LARGE_FILES,
+            commitSnapshot = { value ->
+                recordSnapshotSection("large_files") {
+                    RustNativeBridge.writeAnalysisSnapshotLargeFiles(snapshotHandle, value)
+                }
+            },
+        ) {
+            StorageAnalyzer.bigFilesAcquisition(context, scope = scope)
+        }
+        val big = bigAcquisition.data.orEmpty()
+
+        onProgress(0.35f, context.getString(R.string.analysis_progress_downloads))
+        val downloadsAcquisition = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_DOWNLOADS,
+            commitSnapshot = { value ->
+                recordSnapshotSection("downloads") {
+                    RustNativeBridge.writeAnalysisSnapshotDownloads(snapshotHandle, value)
+                }
+            },
+        ) {
+            StorageAnalyzer.downloadsInfoAcquisition(context)
+        }
+        val downloads = downloadsAcquisition.data ?: DownloadsInfo(0, 0L, 0L)
+
+        onProgress(0.5f, context.getString(R.string.analysis_progress_dupes))
+        val duplicatesAcquisition = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_DUPLICATES,
+            commitSnapshot = { acquisition ->
+                recordSnapshotSection("duplicates") {
+                    RustNativeBridge.writeAnalysisSnapshotDuplicates(snapshotHandle, acquisition)
+                }
+            },
+        ) {
+            val acquisition = DuplicateFinder.findDuplicatesAcquisition(
+                context = context,
+                scope = scope,
+                onProgress = { scanned, total ->
+                    val sub = if (total > 0) scanned.toFloat() / total else 0f
+                    onProgress(
+                        0.5f + 0.35f * sub,
+                        context.getString(R.string.analysis_progress_dupes) + " $scanned/$total"
+                    )
+                }
+            )
+            val groups = acquisition.data?.mapNotNull { group ->
+                val distinctFiles = group.files
+                    .filter { it.sizeBytes > 0L }
+                    .distinctBy { it.uri.toString() }
+                if (distinctFiles.size < 2) null else group.copy(files = distinctFiles)
+            }
+            if (groups == null) acquisition
+            else when (acquisition.status) {
+                AnalysisSectionStatus.NOT_RUN -> AnalysisAcquisition.notRun()
+                AnalysisSectionStatus.COMPLETE -> AnalysisAcquisition.complete(groups)
+                AnalysisSectionStatus.PARTIAL -> AnalysisAcquisition.partial(groups, acquisition.failedItems)
+                AnalysisSectionStatus.PERMISSION_DENIED -> AnalysisAcquisition.permissionDenied()
+                AnalysisSectionStatus.UNSUPPORTED -> AnalysisAcquisition.unsupported()
+                AnalysisSectionStatus.FAILED -> AnalysisAcquisition.failed(groups)
+            }
+        }
+        android.util.Log.i(
+            "RustNativeBridge",
+            "Duplicate acquisition: status=${duplicatesAcquisition.status}, " +
+                "groups=${duplicatesAcquisition.data?.size ?: 0}, " +
+                "failedItems=${duplicatesAcquisition.failedItems}"
+        )
+        val dupes = duplicatesAcquisition.data.orEmpty()
+
+        onProgress(0.88f, context.getString(R.string.analysis_progress_unused))
+        val unusedAcquisition = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_UNUSED_APPS,
+            commitSnapshot = { value ->
+                recordSnapshotSection("unused_apps") {
+                    RustNativeBridge.writeAnalysisSnapshotUnusedApps(snapshotHandle, value)
+                }
+            },
+        ) {
+            UnusedAppsFinder.findUnusedAcquisition(context, 60)
+        }
+        android.util.Log.i(
+            "RustNativeBridge",
+            "Unused-app acquisition: status=${unusedAcquisition.status}, " +
+                "entries=${unusedAcquisition.data?.apps?.size ?: 0}, " +
+                "failedItems=${unusedAcquisition.failedItems}"
+        )
+        val unused = unusedAcquisition.data
+            ?: UnusedAppsResult(emptyList(), insufficientHistory = false, daysOfHistoryAvailable = 365)
+
+        onProgress(0.95f, context.getString(R.string.analysis_progress_foreign))
+        val foreignAcquisition = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_FOREIGN_CACHES,
+            commitSnapshot = { value ->
+                recordSnapshotSection("foreign_caches") {
+                    RustNativeBridge.writeAnalysisSnapshotForeignCaches(snapshotHandle, value)
+                }
+            },
+        ) {
+            StorageAnalyzer.foreignCachesAcquisition(context)
+        }
+        val foreign = foreignAcquisition.data.orEmpty()
+
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (analysisRun > 0L) {
+            val status = RustNativeBridge.finishAnalysisRun(analysisRun)
+            if (status == RustNativeBridge.STATUS_OK) {
+                android.util.Log.i("RustNativeBridge", "Analysis run lifecycle PASSED: stages=6")
+            } else {
+                android.util.Log.w(
+                    "RustNativeBridge",
+                    "Analysis run finish diagnostic rejected: status=$status"
+                )
+            }
+        }
+
+        onProgress(1f, context.getString(R.string.analysis_progress_done))
+        var result = AnalysisResult(
+            cache = cache,
+            bigFiles = big,
+            downloads = downloads,
+            duplicateGroups = dupes,
+            unusedApps = unused,
+            foreignCaches = foreign,
+            hasAllFilesAccess = StorageAnalyzer.hasAllFilesAccess(),
+            hasUsageAccess = UnusedAppsFinder.hasUsageAccess(context)
+        )
+        if (snapshotHandle > 0L) {
+            val snapshot = runCatching {
+                RustNativeBridge.validateAnalysisSnapshot(
+                    snapshotHandle, result, snapshotGeneratedAtMs,
+                    downloadsAcquisition, foreignAcquisition,
+                    cacheAcquisition = cacheAcquisition,
+                    largeFilesAcquisition = bigAcquisition,
+                    unusedAppsAcquisition = unusedAcquisition,
+                    duplicatesAcquisition = duplicatesAcquisition,
+                )
+            }.onFailure { error ->
+                android.util.Log.w("RustNativeBridge", "Analysis snapshot parity check threw", error)
+            }.getOrNull()
+            if (snapshot == null) {
+                android.util.Log.w("RustNativeBridge", "Analysis snapshot incremental parity FAILED: readback did not match the Kotlin result")
+            } else {
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    "Analysis snapshot incremental round-trip PASSED: sections=${snapshot[1]}, " +
+                        "records=${snapshot[3]}, fullyComplete=${snapshot[2]}, readback=matched"
+                )
+                val projectionComparisons = runCatching {
+                    RustNativeBridge.validateAnalysisListProjectionSuite(
+                        snapshotHandle, result, System.currentTimeMillis(),
+                    )
+                }.onFailure { error ->
+                    android.util.Log.w(
+                        "RustNativeBridge", "Analysis list projection parity check threw", error,
+                    )
+                }.getOrNull()
+                if (projectionComparisons != null) {
+                    android.util.Log.i(
+                        "RustNativeBridge",
+                        "Analysis list projection parity PASSED: comparisons=$projectionComparisons, " +
+                            "sortModes=4, queries=${projectionComparisons / 4}, snapshot=shared"
+                    )
+                } else {
+                    android.util.Log.w(
+                        "RustNativeBridge",
+                        "Analysis list projection parity FAILED: comparison suite did not match"
+                    )
+                }
+                val presentationMatched = runCatching {
+                    RustNativeBridge.validateAnalysisPresentationProjection(snapshotHandle)
+                }.onFailure { error ->
+                    android.util.Log.w(
+                        "RustNativeBridge", "Analysis presentation JNI parity check threw", error,
+                    )
+                }.getOrDefault(false)
+                if (presentationMatched) {
+                    val presentation = runCatching {
+                        RustNativeBridge.readAnalysisPresentation(snapshotHandle)
+                    }.onFailure { error ->
+                        android.util.Log.w(
+                            "RustNativeBridge", "Analysis presentation model read threw", error,
+                        )
+                    }.getOrNull()
+                    if (presentation != null) {
+                        // Only publish Rust metadata after the independent snapshot
+                        // readback has confirmed every transferred field.
+                        val snapshotLease = if (projectionComparisons != null) {
+                            RustNativeBridge.retainAnalysisSnapshot(snapshotHandle)
+                        } else {
+                            null
+                        }
+                        result = result.copy(
+                            hasAllFilesAccess = presentation.hasAllFilesAccess,
+                            hasUsageAccess = presentation.hasUsageAccess,
+                            presentation = presentation,
+                            nativeSnapshotLease = snapshotLease,
+                        )
+                        if (snapshotLease != null) retainSnapshotHandle = true
+                        android.util.Log.i(
+                            "RustNativeBridge",
+                            "Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, " +
+                                "consumed=1, projectionLease=${snapshotLease != null}, " +
+                                "availableSections=${result.availableSectionCount}, " +
+                                "fullyComplete=${result.fullyComplete}, records=${result.totalRecordCount}"
+                        )
+                    } else {
+                        android.util.Log.w(
+                            "RustNativeBridge",
+                            "Analysis presentation JNI parity FAILED: validated model could not be read"
+                        )
+                    }
+                } else {
+                    android.util.Log.w(
+                        "RustNativeBridge",
+                        "Analysis presentation JNI parity FAILED: transferred model did not match snapshot readback"
+                    )
+                }
+            }
+        }
+        return result
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        if (analysisRun > 0L) RustNativeBridge.failAnalysisRun(analysisRun)
+        throw error
+    } finally {
+        cancellationRegistration?.dispose()
+        if (snapshotHandle > 0L && !retainSnapshotHandle) {
+            runCatching { RustNativeBridge.destroyAnalysisSnapshot(snapshotHandle) }
+                .onFailure { error ->
+                    android.util.Log.w("RustNativeBridge", "Analysis snapshot cleanup failed", error)
+                }
+        }
+        if (analysisRun > 0L) {
+            runCatching { RustNativeBridge.destroyAnalysisRun(analysisRun) }
+                .onFailure { error ->
+                    android.util.Log.w("RustNativeBridge", "Analysis run cleanup failed", error)
+                }
+        }
+    }
+}
