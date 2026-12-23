@@ -395,15 +395,13 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
         return std::ptr::null_mut();
     };
     let query = query_value.to_string_lossy().into_owned();
-    let snapshot = match catch_unwind(|| registry().snapshot(handle as u64)) {
+    let projection = match catch_unwind(AssertUnwindSafe(|| {
+        registry().read(handle as u64, |snapshot| {
+            project_analysis_lists(snapshot, &query, sort, now_ms as u64)
+        })
+    })) {
         Ok(Ok(value)) => value,
         _ => return std::ptr::null_mut(),
-    };
-    let projection = match catch_unwind(AssertUnwindSafe(|| {
-        project_analysis_lists(&snapshot, &query, sort, now_ms as u64)
-    })) {
-        Ok(value) => value,
-        Err(_) => return std::ptr::null_mut(),
     };
 
     fn append_indices(values: &mut Vec<jlong>, indices: &[usize]) -> bool {
