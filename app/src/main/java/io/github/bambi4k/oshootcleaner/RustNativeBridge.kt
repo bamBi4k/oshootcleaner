@@ -964,11 +964,23 @@ internal object RustNativeBridge {
             value.apps.map { it.lastUsedMs }.toLongArray(),
             value.insufficientHistory, value.daysOfHistoryAvailable)
 
-    fun writeAnalysisSnapshotForeignCaches(handle: Long, rows: List<ForeignCacheInfo>): Int =
-        setAnalysisSnapshotForeignCaches(handle,
+    fun writeAnalysisSnapshotForeignCaches(
+        handle: Long,
+        acquisition: AnalysisAcquisition<List<ForeignCacheInfo>>,
+    ): Int {
+        val rows = acquisition.data.orEmpty()
+        return setAnalysisSnapshotForeignCaches(
+            handle,
             rows.map { it.packageName }.toTypedArray(),
             rows.map { it.label }.toTypedArray(),
-            rows.map { it.cacheBytes }.toLongArray())
+            rows.map { it.cacheBytes }.toLongArray(),
+            sectionStatus = acquisition.status.snapshotCode,
+            failedItems = acquisition.failedItems,
+        )
+    }
+
+    fun writeAnalysisSnapshotForeignCaches(handle: Long, rows: List<ForeignCacheInfo>): Int =
+        writeAnalysisSnapshotForeignCaches(handle, AnalysisAcquisition.complete(rows))
 
     fun validateAnalysisSnapshot(
         handle: Long,
