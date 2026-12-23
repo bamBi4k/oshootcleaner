@@ -43,7 +43,7 @@ internal data class AnalysisAcquisition<out T>(
                 require(data != null)
                 require(failedItems > 0L)
             }
-            AnalysisSectionStatus.FAILED -> Unit
+            AnalysisSectionStatus.FAILED -> require(failedItems == 0L)
         }
     }
 
@@ -56,7 +56,7 @@ internal data class AnalysisAcquisition<out T>(
             AnalysisAcquisition<T>(null, AnalysisSectionStatus.PERMISSION_DENIED)
         fun <T> unsupported() =
             AnalysisAcquisition<T>(null, AnalysisSectionStatus.UNSUPPORTED)
-        fun <T> failed(data: T? = null, failedItems: Long = 0L) =
-            AnalysisAcquisition(data, AnalysisSectionStatus.FAILED, failedItems)
+        fun <T> failed(data: T? = null) =
+            AnalysisAcquisition(data, AnalysisSectionStatus.FAILED)
     }
 }
