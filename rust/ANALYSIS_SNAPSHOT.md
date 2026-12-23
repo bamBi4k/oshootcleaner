@@ -382,15 +382,17 @@ A missing success line is not a pass.
 - Duplicate typed acquisition and JNI status transfer are committed but await
   host tests, Clippy, Android build, and real-device validation.
 - Kotlin remains the production source of Analysis file/app records and Compose
-  rendering. For a fresh scan, a fully validated Rust presentation model is now
-  attached to `AnalysisResult`; Compose consumes its section data-presence
-  metadata, and the permission flags come from Rust. The in-memory result cache
-  retains the model with its records.
+  rendering. For a fresh scan, a fully validated Rust presentation model is
+  attached to `AnalysisResult`; Compose consumes its usable-section availability
+  metadata (complete and partial outcomes remain visible, unavailable outcomes
+  are hidden), and the permission flags come from Rust. The in-memory result
+  cache retains the model with its records.
 - If native support or parity is unavailable, the presentation model stays
   null and the existing Kotlin-derived UI remains active.
-- Production consumption is committed but still awaits host formatting/tests/
-  Clippy, Android build, and physical-device confirmation of the
-  `consumed=1` log suffix.
+- Rust presentation transfer and production consumption were confirmed on the
+  physical device, including `consumed=1`. The follow-up availability-driven
+  rendering change is committed; host formatting/tests/Clippy, Android build,
+  and a fresh device scan remain to be validated for that change.
 
 
 ## Typed section acquisition outcomes
@@ -480,7 +482,7 @@ After the independent snapshot readback confirms every transferred field, the sc
 
 If Rust is disabled, snapshot creation/readback fails, or presentation parity does not pass, `presentation` remains null and the existing Kotlin rendering and permission values remain the fallback. No record payloads or Compose types cross JNI, and no production filtering, sorting, or deletion behavior moves into Rust in this checkpoint.
 
-The integration still requires host formatting/tests/Clippy, the Android build, and a physical-device log line confirming the model was consumed:
+The JNI transfer and initial production consumption passed on the physical device. The follow-up availability-driven rendering change still requires host formatting/tests/Clippy, an Android build, and a fresh device scan. Confirm the native presentation remains consumed with:
 
 ```text
 Analysis presentation JNI parity PASSED: sections=6, snapshot=shared, consumed=1
