@@ -26,6 +26,8 @@ pub struct AnalysisListProjection {
     pub duplicate_groups: Vec<DuplicateGroupRows>,
     /// First visible groups with each group's file indices capped for rendering.
     pub visible_duplicate_groups: Vec<DuplicateGroupRows>,
+    /// Per-group duplicate files after the keeper, for the confirmed cleanup action.
+    pub duplicate_deletion_groups: Vec<DuplicateGroupRows>,
     /// Aggregates over every search-matched duplicate group, before row caps.
     pub duplicate_group_count: usize,
     pub duplicate_file_count: usize,
@@ -152,6 +154,17 @@ pub fn project_analysis_lists(
         })
         .collect();
 
+    // Cleanup candidates are every file after the first sanitized keeper in
+    // each complete filtered group. This is intentionally independent of the
+    // visible group/file caps above.
+    let duplicate_deletion_groups = duplicate_groups.iter()
+        .map(|row| DuplicateGroupRows {
+            group_index: row.group_index,
+            file_indices: row.file_indices.iter().copied().skip(1).collect(),
+        })
+        .filter(|row| !row.file_indices.is_empty())
+        .collect();
+
     // Match AnalysisTab's summary over the complete filtered group list,
     // not the ten-group/four-file visible row caps. Kotlin Long arithmetic
     // wraps on overflow, so use explicit wrapping operations here as well.
@@ -218,6 +231,7 @@ pub fn project_analysis_lists(
         visible_big_file_indices,
         duplicate_groups,
         visible_duplicate_groups,
+        duplicate_deletion_groups,
         duplicate_group_count,
         duplicate_file_count,
         duplicate_wasted_bytes,
@@ -334,6 +348,10 @@ mod tests {
         assert_eq!(projection.duplicate_group_count, 2);
         assert_eq!(projection.duplicate_file_count, 3);
         assert_eq!(projection.duplicate_wasted_bytes, 26);
+        assert_eq!(projection.duplicate_deletion_groups, vec![
+            DuplicateGroupRows { group_index: 2, file_indices: vec![1, 2] },
+            DuplicateGroupRows { group_index: 0, file_indices: vec![1] },
+        ]);
 
         let all = project_analysis_lists(&snapshot, "", AnalysisSort::SizeDesc, snapshot.generated_at_ms);
         assert_eq!(all.duplicate_groups[0].group_index, 0);
@@ -343,6 +361,11 @@ mod tests {
         assert_eq!(all.duplicate_group_count, 3);
         assert_eq!(all.duplicate_file_count, 5);
         assert_eq!(all.duplicate_wasted_bytes, 56);
+        assert_eq!(all.duplicate_deletion_groups, vec![
+            DuplicateGroupRows { group_index: 0, file_indices: vec![1, 4] },
+            DuplicateGroupRows { group_index: 1, file_indices: vec![1] },
+            DuplicateGroupRows { group_index: 2, file_indices: vec![1, 2] },
+        ]);
     }
 
     #[test]
