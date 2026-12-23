@@ -85,6 +85,7 @@
     <string name="confirm_cache_message">%1$s will be freed from the app cache. The app is not reset.</string>
     <string name="confirm_dupes_title">Delete duplicates?</string>
     <string name="confirm_dupes_message">ONE copy per group is kept. %1$s will be freed.</string>
+    <string name="confirm_delete_files_heading">Files to be deleted (%1$d)</string>
     <string name="confirm_file_title">Delete file?</string>
     <string name="confirm_file_message">\"%1$s\" (%2$s) will be permanently deleted.</string>
 
