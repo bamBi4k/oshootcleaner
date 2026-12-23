@@ -101,7 +101,7 @@ migration history.
 | Area | Rust responsibility | Validation status |
 |---|---|---|
 | Duplicate candidate filtering and grouping | Candidate construction, fingerprints, grouping and suffix handling | Host parity tests and device parity passed |
-| Duplicate content verification | Full content checks, failure handling and cancellation integration | Device fixtures and real MediaStore scan parity passed |
+| Duplicate content verification | Candidate construction, fingerprinting, full SHA-256, descriptor ownership, per-file failures and cancellation | Real MediaStore small/large fixtures and parity passed; host open/read/cancellation tests present; Android descriptor-open failure instrumentation added and awaiting device execution |
 | Detached descriptor hashing | Hash Android-provided file descriptors without moving URI access into Rust | Device smoke tests passed |
 | Download aggregation | Count, byte totals and oldest timestamp | Device parity passed |
 | App inventory | Filter/sort app metadata supplied by Kotlin | Device parity passed |
@@ -233,11 +233,15 @@ typed outcome. A successful query with some failed rows retains its groups as
 PARTIAL. If no volume query succeeds, permission-only failures map to
 PERMISSION_DENIED and other top-level failures map to FAILED.
 
-The Rust content verifier remains diagnostic only. Its descriptor-open/read
-failures do not mark the section incomplete when the authoritative Kotlin
-verification fallback succeeds. Kotlin content verification now records files
-that cannot be fingerprinted or fully hashed, and filesystem hashing falls
-back to the content URI before declaring a verification failure.
+The Rust content verifier remains diagnostic and parity-gated. Its
+descriptor-open/read failures do not mark the duplicate section incomplete when
+the authoritative Kotlin verification fallback succeeds. Kotlin content
+verification records files that cannot be fingerprinted or fully hashed, and
+filesystem hashing falls back to the content URI before declaring a
+verification failure. The Rust verifier records open/read/seek failures per
+file, continues processing other candidates, and marks the overall result
+incomplete; Kotlin rejects the entire native result unless the status is OK,
+the failure count is zero, and exact group parity passes.
 
 ## 6. Migration roadmap
 
@@ -721,19 +725,64 @@ opening and ownership transfer remain in Kotlin/JNI.
 For the current parity checkpoint, Kotlin also runs its existing verifier.
 The complete Rust groups are compared against Kotlin's exact publication
 order, including every member index, group order, size, and wasted-byte
-metadata. Rust groups are consumed only when that comparison matches exactly
-and Kotlin reports no row-level verification failures. The existing
-Android-facing BigFile records are mapped from the validated original
-indices; no Android objects cross JNI.
+metadata. Rust groups are consumed only when that comparison matches exactly,
+the Rust status is OK, its failure count is zero, and Kotlin reports no
+row-level verification failures. The existing Android-facing BigFile records
+are mapped from the validated original indices; no Android objects cross JNI.
 
-If Rust verification is unavailable or incomplete, parity differs, or Kotlin
-reports any verification failures, the Kotlin groups remain authoritative.
-This checkpoint intentionally retains both verifiers to preserve independent
-parity evidence. Coroutine cancellation is rethrown rather than converted into
-a Kotlin fallback result; the native cancellation registration is disposed
-before the verification session handle is destroyed. Removing duplicate hashing
-work is a later step after broader device coverage, including unreadable files,
-large files, cancellation, and partial scans.
+### Failure and cancellation contract
+
+The Kotlin descriptor provider opens each MediaStore URI with
+ContentResolver, detaches a fresh ParcelFileDescriptor, and transfers ownership
+to Rust. Rust adopts each descriptor as an owned file and closes it when the
+reader is dropped. It never resolves content URIs itself.
+
+A failed descriptor callback/open, invalid descriptor, read error, short read,
+or seek error is recorded against the original file index and verification
+stage. Rust continues processing other candidate members/groups so unaffected
+groups can still be diagnosed, but the result status is non-OK and the failure
+list is non-empty. The Kotlin bridge parses the failure records and treats any
+such result as incomplete; it does not publish even the unaffected native
+groups. The existing Kotlin verifier remains authoritative for the whole scan.
+This all-or-nothing publication rule avoids mixing a partial native result with
+a separate fallback result.
+
+Host tests cover descriptor-open failure without aborting other files, short
+reads, large-file fingerprint matches followed by full SHA-256, full-hash
+open failure, full-hash short read, and cancellation. The Android instrumentation
+suite now also includes a controlled descriptor-provider failure test using
+four temporary cache files in two independent candidate groups. It makes one
+descriptor unavailable, checks that the other group can still be verified
+internally, and asserts that the overall native result is I/O-failed and
+incomplete. The test does not alter user files or MediaStore content.
+
+Coroutine cancellation is rethrown rather than converted into a Kotlin
+fallback result. The coroutine cancellation handler requests native session
+cancellation; the Rust descriptor reader polls in short intervals so blocked
+pipe-like reads can stop cooperatively. Cancellation aborts the verification
+stage and discards its in-flight result. The cancellation registration is
+disposed before the verification session handle is destroyed.
+
+The device's existing cancellation instrumentation tests cover cancellation
+during descriptor acquisition and a blocked pollable descriptor read. The new
+descriptor-open failure instrumentation test has been added but still requires
+execution on the physical device. Large-file failure behavior is covered by
+host tests; the real MediaStore large-file fixture already confirmed successful
+fingerprint plus full-hash parity, but an Android full-hash failure injection
+test has not yet been added.
+
+Removing duplicate hashing work is still gated on the failure instrumentation,
+full host/build/Clippy validation, and additional device coverage. Keep the
+Kotlin verifier and all fallback branches until those checks pass and a
+separate migration decision is made.
 
 The device log reports the selected publication source:
 Duplicate content result source: source=RUST or source=KOTLIN.
+
+Useful failure diagnostics include:
+- `Native verification file failure`: the Kotlin bridge parsed a per-file
+  failure entry.
+- `Native content verification incomplete; retaining Kotlin result`: the
+  native result was deliberately rejected.
+- `Native verification I/O detail`: Rust logged the failed file index, size,
+  fingerprint/full-hash stage, and failure kind on Android.
