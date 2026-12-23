@@ -54,7 +54,33 @@ data class AnalysisResult(
      * Null keeps the Kotlin fallback when native support or parity is unavailable.
      */
     val presentation: RustAnalysisPresentationModel? = null
-)
+) {
+    /**
+     * Null when the Kotlin fallback is active because legacy results do not
+     * retain typed acquisition outcomes.
+     */
+    val availableSectionCount: Int?
+        get() = presentation?.availableSections
+
+    /**
+     * Null when the Kotlin fallback is active because legacy results do not
+     * retain typed acquisition outcomes.
+     */
+    val fullyComplete: Boolean?
+        get() = presentation?.fullyComplete
+
+    /**
+     * Uses Rust's validated aggregate when available, otherwise counts the
+     * equivalent Kotlin-owned records for the legacy fallback.
+     */
+    val totalRecordCount: Long
+        get() = presentation?.recordCount ?: (
+            bigFiles.size.toLong() +
+                duplicateGroups.sumOf { it.files.size.toLong() } +
+                unusedApps.apps.size.toLong() +
+                foreignCaches.size.toLong()
+            )
+}
 
 /**
  * Keeps the last completed analysis in memory so returning to the tab does
