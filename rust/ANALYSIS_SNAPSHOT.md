@@ -557,8 +557,8 @@ The JNI list-projection wire format is version 5.
 
 ### Rust-backed post-deletion Analysis state
 
-After Kotlin's existing deletion adapter reports the URI set to remove from the
-Analysis result, the retained snapshot lease calls
+After the existing Kotlin deletion flow determines the URI set to remove from
+the displayed Analysis result, the retained snapshot lease calls
 `nativePruneAnalysisSnapshot`. Rust applies that URI set to the registered
 snapshot, removing matching large-file records and duplicate-group files,
 dropping duplicate groups with fewer than two remaining files, and recalculating
@@ -574,7 +574,9 @@ pruning path. The updated result is also written back to
 native snapshot for subsequent list projections and deletion operations.
 
 Rust does not resolve content URIs, open descriptors, calculate actual freed
-bytes, issue MediaStore delete requests, or perform file deletion. Those
+bytes, issue MediaStore delete requests, or perform file deletion. This preserves
+the existing Analysis flow's URI-pruning semantics; reporting only successfully
+deleted URIs is a separate Android deletion-result concern. Those
 platform operations remain in Kotlin. The new Rust unit tests cover large-file
 removal, duplicate-group retention/removal, original-index mapping, and
 wasted-byte recalculation. Device confirmation is pending.
