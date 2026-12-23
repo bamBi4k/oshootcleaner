@@ -438,7 +438,9 @@ current Kotlin rules for case-insensitive search, all four sort modes, positive
 size and URI duplicate sanitization, keeper preservation during duplicate
 search, the 60-day unused-app cutoff, and the current visible row limits
 (30 large files, 10 duplicate groups with four files each, and 15 unused apps).
-The projection accepts a captured `now_ms` for deterministic age filtering.
+When Usage Stats history is insufficient, the visible unused-app indices are
+empty because Compose displays the history warning instead of app rows. The
+projection accepts a captured `now_ms` for deterministic age filtering.
 
 This checkpoint does not change production data flow; host tests, Clippy,
 Android build, and device parity comparison are required before Kotlin can
