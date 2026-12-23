@@ -523,6 +523,15 @@ cache-driven close. This change does not transfer Android objects or record
 ownership to Rust; Kotlin still owns the records, deletion operations, and
 Compose rendering.
 
+A rate-limited source diagnostic distinguishes the live production path from
+fallback. The first successful Rust projection for a given AnalysisResult logs
+`Analysis live list projection source: source=RUST`. If the result uses the
+Kotlin fallback, the first fallback logs `source=KOTLIN` with a reason:
+`snapshot_lease_unavailable`, `native_projection_unavailable`,
+`native_projection_exception`, or `invalid_projection_indices`. Repeated
+search and sort changes using the same source do not emit additional messages.
+A source transition can emit the other source once for that same result.
+
 This production projection integration requires clean-worktree Kotlin/Android
 build and physical-device validation across search, sorting, duplicate keeper
 preservation, unused-app visibility, cache expiry/scope replacement, and the
