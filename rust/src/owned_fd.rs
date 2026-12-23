@@ -170,7 +170,8 @@ mod tests {
         let (started_tx, started_rx) = mpsc::channel();
 
         let worker = thread::spawn(move || {
-            let mut reader = CancellableFile::new(file, move || worker_cancelled.load(Ordering::Acquire));
+            let mut reader =
+                CancellableFile::new(file, move || worker_cancelled.load(Ordering::Acquire));
             started_tx.send(()).unwrap();
             let mut byte = [0u8; 1];
             reader.read(&mut byte).unwrap()
