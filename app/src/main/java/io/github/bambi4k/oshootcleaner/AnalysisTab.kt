@@ -1059,6 +1059,7 @@ fun AnalysisTab(theme: ThemeSpec) {
                             result = updatedResult
                             if (updatedResult != null) {
                                 AnalysisResultCache.put(dupeScope, updatedResult)
+                                updatedResult.nativeSnapshotLease?.finishDeletionUpdate()
                             }
                             clearSelection()
                         }
