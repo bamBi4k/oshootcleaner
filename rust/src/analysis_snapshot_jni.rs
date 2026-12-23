@@ -641,6 +641,10 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
             return std::ptr::null_mut();
         }
     }
+    let Ok(record_count) = jlong::try_from(projection.record_count) else {
+        return std::ptr::null_mut();
+    };
+    values.push(record_count);
     if values.len() > jint::MAX as usize {
         return std::ptr::null_mut();
     }
