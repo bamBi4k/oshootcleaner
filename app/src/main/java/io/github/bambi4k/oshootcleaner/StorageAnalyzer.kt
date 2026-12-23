@@ -358,8 +358,18 @@ object StorageAnalyzer {
         downloadsInfoAcquisition(context).data ?: DownloadsInfo(0, 0L, 0L)
 
     fun downloadsInfoAcquisition(context: Context): AnalysisAcquisition<DownloadsInfo> {
+        fun logged(outcome: AnalysisAcquisition<DownloadsInfo>) = outcome.also {
+            if (BuildConfig.RUST_ANDROID_ENABLED) {
+                android.util.Log.i(
+                    "RustNativeBridge",
+                    "Download acquisition: status=${it.status}, rows=${it.data?.count ?: -1}, " +
+                        "failedItems=${it.failedItems}"
+                )
+            }
+        }
+
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return AnalysisAcquisition.unsupported()
+            return logged(AnalysisAcquisition.unsupported())
         }
 
         val uri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -377,7 +387,7 @@ object StorageAnalyzer {
 
         try {
             val cursor = context.contentResolver.query(uri, projection, null, null, null)
-                ?: return AnalysisAcquisition.failed()
+                ?: return logged(AnalysisAcquisition.failed())
             cursor.use { c ->
                 val sizeCol = c.getColumnIndexOrThrow(MediaStore.Downloads.SIZE)
                 val dateCol = c.getColumnIndexOrThrow(MediaStore.Downloads.DATE_ADDED)
@@ -389,10 +399,10 @@ object StorageAnalyzer {
                             failedItems++
                             break
                         }
-                        return AnalysisAcquisition.permissionDenied()
+                        return logged(AnalysisAcquisition.permissionDenied())
                     } catch (_: Exception) {
                         if (count > 0 || failedItems > 0L) failedItems++
-                        else return AnalysisAcquisition.failed()
+                        else return logged(AnalysisAcquisition.failed())
                         break
                     }
                     if (!hasNext) break
@@ -411,9 +421,9 @@ object StorageAnalyzer {
                 }
             }
         } catch (error: SecurityException) {
-            return AnalysisAcquisition.permissionDenied()
+            return logged(AnalysisAcquisition.permissionDenied())
         } catch (_: Exception) {
-            if (count == 0 && failedItems == 0L) return AnalysisAcquisition.failed()
+            if (count == 0 && failedItems == 0L) return logged(AnalysisAcquisition.failed())
             failedItems++
         }
 
@@ -486,13 +496,7 @@ object StorageAnalyzer {
         } else {
             AnalysisAcquisition.partial(result, failedItems)
         }
-        if (BuildConfig.RUST_ANDROID_ENABLED) {
-            android.util.Log.i(
-                "RustNativeBridge",
-                "Download acquisition: status=${acquisition.status}, rows=${result.count}, failedItems=${acquisition.failedItems}"
-            )
-        }
-        return acquisition
+        return logged(acquisition)
     }
 
     fun foreignCaches(
