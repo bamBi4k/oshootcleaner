@@ -185,7 +185,9 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
     uris: jobjectArray, names: jobjectArray, paths: jobjectArray, locations: jobjectArray,
     sizes: jlongArray, media: jintArray, modified: jlongArray, section_status: jint, failed_items: jlong,
 ) -> jint {
-    if handle <= 0 || !(0..=5).contains(&section_status) || failed_items < 0 { return 1; }
+    if handle <= 0 || !(0..=5).contains(&section_status) || failed_items < 0
+        || (section_status == 2 && failed_items == 0)
+        || (section_status != 2 && failed_items != 0) { return 1; }
     let result = catch_unwind(AssertUnwindSafe(|| with_env(raw_env, |env| {
         let rows = files(strings(env, uris)?, strings(env, names)?, strings(env, paths)?,
             strings(env, locations)?, longs(env, sizes)?, ints(env, media)?, longs(env, modified)?)?;
