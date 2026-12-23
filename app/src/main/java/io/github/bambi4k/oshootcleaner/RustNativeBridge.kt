@@ -83,6 +83,7 @@ internal data class RustAnalysisDuplicateGroupProjection(
 internal data class RustAnalysisDeletionProjection(
     val bigFileIndices: IntArray,
     val duplicateGroups: List<RustAnalysisDuplicateGroupProjection>,
+    val recordCount: Long,
 )
 
 
@@ -1032,8 +1033,9 @@ internal object RustNativeBridge {
                 require(fileIndices.size >= 2)
                 RustAnalysisDuplicateGroupProjection(groupIndex, fileIndices)
             }
+            val recordCount = next().also { require(it >= 0L) }
             require(position == values.size) { "Unexpected native Analysis deletion projection fields" }
-            RustAnalysisDeletionProjection(bigFiles, duplicateGroups)
+            RustAnalysisDeletionProjection(bigFiles, duplicateGroups, recordCount)
         }.getOrNull()
     }
 
