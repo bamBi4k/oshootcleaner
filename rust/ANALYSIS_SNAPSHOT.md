@@ -409,3 +409,8 @@ This is an initial vertical slice, not yet full six-section instrumentation.
 Own cache, large files, downloads, duplicates and unused apps still require
 their own acquisition outcome tracking. Package enumeration or setup failures
 outside the per-package loop also remain follow-up work.
+
+
+## Snapshot parity correction
+
+The Kotlin summary validator counts exactly the six independently available sections: own cache, large files, downloads, duplicates, unused apps, and foreign caches. Do not add a separate unconditional section to the expected count. The Rust snapshot summary reports the same six-section count; a fully available snapshot must report `availableSections=6`, not 7.
