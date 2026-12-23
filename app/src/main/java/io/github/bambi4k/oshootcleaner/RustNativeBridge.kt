@@ -56,6 +56,25 @@ internal data class RustAnalysisSnapshotReadback(
     val foreignCaches: List<RustAnalysisForeignCacheSnapshot>?,
 )
 
+internal data class RustAnalysisSectionPresentation(
+    val kind: Int,
+    val status: Int,
+    val hasData: Boolean,
+    val available: Boolean,
+    val failedItems: Long,
+    val recordCount: Long,
+)
+
+internal data class RustAnalysisPresentationModel(
+    val generatedAtMs: Long,
+    val hasAllFilesAccess: Boolean,
+    val hasUsageAccess: Boolean,
+    val availableSections: Int,
+    val fullyComplete: Boolean,
+    val recordCount: Long,
+    val sections: List<RustAnalysisSectionPresentation>,
+)
+
 internal data class RustAnalysisDuplicateGroupProjection(
     val groupIndex: Int,
     val fileIndices: IntArray,
@@ -180,6 +199,7 @@ internal object RustNativeBridge {
     private external fun nativeProjectAnalysisLists(
         handle: Long, query: String, sortMode: Int, nowMs: Long,
     ): LongArray?
+    private external fun nativeProjectAnalysisPresentation(handle: Long): LongArray?
 
     private external fun nativeCreateSession(): Long
     private external fun nativeCreateVerificationSession(): Long
@@ -838,6 +858,89 @@ internal object RustNativeBridge {
         if (handle <= 0L) null else nativeAnalysisSnapshotSummary(handle)
 
 
+
+    /**
+     * Reads and validates the versioned renderer-neutral presentation transfer.
+     * This is diagnostic only; it does not feed Compose rendering.
+     */
+    fun readAnalysisPresentation(handle: Long): RustAnalysisPresentationModel? {
+        if (handle <= 0L) return null
+        val values = nativeProjectAnalysisPresentation(handle) ?: return null
+        return runCatching {
+            var position = 0
+            fun next(): Long = values.getOrNull(position++)
+                ?: throw IllegalArgumentException("Truncated native Analysis presentation")
+            fun flag(): Boolean = next().also { require(it in 0L..1L) } == 1L
+            fun intValue(): Int = next().also { require(it in 0L..Int.MAX_VALUE.toLong()) }.toInt()
+            require(next() == 1L) { "Unsupported native Analysis presentation version" }
+            val generatedAtMs = next().also { require(it >= 0L) }
+            val allFiles = flag()
+            val usage = flag()
+            val available = intValue()
+            val complete = flag()
+            val records = next().also { require(it >= 0L) }
+            val sections = List(intValue()) {
+                val kind = intValue()
+                val status = intValue()
+                require(status in SNAPSHOT_NOT_RUN..SNAPSHOT_FAILED)
+                val hasData = flag()
+                val isAvailable = flag()
+                val failed = next().also { require(it >= 0L) }
+                val sectionRecords = next().also { require(it >= 0L) }
+                require((status == SNAPSHOT_PARTIAL || status == SNAPSHOT_FAILED) || failed == 0L)
+                RustAnalysisSectionPresentation(
+                    kind, status, hasData, isAvailable, failed, sectionRecords,
+                )
+            }
+            require(sections.size == 6)
+            require(sections.map { it.kind } == (0..5).toList())
+            require(position == values.size) { "Unexpected trailing Analysis presentation values" }
+            require(available == sections.count { it.available })
+            require(complete == sections.all { it.status == SNAPSHOT_COMPLETE })
+            RustAnalysisPresentationModel(
+                generatedAtMs, allFiles, usage, available, complete, records, sections,
+            )
+        }.getOrNull()
+    }
+
+    /**
+     * Compares the native presentation transfer with the same snapshot's
+     * independent Kotlin readback. Returns false on any mismatch.
+     */
+    fun validateAnalysisPresentationProjection(handle: Long): Boolean {
+        val snapshot = readAnalysisSnapshot(handle) ?: return false
+        val actual = readAnalysisPresentation(handle) ?: return false
+        val expectedSections = listOf(
+            snapshot.cacheState to 0L,
+            snapshot.largeFilesState to (snapshot.largeFiles?.size?.toLong() ?: 0L),
+            snapshot.downloadsState to 0L,
+            snapshot.duplicatesState to (snapshot.duplicates?.sumOf { it.files.size.toLong() } ?: 0L),
+            snapshot.unusedAppsState to (snapshot.unusedApps?.size?.toLong() ?: 0L),
+            snapshot.foreignCachesState to (snapshot.foreignCaches?.size?.toLong() ?: 0L),
+        )
+        val expectedAvailable = expectedSections.count { (state, _) ->
+            state.hasData && state.status in SNAPSHOT_COMPLETE..SNAPSHOT_PARTIAL
+        }
+        val expectedComplete = expectedSections.all { it.first.status == SNAPSHOT_COMPLETE }
+        val expectedRecords = expectedSections.sumOf { it.second }
+        return actual.generatedAtMs == snapshot.generatedAtMs &&
+            actual.hasAllFilesAccess == snapshot.hasAllFilesAccess &&
+            actual.hasUsageAccess == snapshot.hasUsageAccess &&
+            actual.availableSections == expectedAvailable &&
+            actual.fullyComplete == expectedComplete &&
+            actual.recordCount == expectedRecords &&
+            actual.sections.indices.all { index ->
+                val (state, recordCount) = expectedSections[index]
+                val section = actual.sections[index]
+                section.kind == index &&
+                    section.status == state.status &&
+                    section.hasData == state.hasData &&
+                    section.available == (state.hasData &&
+                        state.status in SNAPSHOT_COMPLETE..SNAPSHOT_PARTIAL) &&
+                    section.failedItems == state.failedItems &&
+                    section.recordCount == recordCount
+            }
+    }
 
     private fun readAnalysisListProjection(
         handle: Long,
