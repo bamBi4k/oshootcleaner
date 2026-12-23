@@ -495,7 +495,7 @@ Kotlin strictly parses the versioned payload and validates field ranges, section
 
 After the independent snapshot readback confirms every transferred field, the scan attaches the model to `AnalysisResult.presentation`. The existing in-memory result cache therefore retains the metadata with its corresponding records. Compose continues to render the Kotlin-owned file/app records, but uses Rust's `available` flags to decide whether each section has usable results. Complete and partial sections remain visible; not-run, permission-denied, unsupported, and failed sections are hidden rather than rendering unavailable or stale values. The AnalysisResult permission flags are also populated from the validated Rust model. Its renderer-neutral aggregate accessors expose Rust's available-section count and full-completion state as nullable values (null means the legacy Kotlin fallback has no typed outcome metadata), and expose the total record count from Rust when validated or calculate the equivalent count from Kotlin-owned records in fallback mode. The successful-consumption log reports all three aggregate values. This avoids presenting fabricated zero-valued results when a section was denied, unsupported, or failed without data.
 
-If Rust is disabled, snapshot creation/readback fails, or presentation parity does not pass, `presentation` remains null and the existing Kotlin rendering and permission values remain the fallback. No record payloads or Compose types cross JNI, and no production filtering, sorting, or deletion behavior moves into Rust in this checkpoint.
+If Rust is disabled, snapshot creation/readback fails, or presentation parity does not pass, `presentation` remains null and the existing Kotlin rendering and permission values remain the fallback. No record payloads or Compose types cross JNI. This presentation-only checkpoint did not move filtering, sorting, or deletion behavior; those are covered by the later list-projection and deletion-projection checkpoints below.
 
 The JNI transfer and availability-driven rendering passed on the physical device. Rust aggregate accessors are now part of AnalysisResult and included in the consumption log; this follow-up still requires host formatting/tests/Clippy, an Android build, and a fresh device scan. Confirm the native presentation remains consumed and the aggregate values are populated with:
 
@@ -555,12 +555,38 @@ fails validation, confirmation retains the previous Kotlin sanitization and
 keeper-selection path. Rust does not perform MediaStore deletion or URI access.
 The JNI list-projection wire format is version 5.
 
+### Rust-backed post-deletion Analysis state
+
+After Kotlin's existing deletion adapter reports the URI set to remove from the
+Analysis result, the retained snapshot lease calls
+`nativePruneAnalysisSnapshot`. Rust applies that URI set to the registered
+snapshot, removing matching large-file records and duplicate-group files,
+dropping duplicate groups with fewer than two remaining files, and recalculating
+their wasted-byte metadata. It returns indices into the pre-update snapshot so
+Kotlin can map the result back to its existing `BigFile` and
+`DuplicateGroup` objects without transferring Android objects through JNI.
+
+Kotlin independently computes the expected post-deletion lists and compares
+them with the Rust index mapping before consuming it. A JNI failure, malformed
+index, or parity mismatch retires the native lease and uses the existing Kotlin
+pruning path. The updated result is also written back to
+`AnalysisResultCache`, keeping its Kotlin records aligned with the mutated
+native snapshot for subsequent list projections and deletion operations.
+
+Rust does not resolve content URIs, open descriptors, calculate actual freed
+bytes, issue MediaStore delete requests, or perform file deletion. Those
+platform operations remain in Kotlin. The new Rust unit tests cover large-file
+removal, duplicate-group retention/removal, original-index mapping, and
+wasted-byte recalculation. Device confirmation is pending.
+
+
 Every index is range-checked before the Rust result is accepted. A closed lease,
 JNI failure, or invalid projection falls back to the existing Kotlin filtering,
 sanitization, and sorting path. The native lease serializes projection with
-cache-driven close. This change does not transfer Android objects or record
-ownership to Rust; Kotlin still owns the records, deletion operations, and
-Compose rendering.
+cache-driven close. This does not transfer Android objects or MediaStore operations to Rust. Kotlin
+continues to own Android-facing records, URI access, deletion execution, and
+Compose rendering; Rust owns the registered Analysis data snapshot and the
+post-deletion state projection described below.
 
 A rate-limited source diagnostic distinguishes the live production path from
 fallback. The first successful Rust projection for a given AnalysisResult logs
