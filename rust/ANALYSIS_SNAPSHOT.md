@@ -114,7 +114,7 @@ migration history.
 | Battery percentage trend | Rust trend estimator and persisted history replay | Device parity passed; available trend and confidence reached 1000 permille |
 | Full Analysis run lifecycle | One ordered six-stage lifecycle, cancellation and progress | Device run completed all six stages |
 | App-facing analysis data model | Owned, Android-independent Rust representation of all six Analysis sections | Host unit tests and Clippy passed |
-| Analysis presentation projection | Renderer-neutral six-section ordering, status, permissions and record-count metadata | Implemented; host tests and Clippy pending |
+| Analysis presentation projection | Renderer-neutral six-section snapshot ordering, status, permissions and record-count metadata | Implemented; host tests and Clippy pending |
 | Snapshot registry | Opaque handles, per-snapshot locking, update/read/replace/destroy | Host unit tests and Clippy passed |
 | Snapshot JNI transfer/readback | Deep-copy transfer and versioned readback with Kotlin field-by-field comparison | Device round-trip passed: six sections, 141 records, readback matched |
 
@@ -422,9 +422,10 @@ The Kotlin summary validator counts exactly the six independently available sect
 ## Analysis presentation projection checkpoint
 
 `src/analysis_presentation.rs` adds a pure projection from
-`AnalysisDataSnapshot` to renderer-neutral presentation metadata. It fixes the
-display order as own cache, large files, downloads, duplicates, unused apps,
-and foreign caches. Each section exposes its typed outcome, data presence,
+`AnalysisDataSnapshot` to renderer-neutral presentation metadata. It fixes the snapshot-contract order as own cache, large files, downloads,
+duplicates, unused apps, and foreign caches. This is not the current Compose
+screen's visual order, which is own cache, foreign caches, duplicates, large
+files, downloads, and unused apps. Each section exposes its typed outcome, data presence,
 availability, failed-item count, and display-record count. The model also
 carries the generation timestamp, permission flags, available-section count,
 and full-completion flag.
