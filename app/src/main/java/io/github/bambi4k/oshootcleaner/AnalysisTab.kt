@@ -1473,7 +1473,7 @@ private suspend fun scanEverything(
         }
 
         onProgress(0.35f, context.getString(R.string.analysis_progress_downloads))
-        val downloads = trackedStage(
+        val downloadsAcquisition = trackedStage(
             RustNativeBridge.ANALYSIS_STAGE_DOWNLOADS,
             commitSnapshot = { value ->
                 recordSnapshotSection("downloads") {
@@ -1481,8 +1481,9 @@ private suspend fun scanEverything(
                 }
             },
         ) {
-            StorageAnalyzer.downloadsInfo(context)
+            StorageAnalyzer.downloadsInfoAcquisition(context)
         }
+        val downloads = downloadsAcquisition.data ?: DownloadsInfo(0, 0L, 0L)
 
         onProgress(0.5f, context.getString(R.string.analysis_progress_dupes))
         val dupes = trackedStage(
@@ -1568,7 +1569,8 @@ private suspend fun scanEverything(
         if (snapshotHandle > 0L) {
             val snapshot = runCatching {
                 RustNativeBridge.validateAnalysisSnapshot(
-                    snapshotHandle, result, snapshotGeneratedAtMs, foreignAcquisition,
+                    snapshotHandle, result, snapshotGeneratedAtMs,
+                    downloadsAcquisition, foreignAcquisition,
                 )
             }.onFailure { error ->
                 android.util.Log.w("RustNativeBridge", "Analysis snapshot parity check threw", error)
