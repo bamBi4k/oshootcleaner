@@ -108,13 +108,14 @@ migration history.
 | Storage breakdown | Pure aggregation math | Device parity passed |
 | Large-file metadata | Filtering/selection logic | Device parity passed |
 | Foreign cache analysis | Rust-side filtering/aggregation over Kotlin-provided package stats | Device empty-result parity passed; positive-result coverage remains desirable |
-| Unused app selection | Rust-side filtering over Kotlin-provided UsageStats metadata | Selection parity passed; typed Android acquisition outcome is implemented and awaiting build/device validation |
+| Unused app selection | Rust-side filtering over Kotlin-provided UsageStats metadata | Selection parity passed; typed acquisition implemented; explicit outcome log still requires device confirmation |
+| Duplicate acquisition | Rust snapshot owns typed section status and verified groups; Kotlin remains acquisition/fallback authority | Typed MediaStore, row, size-resolution and Kotlin content-verification outcomes implemented; host/build/device validation pending |
 | Battery estimator | Fuel-gauge estimator mirror | Unavailable on tested device as expected; do not lower validity thresholds without evidence |
 | Battery percentage trend | Rust trend estimator and persisted history replay | Device parity passed; available trend and confidence reached 1000 permille |
 | Full Analysis run lifecycle | One ordered six-stage lifecycle, cancellation and progress | Device run completed all six stages |
 | App-facing analysis data model | Owned, Android-independent Rust representation of all six Analysis sections | Host unit tests and Clippy passed |
 | Snapshot registry | Opaque handles, per-snapshot locking, update/read/replace/destroy | Host unit tests and Clippy passed |
-| Snapshot JNI transfer/readback | Deep-copy transfer and versioned readback with Kotlin field-by-field comparison | Device round-trip passed: six sections, 140 records, readback matched |
+| Snapshot JNI transfer/readback | Deep-copy transfer and versioned readback with Kotlin field-by-field comparison | Device round-trip passed: six sections, 141 records, readback matched |
 
 Recent device evidence for the incremental snapshot milestone:
 
@@ -209,8 +210,11 @@ The Rust section model distinguishes:
 A successful empty collection is not the same as a missing or failed result.
 
 Acquisition outcomes are now explicit for own cache, large files, downloads,
-and foreign caches. The unused-app adapter now also reports permission denial,
-top-level query/enumeration failures, and row-level partial failures separately.
+foreign caches, unused apps, and duplicates. The unused-app adapter reports
+permission denial, top-level query/enumeration failures, and row-level partial
+failures separately. Its final status log is emitted by the Analysis stage
+immediately after the tracked acquisition returns, rather than from inside the
+finder, so it remains visible at the stage boundary.
 A successful empty UsageStats or installed-app result remains Complete,
 including Android's null UsageStats response when no aggregate data is
 available. Provider exceptions are not silently converted to empty success.
@@ -218,10 +222,19 @@ Usage Stats permission denial is distinct from a successful query that returns
 no app usage records. Launcher-query and label failures are counted as partial
 row failures rather than being misreported as apps without launcher entries.
 
-Duplicate detection remains the outstanding Analysis section without a typed
-Android acquisition outcome. Its descriptor-verification and fallback behavior
-needs a separate contract so inaccessible files are not incorrectly treated as
-a complete section failure.
+Duplicate acquisition now distinguishes successful empty scans, partial scans,
+permission denial, and top-level failure. MediaStore volume enumeration,
+null cursors, required-column failures, cursor/row exceptions, bounded zero-size
+resolution failures, and Kotlin content-verification failures contribute to the
+typed outcome. A successful query with some failed rows retains its groups as
+PARTIAL. If no volume query succeeds, permission-only failures map to
+PERMISSION_DENIED and other top-level failures map to FAILED.
+
+The Rust content verifier remains diagnostic only. Its descriptor-open/read
+failures do not mark the section incomplete when the authoritative Kotlin
+verification fallback succeeds. Kotlin content verification now records files
+that cannot be fingerprinted or fully hashed, and filesystem hashing falls
+back to the content URI before declaring a verification failure.
 
 ## 6. Migration roadmap
 
@@ -246,8 +259,9 @@ a complete section failure.
       device: six sections committed and readback matched (141 records in the
       latest run).
 - [x] Add explicit section outcomes for own cache, large files, downloads,
-      foreign caches, and unused apps.
-- [ ] Add typed acquisition outcomes for duplicate enumeration and verification.
+      foreign caches, unused apps, and duplicate acquisition.
+- [ ] Validate typed duplicate acquisition with host tests, Android build, and
+      real-device logs; confirm the unused-app outcome log at the stage boundary.
 - [ ] Make Rust snapshot reads the source for Analysis presentation models while
       Kotlin still renders them.
 - [ ] Remove duplicate Kotlin result ownership only after parity and rollback
@@ -315,6 +329,7 @@ Analysis snapshot section committed: section=downloads
 Analysis run stage completed: stage=3, completed=3/6, status=1
 Analysis snapshot section committed: section=duplicates
 Analysis run stage completed: stage=4, completed=4/6, status=1
+Duplicate acquisition: status=COMPLETE, groups=..., failedItems=0
 Unused-app parity PASSED: installed=..., entries=..., thresholdDays=60
 Unused-app acquisition: status=COMPLETE, entries=..., failedItems=0
 Analysis snapshot section committed: section=unused_apps
@@ -351,15 +366,18 @@ A missing success line is not a pass.
 
 - Last user-confirmed device validation before the incremental change:
   snapshot round-trip passed, six sections, 140 records, readback matched.
-- Incremental snapshot writers now commit before each Rust lifecycle stage is
-  marked complete. Best-effort guards isolate diagnostic failures from the
-  Kotlin production scan.
-- A sequential six-section registry test has been added. The updated Kotlin,
-  Rust test, Android build, and device path still await local validation.
+- Incremental snapshot writers commit before each Rust lifecycle stage is
+  marked complete. Six-section device round-trip passed with 141 records.
+- Typed outcomes are implemented for all six sections. The unused-app parity
+  result passed on device (452 installed apps, 56 entries), but its explicit
+  acquisition-status line was absent from that run. Logging has been moved to
+  the Analysis stage boundary and needs a fresh device confirmation.
+- Duplicate typed acquisition and JNI status transfer are committed but await
+  host tests, Clippy, Android build, and real-device validation.
 - Kotlin remains the production source of the visible Analysis result.
-- The next milestone after incremental validation is explicit per-section
-  acquisition outcomes, followed by reading Analysis presentation data from the
-  Rust-owned snapshot rather than reconstructing it from a Kotlin-owned result.
+- After typed-outcome validation, the next migration target is making Rust
+  snapshot reads the source for Analysis presentation models while Kotlin still
+  renders them.
 
 
 ## Typed section acquisition outcomes
