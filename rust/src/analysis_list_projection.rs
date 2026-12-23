@@ -1,6 +1,6 @@
 //! Renderer-neutral list projection matching the current AnalysisTab filtering rules.
 //!
-//! The projection stores indices into an immutable AnalysisDataSnapshot instead
+//! The projection stores indices into a registered AnalysisDataSnapshot instead
 //! of cloning records. Android/Compose remains responsible for rendering and
 //! platform actions. Ordering and visibility limits mirror AnalysisTab.kt.
 
@@ -15,7 +15,7 @@ pub struct DuplicateGroupRows {
     pub file_indices: Vec<usize>,
 }
 
-/// Indices and UI visibility metadata derived from one immutable snapshot.
+/// Indices and UI visibility metadata derived from one registered snapshot.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AnalysisListProjection {
     /// Complete search-filtered and sorted large-file indices.
