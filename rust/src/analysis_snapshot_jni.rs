@@ -260,10 +260,15 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
 pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nativeSetAnalysisSnapshotUnusedApps(
     raw_env: *mut c_void, _receiver: jobject, handle: jlong,
     packages: jobjectArray, labels: jobjectArray, last_used: jlongArray,
-    insufficient_history: jboolean, days_available: jint, section_status: jint, failed_items: jlong,
+    insufficient_history: jboolean, days_available: jint, has_data: jboolean,
+    section_status: jint, failed_items: jlong,
 ) -> jint {
     if handle <= 0 || !matches!(insufficient_history, 0 | 1) || days_available < 0
-        || !(0..=5).contains(&section_status) || failed_items < 0 { return 1; }
+        || !matches!(has_data, 0 | 1) || !(0..=5).contains(&section_status) || failed_items < 0
+        || ((section_status == 1 || section_status == 2) && has_data != 1)
+        || ((section_status == 0 || section_status == 3 || section_status == 4) && has_data != 0)
+        || (section_status != 2 && failed_items != 0)
+        || (section_status == 2 && failed_items == 0) { return 1; }
     let result = catch_unwind(AssertUnwindSafe(|| with_env(raw_env, |env| {
         let packages = strings(env, packages)?;
         let labels = strings(env, labels)?;
@@ -285,7 +290,7 @@ pub extern "system" fn Java_io_github_bambi4k_oshootcleaner_RustNativeBridge_nat
                 2 => AnalysisSection::partial(data, failed_items as u64),
                 3 => AnalysisSection::permission_denied(),
                 4 => AnalysisSection::unsupported(),
-                _ => AnalysisSection::failed(Some(data)),
+                _ => AnalysisSection::failed(if has_data == 1 { Some(data) } else { None }),
             };
         }).map_err(|_| ())?;
         Ok(())
