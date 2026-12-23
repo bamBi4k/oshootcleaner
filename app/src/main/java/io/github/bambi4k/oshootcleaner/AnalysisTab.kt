@@ -1530,6 +1530,12 @@ private suspend fun scanEverything(
         ) {
             UnusedAppsFinder.findUnusedAcquisition(context, 60)
         }
+        android.util.Log.i(
+            "RustNativeBridge",
+            "Unused-app acquisition: status=${unusedAcquisition.status}, " +
+                "entries=${unusedAcquisition.data?.apps?.size ?: 0}, " +
+                "failedItems=${unusedAcquisition.failedItems}"
+        )
         val unused = unusedAcquisition.data
             ?: UnusedAppsResult(emptyList(), insufficientHistory = false, daysOfHistoryAvailable = 365)
 
