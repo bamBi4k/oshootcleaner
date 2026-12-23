@@ -1360,24 +1360,34 @@ private suspend fun scanEverything(
     } else 0L
     val snapshotGeneratedAtMs = System.currentTimeMillis()
     val snapshotHandle = if (analysisRun > 0L) {
-        RustNativeBridge.createAnalysisSnapshot(snapshotGeneratedAtMs).also { handle ->
-            if (handle <= 0L) {
-                android.util.Log.w("RustNativeBridge", "Analysis snapshot creation failed")
-            } else {
-                val status = RustNativeBridge.setAnalysisSnapshotPermissions(
-                    handle, StorageAnalyzer.hasAllFilesAccess(),
-                    UnusedAppsFinder.hasUsageAccess(context),
-                )
-                if (status != RustNativeBridge.STATUS_OK) {
-                    android.util.Log.w("RustNativeBridge", "Analysis snapshot permissions write failed: status=$status")
-                }
-                android.util.Log.i("RustNativeBridge", "Analysis snapshot created: handle=$handle")
+        runCatching { RustNativeBridge.createAnalysisSnapshot(snapshotGeneratedAtMs) }
+            .onFailure { error ->
+                android.util.Log.w("RustNativeBridge", "Analysis snapshot creation failed", error)
             }
-        }
+            .getOrDefault(0L)
     } else 0L
 
-    fun recordSnapshotSection(section: String, status: Int) {
+    if (snapshotHandle > 0L) {
+        val permissionStatus = runCatching {
+            RustNativeBridge.setAnalysisSnapshotPermissions(
+                snapshotHandle, StorageAnalyzer.hasAllFilesAccess(),
+                UnusedAppsFinder.hasUsageAccess(context),
+            )
+        }.onFailure { error ->
+            android.util.Log.w("RustNativeBridge", "Analysis snapshot permissions write threw", error)
+        }.getOrDefault(RustNativeBridge.STATUS_INTERNAL_ERROR)
+        if (permissionStatus == RustNativeBridge.STATUS_OK) {
+            android.util.Log.i("RustNativeBridge", "Analysis snapshot created: handle=$snapshotHandle")
+        } else {
+            android.util.Log.w("RustNativeBridge", "Analysis snapshot permissions write failed: status=$permissionStatus")
+        }
+    }
+
+    fun recordSnapshotSection(section: String, write: () -> Int) {
         if (snapshotHandle <= 0L) return
+        val status = runCatching(write).onFailure { error ->
+            android.util.Log.w("RustNativeBridge", "Analysis snapshot section write threw: section=$section", error)
+        }.getOrDefault(RustNativeBridge.STATUS_INTERNAL_ERROR)
         if (status == RustNativeBridge.STATUS_OK) {
             android.util.Log.i("RustNativeBridge", "Analysis snapshot section committed: section=$section")
         } else {
@@ -1394,7 +1404,11 @@ private suspend fun scanEverything(
         }
     } else null
 
-    suspend fun <T> trackedStage(stage: Int, operation: suspend () -> T): T {
+    suspend fun <T> trackedStage(
+        stage: Int,
+        commitSnapshot: (T) -> Unit = {},
+        operation: suspend () -> T,
+    ): T {
         if (analysisRun > 0L) {
             val status = RustNativeBridge.beginAnalysisStage(analysisRun, stage)
             if (status != RustNativeBridge.STATUS_OK) {
@@ -1406,6 +1420,10 @@ private suspend fun scanEverything(
         }
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         val value = operation()
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        // Commit the completed data to Rust before advancing the native run
+        // lifecycle. Snapshot writes are best-effort and cannot replace Kotlin.
+        commitSnapshot(value)
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         if (analysisRun > 0L) {
             val status = RustNativeBridge.completeAnalysisStage(analysisRun, stage)
@@ -1431,28 +1449,50 @@ private suspend fun scanEverything(
 
     try {
         onProgress(0f, context.getString(R.string.analysis_progress_own_cache))
-        val cache = trackedStage(RustNativeBridge.ANALYSIS_STAGE_OWN_CACHE) {
+        val cache = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_OWN_CACHE,
+            commitSnapshot = { value ->
+                recordSnapshotSection("own_cache") {
+                    RustNativeBridge.writeAnalysisSnapshotCache(snapshotHandle, value)
+                }
+            },
+        ) {
             StorageAnalyzer.ownCache(context)
         }
-        if (snapshotHandle > 0L) recordSnapshotSection("own_cache",
-            RustNativeBridge.writeAnalysisSnapshotCache(snapshotHandle, cache))
 
         onProgress(0.15f, context.getString(R.string.analysis_progress_big))
-        val big = trackedStage(RustNativeBridge.ANALYSIS_STAGE_LARGE_FILES) {
+        val big = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_LARGE_FILES,
+            commitSnapshot = { value ->
+                recordSnapshotSection("large_files") {
+                    RustNativeBridge.writeAnalysisSnapshotLargeFiles(snapshotHandle, value)
+                }
+            },
+        ) {
             StorageAnalyzer.bigFiles(context, scope = scope)
         }
-        if (snapshotHandle > 0L) recordSnapshotSection("large_files",
-            RustNativeBridge.writeAnalysisSnapshotLargeFiles(snapshotHandle, big))
 
         onProgress(0.35f, context.getString(R.string.analysis_progress_downloads))
-        val downloads = trackedStage(RustNativeBridge.ANALYSIS_STAGE_DOWNLOADS) {
+        val downloads = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_DOWNLOADS,
+            commitSnapshot = { value ->
+                recordSnapshotSection("downloads") {
+                    RustNativeBridge.writeAnalysisSnapshotDownloads(snapshotHandle, value)
+                }
+            },
+        ) {
             StorageAnalyzer.downloadsInfo(context)
         }
-        if (snapshotHandle > 0L) recordSnapshotSection("downloads",
-            RustNativeBridge.writeAnalysisSnapshotDownloads(snapshotHandle, downloads))
 
         onProgress(0.5f, context.getString(R.string.analysis_progress_dupes))
-        val dupes = trackedStage(RustNativeBridge.ANALYSIS_STAGE_DUPLICATES) {
+        val dupes = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_DUPLICATES,
+            commitSnapshot = { value ->
+                recordSnapshotSection("duplicates") {
+                    RustNativeBridge.writeAnalysisSnapshotDuplicates(snapshotHandle, value)
+                }
+            },
+        ) {
             val dupesRaw = DuplicateFinder.findDuplicates(
                 context = context,
                 scope = scope,
@@ -1476,22 +1516,29 @@ private suspend fun scanEverything(
             }
         }
 
-        if (snapshotHandle > 0L) recordSnapshotSection("duplicates",
-            RustNativeBridge.writeAnalysisSnapshotDuplicates(snapshotHandle, dupes))
-
         onProgress(0.88f, context.getString(R.string.analysis_progress_unused))
-        val unused = trackedStage(RustNativeBridge.ANALYSIS_STAGE_UNUSED_APPS) {
+        val unused = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_UNUSED_APPS,
+            commitSnapshot = { value ->
+                recordSnapshotSection("unused_apps") {
+                    RustNativeBridge.writeAnalysisSnapshotUnusedApps(snapshotHandle, value)
+                }
+            },
+        ) {
             UnusedAppsFinder.findUnused(context, 60)
         }
-        if (snapshotHandle > 0L) recordSnapshotSection("unused_apps",
-            RustNativeBridge.writeAnalysisSnapshotUnusedApps(snapshotHandle, unused))
 
         onProgress(0.95f, context.getString(R.string.analysis_progress_foreign))
-        val foreign = trackedStage(RustNativeBridge.ANALYSIS_STAGE_FOREIGN_CACHES) {
+        val foreign = trackedStage(
+            RustNativeBridge.ANALYSIS_STAGE_FOREIGN_CACHES,
+            commitSnapshot = { value ->
+                recordSnapshotSection("foreign_caches") {
+                    RustNativeBridge.writeAnalysisSnapshotForeignCaches(snapshotHandle, value)
+                }
+            },
+        ) {
             StorageAnalyzer.foreignCaches(context)
         }
-        if (snapshotHandle > 0L) recordSnapshotSection("foreign_caches",
-            RustNativeBridge.writeAnalysisSnapshotForeignCaches(snapshotHandle, foreign))
 
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         if (analysisRun > 0L) {
@@ -1518,9 +1565,13 @@ private suspend fun scanEverything(
             hasUsageAccess = UnusedAppsFinder.hasUsageAccess(context)
         )
         if (snapshotHandle > 0L) {
-            val snapshot = RustNativeBridge.validateAnalysisSnapshot(
-                snapshotHandle, result, snapshotGeneratedAtMs,
-            )
+            val snapshot = runCatching {
+                RustNativeBridge.validateAnalysisSnapshot(
+                    snapshotHandle, result, snapshotGeneratedAtMs,
+                )
+            }.onFailure { error ->
+                android.util.Log.w("RustNativeBridge", "Analysis snapshot parity check threw", error)
+            }.getOrNull()
             if (snapshot == null) {
                 android.util.Log.w("RustNativeBridge", "Analysis snapshot incremental parity FAILED: readback did not match the Kotlin result")
             } else {
@@ -1539,7 +1590,17 @@ private suspend fun scanEverything(
         throw error
     } finally {
         cancellationRegistration?.dispose()
-        if (snapshotHandle > 0L) RustNativeBridge.destroyAnalysisSnapshot(snapshotHandle)
-        if (analysisRun > 0L) RustNativeBridge.destroyAnalysisRun(analysisRun)
+        if (snapshotHandle > 0L) {
+            runCatching { RustNativeBridge.destroyAnalysisSnapshot(snapshotHandle) }
+                .onFailure { error ->
+                    android.util.Log.w("RustNativeBridge", "Analysis snapshot cleanup failed", error)
+                }
+        }
+        if (analysisRun > 0L) {
+            runCatching { RustNativeBridge.destroyAnalysisRun(analysisRun) }
+                .onFailure { error ->
+                    android.util.Log.w("RustNativeBridge", "Analysis run cleanup failed", error)
+                }
+        }
     }
 }
