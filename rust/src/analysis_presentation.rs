@@ -8,7 +8,7 @@
 use crate::analysis_data_snapshot::AnalysisDataSnapshot;
 use crate::analysis_snapshot::{AnalysisSection, SectionStatus};
 
-/// Stable display order for the six Analysis sections.
+/// Stable snapshot-contract order for the six Analysis section identities.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AnalysisSectionKind {
     OwnCache,
