@@ -524,7 +524,7 @@ file count, then accumulated with signed 64-bit wrapping to match Kotlin
 `Long` arithmetic. Kotlin validates these aggregates against the mapped
 records before accepting the projection. Compose consumes the Rust aggregates
 for the duplicate summary and retains the Kotlin calculation only for fallback.
-The JNI list-projection wire format is version 2 to include these fields.
+The JNI list-projection wire format was version 2 when these duplicate aggregates were introduced; it is now version 3 and also carries the visible large-file indices.
 
 Large-file projection now carries both the complete search-filtered/sorted
 index list and a separate visible index list capped at 30 rows. The complete
