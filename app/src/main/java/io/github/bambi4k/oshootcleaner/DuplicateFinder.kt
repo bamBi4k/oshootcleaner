@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -305,6 +306,8 @@ object DuplicateFinder {
 
         val handle = try {
             RustNativeBridge.createVerificationSession()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Throwable) {
             0L
         }
@@ -372,6 +375,8 @@ object DuplicateFinder {
                 return@withContext null
             }
             result.groups
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Throwable) {
             android.util.Log.e(
                 "RustNativeBridge",
