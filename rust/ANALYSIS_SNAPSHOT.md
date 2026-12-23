@@ -391,9 +391,14 @@ A missing success line is not a pass.
 - If native support or parity is unavailable, the presentation model stays
   null and the existing Kotlin-derived UI remains active.
 - Rust presentation transfer and production consumption were confirmed on the
-  physical device, including `consumed=1`. The follow-up availability-driven
-  rendering change is committed; host formatting/tests/Clippy, Android build,
-  and a fresh device scan remain to be validated for that change.
+  physical device, including the availability-driven rendering change. The user
+  confirmed host formatting/tests/Clippy passed and the device log reported
+  six sections, 141 records, 24/24 list comparisons, and `consumed=1`.
+- The next incremental change exposes the validated aggregate availability
+  count and full-completion flag as nullable `AnalysisResult` properties, plus
+  a total-record-count property that uses Rust's value or a Kotlin-record
+  fallback. Its updated aggregate-consumption log still requires host/build/
+  device validation.
 
 
 ## Typed section acquisition outcomes
