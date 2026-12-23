@@ -143,8 +143,8 @@ internal fun interface RustNativeDescriptorProvider {
 /**
  * Native entry point for the Rust shared library.
  *
- * This wrapper is scaffolding for the opt-in Rust path. It does not change the
- * production Kotlin duplicate-scanning implementation.
+ * This wrapper exposes opt-in Rust operations. Duplicate verification results
+ * are consumed only after complete parity with Kotlin; Kotlin remains fallback.
  */
 /**
  * Owns a completed native Analysis snapshot for as long as its result is
