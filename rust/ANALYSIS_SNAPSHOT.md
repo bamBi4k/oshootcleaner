@@ -211,10 +211,12 @@ A successful empty collection is not the same as a missing or failed result.
 Acquisition outcomes are now explicit for own cache, large files, downloads,
 and foreign caches. The unused-app adapter now also reports permission denial,
 top-level query/enumeration failures, and row-level partial failures separately.
-A successful empty UsageStats or installed-app result remains Complete; a
-provider exception or null UsageStats result is not silently converted to an
-empty successful result. Usage Stats permission denial is distinct from a
-successful query that returns no app usage records.
+A successful empty UsageStats or installed-app result remains Complete,
+including Android's null UsageStats response when no aggregate data is
+available. Provider exceptions are not silently converted to empty success.
+Usage Stats permission denial is distinct from a successful query that returns
+no app usage records. Launcher-query and label failures are counted as partial
+row failures rather than being misreported as apps without launcher entries.
 
 Duplicate detection remains the outstanding Analysis section without a typed
 Android acquisition outcome. Its descriptor-verification and fallback behavior
@@ -298,7 +300,7 @@ adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 After launching the app and completing a full Analysis scan:
 
 ```powershell
-adb logcat -d -v time -s RustNativeBridge | Select-String "Analysis snapshot|Analysis run lifecycle"
+adb logcat -d -v time -s RustNativeBridge | Select-String "Unused-app acquisition|Unused-app parity|Analysis snapshot|Analysis run lifecycle"
 ```
 
 For the incremental milestone, expected log sequence includes:
@@ -313,6 +315,8 @@ Analysis snapshot section committed: section=downloads
 Analysis run stage completed: stage=3, completed=3/6, status=1
 Analysis snapshot section committed: section=duplicates
 Analysis run stage completed: stage=4, completed=4/6, status=1
+Unused-app acquisition: status=COMPLETE, entries=..., failedItems=0
+Unused-app parity PASSED: installed=..., entries=..., thresholdDays=60
 Analysis snapshot section committed: section=unused_apps
 Analysis run stage completed: stage=5, completed=5/6, status=1
 Analysis snapshot section committed: section=foreign_caches
